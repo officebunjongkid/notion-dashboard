@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# Local env files (keep .env.example tracked)
+.env*
+!.env.example
+
+# OS / TypeScript
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

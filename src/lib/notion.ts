@@ -1,0 +1,340 @@
+import { notionConfig, normalizeStatusCategory } from "@/config/notion.config";
+import { getDemoDashboardData } from "@/lib/demo-data";
+import type {
+  DashboardData,
+  ProjectItem,
+  TaskItem,
+} from "@/types/dashboard";
+
+const NOTION_API_BASE = "https://api.notion.com/v1";
+const NOTION_VERSION = "2022-06-28";
+
+type NotionRichText = { plain_text?: string };
+type NotionProperty = {
+  type?: string;
+  title?: NotionRichText[];
+  rich_text?: NotionRichText[];
+  select?: { name?: string } | null;
+  multi_select?: Array<{ name?: string }>;
+  status?: { name?: string } | null;
+  checkbox?: boolean;
+  date?: { start?: string | null; end?: string | null } | null;
+  people?: Array<{ name?: string; id?: string }>;
+  relation?: Array<{ id?: string }>;
+  number?: number | null;
+  rollup?: {
+    type?: string;
+    number?: number | null;
+  } | null;
+  formula?: {
+    type?: string;
+    number?: number | null;
+    string?: string | null;
+    boolean?: boolean | null;
+  } | null;
+};
+
+interface NotionPage {
+  id: string;
+  url?: string;
+  properties?: Record<string, NotionProperty>;
+}
+
+interface NotionQueryResponse {
+  results?: NotionPage[];
+  has_more?: boolean;
+  next_cursor?: string | null;
+}
+
+interface CacheEntry {
+  expiresAt: number;
+  data: DashboardData;
+}
+
+let memoryCache: CacheEntry | null = null;
+
+function getProp(
+  page: NotionPage,
+  name: string
+): NotionProperty | undefined {
+  return page.properties?.[name];
+}
+
+function readTitle(page: NotionPage, name: string): string {
+  const prop = getProp(page, name);
+  const text = prop?.title?.map((t) => t.plain_text ?? "").join("").trim();
+  return text || "Untitled";
+}
+
+function readSelectOrStatus(page: NotionPage, name: string): string | null {
+  const prop = getProp(page, name);
+  if (!prop) return null;
+  if (prop.type === "status") return prop.status?.name ?? null;
+  if (prop.type === "select") return prop.select?.name ?? null;
+  if (prop.type === "formula" && prop.formula?.type === "string") {
+    return prop.formula.string ?? null;
+  }
+  return null;
+}
+
+function readMultiSelect(page: NotionPage, name: string): string[] {
+  const prop = getProp(page, name);
+  if (!prop) return [];
+  if (prop.type === "multi_select") {
+    return (prop.multi_select ?? [])
+      .map((o) => o.name)
+      .filter((v): v is string => Boolean(v));
+  }
+  if (prop.type === "select" && prop.select?.name) {
+    return [prop.select.name];
+  }
+  return [];
+}
+
+function readCheckbox(page: NotionPage, name: string): boolean {
+  const prop = getProp(page, name);
+  return prop?.type === "checkbox" ? Boolean(prop.checkbox) : false;
+}
+
+function readDateStart(page: NotionPage, name: string): string | null {
+  const prop = getProp(page, name);
+  if (prop?.type === "date") {
+    return prop.date?.start ?? null;
+  }
+  return null;
+}
+
+function readPeople(page: NotionPage, name: string): string[] {
+  const prop = getProp(page, name);
+  if (prop?.type !== "people") return [];
+  return (prop.people ?? [])
+    .map((p) => p.name ?? p.id)
+    .filter((v): v is string => Boolean(v));
+}
+
+function readRelationIds(page: NotionPage, name: string): string[] {
+  const prop = getProp(page, name);
+  if (prop?.type !== "relation") return [];
+  return (prop.relation ?? [])
+    .map((r) => r.id)
+    .filter((v): v is string => Boolean(v));
+}
+
+function readProgressPercent(page: NotionPage, name: string): number | null {
+  const prop = getProp(page, name);
+  if (!prop) return null;
+
+  let raw: number | null | undefined;
+  if (prop.type === "rollup" && prop.rollup?.type === "number") {
+    raw = prop.rollup.number;
+  } else if (prop.type === "number") {
+    raw = prop.number;
+  } else if (prop.type === "formula" && prop.formula?.type === "number") {
+    raw = prop.formula.number;
+  }
+
+  if (typeof raw !== "number" || Number.isNaN(raw)) return null;
+  // Notion percent rollups are usually 0..1; normalize to 0..100
+  const pct = raw <= 1 ? Math.round(raw * 100) : Math.round(raw);
+  return Math.max(0, Math.min(100, pct));
+}
+
+async function queryAllDatabasePages(
+  databaseId: string,
+  token: string
+): Promise<NotionPage[]> {
+  const pages: NotionPage[] = [];
+  let cursor: string | undefined;
+
+  for (let i = 0; i < notionConfig.maxPagesPerDatabase; i++) {
+    const res = await fetch(
+      `${NOTION_API_BASE}/databases/${databaseId}/query`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Notion-Version": NOTION_VERSION,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          page_size: 100,
+          ...(cursor ? { start_cursor: cursor } : {}),
+        }),
+        cache: "no-store",
+      }
+    );
+
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(
+        `Notion API error (${res.status}) for database ${databaseId}: ${body.slice(0, 200)}`
+      );
+    }
+
+    const data = (await res.json()) as NotionQueryResponse;
+    if (Array.isArray(data.results)) {
+      pages.push(...data.results);
+    }
+    if (!data.has_more || !data.next_cursor) {
+      break;
+    }
+    cursor = data.next_cursor;
+  }
+
+  return pages;
+}
+
+export async function getDashboardData(options?: {
+  forceRefresh?: boolean;
+}): Promise<DashboardData> {
+  const token = process.env.NOTION_TOKEN?.trim();
+  const projectsDbId = process.env.NOTION_PROJECTS_DB_ID?.trim();
+  const tasksDbId = process.env.NOTION_TASKS_DB_ID?.trim();
+
+  if (!token || !projectsDbId) {
+    return getDemoDashboardData();
+  }
+
+  const now = Date.now();
+  if (!options?.forceRefresh && memoryCache && memoryCache.expiresAt > now) {
+    return memoryCache.data;
+  }
+
+  const warnings: string[] = [];
+  const projectPages = await queryAllDatabasePages(projectsDbId, token);
+
+  let taskPages: NotionPage[] = [];
+  if (tasksDbId) {
+    taskPages = await queryAllDatabasePages(tasksDbId, token);
+  } else {
+    warnings.push(
+      "ยังไม่ได้ตั้งค่า NOTION_TASKS_DB_ID — แสดงเฉพาะข้อมูล Projects"
+    );
+  }
+
+  const pCfg = notionConfig.projects;
+  const projectMap = new Map<string, ProjectItem>();
+
+  const projects: ProjectItem[] = projectPages.map((page) => {
+    const statusPrimary = readSelectOrStatus(page, pCfg.statusPrimary);
+    const statusStrategy = readSelectOrStatus(page, pCfg.statusStrategy);
+    const statusComm = readSelectOrStatus(page, pCfg.statusComm);
+
+    const pmSingle = readSelectOrStatus(page, pCfg.pm);
+    const pmMulti = readMultiSelect(page, pCfg.pmMulti);
+    const pms = Array.from(
+      new Set([...(pmSingle ? [pmSingle] : []), ...pmMulti])
+    );
+
+    const primaryOrFallbackStatus =
+      statusPrimary ?? statusStrategy ?? statusComm;
+    const statusCategory = normalizeStatusCategory(primaryOrFallbackStatus);
+
+    const item: ProjectItem = {
+      id: page.id,
+      url: page.url ?? null,
+      title: readTitle(page, pCfg.title),
+      statusPrimary,
+      statusStrategy,
+      statusComm,
+      statusCategory,
+      progress: readProgressPercent(page, pCfg.progress) ?? 0,
+      pms,
+      workTypes: readMultiSelect(page, pCfg.workTypes),
+      clientType: readSelectOrStatus(page, pCfg.clientType),
+      startDate: readDateStart(page, pCfg.startDate),
+      endDate: readDateStart(page, pCfg.endDate),
+      taskTotal: 0,
+      taskDone: 0,
+    };
+
+    projectMap.set(page.id, item);
+    return item;
+  });
+
+  const tCfg = notionConfig.tasks;
+  const tasks: TaskItem[] = taskPages.map((page) => {
+    const done = readCheckbox(page, tCfg.done);
+    const status = readSelectOrStatus(page, tCfg.status) ?? "Not started";
+    const statusCategory = normalizeStatusCategory(status, done);
+    const projectIds = readRelationIds(page, tCfg.projectRelation);
+    const projectTitles = projectIds
+      .map((id) => projectMap.get(id)?.title)
+      .filter((t): t is string => Boolean(t));
+
+    for (const pid of projectIds) {
+      const proj = projectMap.get(pid);
+      if (proj) {
+        proj.taskTotal += 1;
+        if (statusCategory === "done") {
+          proj.taskDone += 1;
+        }
+      }
+    }
+
+    return {
+      id: page.id,
+      url: page.url ?? null,
+      title: readTitle(page, tCfg.title),
+      status,
+      statusCategory,
+      done,
+      department: readSelectOrStatus(page, tCfg.department),
+      projectIds,
+      projectTitles,
+      assignees: readPeople(page, tCfg.assignee),
+      dueDate: readDateStart(page, tCfg.dueDate),
+    };
+  });
+
+  // Fallback progress calculation from linked tasks if rollup was 0/missing
+  for (const proj of projects) {
+    if (proj.progress === 0 && proj.taskTotal > 0) {
+      proj.progress = Math.round((proj.taskDone / proj.taskTotal) * 100);
+    }
+    if (proj.statusCategory === "done" && proj.progress === 0) {
+      proj.progress = 100;
+    }
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const nextWeekDate = new Date();
+  nextWeekDate.setDate(nextWeekDate.getDate() + 7);
+  const nextWeek = nextWeekDate.toISOString().slice(0, 10);
+
+  const openTasks = tasks.filter((t) => t.statusCategory !== "done");
+  const overdueTasks = openTasks.filter(
+    (t) => t.dueDate && t.dueDate.slice(0, 10) < today
+  ).length;
+  const dueThisWeekTasks = openTasks.filter(
+    (t) =>
+      t.dueDate &&
+      t.dueDate.slice(0, 10) >= today &&
+      t.dueDate.slice(0, 10) <= nextWeek
+  ).length;
+
+  const result: DashboardData = {
+    mode: "live",
+    fetchedAt: new Date().toISOString(),
+    summary: {
+      totalProjects: projects.length,
+      activeProjects: projects.filter((p) => p.statusCategory !== "done").length,
+      completedProjects: projects.filter((p) => p.statusCategory === "done")
+        .length,
+      totalTasks: tasks.length,
+      openTasks: openTasks.length,
+      overdueTasks,
+      dueThisWeekTasks,
+    },
+    projects,
+    tasks,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
+
+  memoryCache = {
+    expiresAt: now + notionConfig.cacheTtlSeconds * 1000,
+    data: result,
+  };
+
+  return result;
+}
