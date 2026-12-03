@@ -32,6 +32,16 @@ export interface TaskItem {
   dueDate: string | null;
 }
 
+export interface TeamMemberWorkload {
+  id: string;
+  url: string | null;
+  name: string;
+  departments: string[];
+  openTasks: number;
+  doneTasks: number;
+  totalTasks: number;
+}
+
 export interface DashboardSummary {
   totalProjects: number;
   activeProjects: number;
@@ -43,10 +53,11 @@ export interface DashboardSummary {
 }
 
 export interface DashboardData {
-  mode: "live" | "demo";
+  mode: "live" | "snapshot" | "demo";
   fetchedAt: string;
   summary: DashboardSummary;
   projects: ProjectItem[];
   tasks: TaskItem[];
+  team: TeamMemberWorkload[];
   warnings?: string[];
 }

@@ -22,7 +22,7 @@ export function getDemoDashboardData(): DashboardData {
       clientType: "มาซ้ำ",
       startDate: offsetDate(-20),
       endDate: offsetDate(14),
-      taskTotal: 3,
+      taskTotal: 4,
       taskDone: 2,
     },
     {
@@ -90,7 +90,7 @@ export function getDemoDashboardData(): DashboardData {
       projectIds: ["demo-proj-2"],
       projectTitles: ["ถังถัง — Brand & Packaging"],
       assignees: ["ใบบัว", "เนม"],
-      dueDate: offsetDate(-2), // Overdue demo task
+      dueDate: offsetDate(-2),
     },
     {
       id: "demo-task-2",
@@ -142,7 +142,7 @@ export function getDemoDashboardData(): DashboardData {
       projectIds: ["demo-proj-3"],
       projectTitles: ["BJK Internal Guidelines 2026"],
       assignees: ["เอิร์ธ"],
-      dueDate: offsetDate(-6),
+      dueDate: offsetDate(-14),
     },
     {
       id: "demo-task-6",
@@ -155,7 +155,59 @@ export function getDemoDashboardData(): DashboardData {
       projectIds: ["demo-proj-1"],
       projectTitles: ["norm. content - May 2026"],
       assignees: ["ลลิน"],
-      dueDate: offsetDate(-15),
+      dueDate: offsetDate(-21),
+    },
+    {
+      id: "demo-task-7",
+      url: null,
+      title: "ออกแบบ Packaging Die-cut รอบแรก",
+      status: "Done",
+      statusCategory: "done",
+      done: true,
+      department: "🫆 Design",
+      projectIds: ["demo-proj-2"],
+      projectTitles: ["ถังถัง — Brand & Packaging"],
+      assignees: ["เฟิน"],
+      dueDate: offsetDate(-8),
+    },
+    {
+      id: "demo-task-8",
+      url: null,
+      title: "สรุปผล Ads & Reach เดือนก่อน",
+      status: "Done",
+      statusCategory: "done",
+      done: true,
+      department: "♟️ Strategy",
+      projectIds: ["demo-proj-1"],
+      projectTitles: ["norm. content - May 2026"],
+      assignees: ["เนย"],
+      dueDate: offsetDate(-7),
+    },
+    {
+      id: "demo-task-9",
+      url: null,
+      title: "เตรียมเซ็ต Banner E-commerce 12 ชิ้น",
+      status: "In progress",
+      statusCategory: "in_progress",
+      done: false,
+      department: "🫆 Design",
+      projectIds: ["demo-proj-1"],
+      projectTitles: ["norm. content - May 2026"],
+      assignees: ["มินท์", "ใบบัว"],
+      dueDate: offsetDate(10),
+    },
+    {
+      id: "demo-task-10",
+      url: null,
+      title: "ออกใบเสร็จรับเงินงวดปิดโปรเจกต์",
+      status: "Done",
+      statusCategory: "done",
+      done: true,
+      department: "💰 Finance",
+      projectIds: ["demo-proj-3"],
+      projectTitles: ["BJK Internal Guidelines 2026"],
+      assignees: ["สอง"],
+      dueDate: offsetDate(-5),
     },
   ];
 
@@ -168,6 +220,54 @@ export function getDemoDashboardData(): DashboardData {
   const dueThisWeekTasks = openTasks.filter(
     (t) => t.dueDate && t.dueDate >= todayStr && t.dueDate <= nextWeekStr
   ).length;
+
+  const team = [
+    {
+      id: "demo-team-1",
+      url: null,
+      name: "ใบบัว - Graphic Design",
+      departments: ["Design"],
+      openTasks: 2,
+      doneTasks: 0,
+      totalTasks: 2,
+    },
+    {
+      id: "demo-team-2",
+      url: null,
+      name: "เนย - Strategy",
+      departments: ["Strategy"],
+      openTasks: 1,
+      doneTasks: 1,
+      totalTasks: 2,
+    },
+    {
+      id: "demo-team-3",
+      url: null,
+      name: "หมีพูห์ - AE",
+      departments: ["AE"],
+      openTasks: 1,
+      doneTasks: 0,
+      totalTasks: 1,
+    },
+    {
+      id: "demo-team-4",
+      url: null,
+      name: "สอง - Finance",
+      departments: ["Finance"],
+      openTasks: 1,
+      doneTasks: 1,
+      totalTasks: 2,
+    },
+    {
+      id: "demo-team-5",
+      url: null,
+      name: "เอิร์ธ - Graphic Design",
+      departments: ["Design"],
+      openTasks: 0,
+      doneTasks: 1,
+      totalTasks: 1,
+    },
+  ];
 
   return {
     mode: "demo",
@@ -184,6 +284,7 @@ export function getDemoDashboardData(): DashboardData {
     },
     projects,
     tasks,
+    team,
     warnings: [
       "กำลังแสดงข้อมูลตัวอย่าง (Demo Mode) — ตั้งค่า NOTION_TOKEN และ NOTION_PROJECTS_DB_ID ใน .env.local เพื่อดึงข้อมูลจริงจาก Notion",
     ],

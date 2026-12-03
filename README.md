@@ -4,6 +4,9 @@ Read-only Next.js dashboard for visualizing Notion **Projects** and **Tasks** pr
 
 ## Features
 
+- **macOS 27 Liquid Glass UI & Light/Dark Theme:** Frosted translucent glass surfaces with a built-in Light/Dark theme toggle.
+- **3 Interactive Overview Charts:** Donut status breakdown (`Tasks` / `Projects`), Stacked Department Bar chart, and Weekly Trend Line chart — click charts to filter.
+- **Team & Workload Section:** Displays team members with open/total task counts and click-to-filter.
 - **KPI Summary Cards:** Total projects, active projects, open tasks, and overdue / due-this-week tasks.
 - **Project Progress Bars:** Reads your progress rollup (or computes % from linked tasks automatically).
 - **Interactive Filters:** Search by keyword, filter by status, department, or PM, and toggle open vs. all tasks.

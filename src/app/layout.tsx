@@ -14,8 +14,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <html lang="th" suppressHydrationWarning>
+      <body className="min-h-screen macos-canvas text-slate-900 antialiased selection:bg-sky-200/70 selection:text-slate-900 dark:text-slate-100 dark:selection:bg-sky-500/30 dark:selection:text-white">
         {children}
       </body>
     </html>

@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { notionConfig, normalizeStatusCategory } from "@/config/notion.config";
 import { getDemoDashboardData } from "@/lib/demo-data";
 import type {
   DashboardData,
   ProjectItem,
   TaskItem,
+  TeamMemberWorkload,
 } from "@/types/dashboard";
 
 const NOTION_API_BASE = "https://api.notion.com/v1";
@@ -192,6 +195,23 @@ export async function getDashboardData(options?: {
   const tasksDbId = process.env.NOTION_TASKS_DB_ID?.trim();
 
   if (!token || !projectsDbId) {
+    const snapshotPath = path.join(
+      process.cwd(),
+      "data",
+      "notion-snapshot.local.json"
+    );
+    if (fs.existsSync(snapshotPath)) {
+      try {
+        const raw = fs.readFileSync(snapshotPath, "utf8");
+        const parsed = JSON.parse(raw) as DashboardData;
+        return {
+          ...parsed,
+          team: parsed.team ?? [],
+        };
+      } catch {
+        // Fallback to demo data if snapshot is malformed
+      }
+    }
     return getDemoDashboardData();
   }
 
@@ -313,6 +333,25 @@ export async function getDashboardData(options?: {
       t.dueDate.slice(0, 10) <= nextWeek
   ).length;
 
+  const teamMap = new Map<string, TeamMemberWorkload>();
+  for (const task of tasks) {
+    for (const person of task.assignees) {
+      const entry = teamMap.get(person) ?? {
+        id: person,
+        url: null,
+        name: person,
+        departments: task.department ? [task.department] : [],
+        openTasks: 0,
+        doneTasks: 0,
+        totalTasks: 0,
+      };
+      entry.totalTasks += 1;
+      if (task.statusCategory === "done") entry.doneTasks += 1;
+      else entry.openTasks += 1;
+      teamMap.set(person, entry);
+    }
+  }
+
   const result: DashboardData = {
     mode: "live",
     fetchedAt: new Date().toISOString(),
@@ -328,6 +367,9 @@ export async function getDashboardData(options?: {
     },
     projects,
     tasks,
+    team: Array.from(teamMap.values()).sort(
+      (a, b) => b.openTasks - a.openTasks
+    ),
     ...(warnings.length > 0 ? { warnings } : {}),
   };
 

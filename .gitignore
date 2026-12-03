@@ -9,6 +9,9 @@ out/
 .env*
 !.env.example
 
+# Local workspace data snapshots
+data/*.local.json
+
 # OS / TypeScript
 .DS_Store
 *.tsbuildinfo
