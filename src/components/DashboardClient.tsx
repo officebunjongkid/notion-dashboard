@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  CalendarClock,
-  CheckCircle2,
+  Bell,
   ExternalLink,
   FolderKanban,
+  Home,
   ListTodo,
   Moon,
   RefreshCw,
@@ -25,39 +25,30 @@ interface DashboardClientProps {
   initialError: string | null;
 }
 
-function statusBadgeClass(category: StatusCategory): string {
-  switch (category) {
-    case "done":
-      return "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300 dark:ring-emerald-400/25";
-    case "in_progress":
-      return "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300 dark:ring-sky-400/25";
-    default:
-      return "bg-slate-500/12 text-slate-700 ring-slate-500/25 dark:bg-white/10 dark:text-slate-300 dark:ring-white/15";
-  }
-}
+type NavTab = "overview" | "tasks" | "projects" | "team";
 
 function statusDotClass(category: StatusCategory): string {
   switch (category) {
     case "done":
-      return "bg-emerald-500";
+      return "bg-[#22C55E]";
     case "in_progress":
-      return "bg-sky-500";
+      return "bg-[#4B8BF5]";
     default:
-      return "bg-slate-400";
+      return "bg-[#F59E0B]";
   }
 }
 
 function progressBarClass(progress: number): string {
   if (progress >= 100) {
-    return "bg-gradient-to-r from-emerald-400 to-teal-500";
+    return "bg-gradient-to-r from-[#22C55E] to-emerald-400";
   }
   if (progress >= 60) {
-    return "bg-gradient-to-r from-sky-400 to-indigo-500";
+    return "bg-gradient-to-r from-[#78B2FF] to-[#4B8BF5]";
   }
   if (progress >= 30) {
     return "bg-gradient-to-r from-amber-400 to-orange-400";
   }
-  return "bg-gradient-to-r from-slate-300 to-slate-400 dark:from-slate-600 dark:to-slate-500";
+  return "bg-slate-400 dark:bg-[#3B3F4A]";
 }
 
 function formatDate(iso: string | null): string {
@@ -74,6 +65,13 @@ function isOverdue(task: TaskItem): boolean {
   return task.dueDate.slice(0, 10) < today;
 }
 
+const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Home }> = [
+  { id: "overview", label: "Overview", icon: Home },
+  { id: "tasks", label: "Tasks", icon: ListTodo },
+  { id: "projects", label: "Projects", icon: FolderKanban },
+  { id: "team", label: "Team & Workload", icon: Users },
+];
+
 export function DashboardClient({
   appTitle,
   initialData,
@@ -83,20 +81,23 @@ export function DashboardClient({
   const [error, setError] = useState<string | null>(initialError);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [activeTab, setActiveTab] = useState<NavTab>("overview");
+  const [showFilters, setShowFilters] = useState(false);
+
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | StatusCategory>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | StatusCategory>(
+    "all"
+  );
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [pmFilter, setPmFilter] = useState<string>("all");
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [taskScope, setTaskScope] = useState<"open" | "all">("open");
 
   useEffect(() => {
     const saved = localStorage.getItem("theme");
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)"
-    ).matches;
     const initialTheme: "light" | "dark" =
-      saved === "dark" || (!saved && prefersDark) ? "dark" : "light";
+      saved === "light" ? "light" : "dark";
     setTheme(initialTheme);
     document.documentElement.classList.toggle("dark", initialTheme === "dark");
   }, []);
@@ -160,6 +161,9 @@ export function DashboardClient({
       ) {
         return false;
       }
+      if (selectedDate && task.dueDate?.slice(0, 10) !== selectedDate) {
+        return false;
+      }
       if (q) {
         const haystack = [
           task.title,
@@ -174,7 +178,7 @@ export function DashboardClient({
       }
       return true;
     });
-  }, [data.tasks, departmentFilter, search, statusFilter]);
+  }, [data.tasks, departmentFilter, search, selectedDate, statusFilter]);
 
   const filteredTasks = useMemo(() => {
     return tasksForCharts.filter((task: TaskItem) => {
@@ -189,13 +193,15 @@ export function DashboardClient({
     search !== "" ||
     statusFilter !== "all" ||
     departmentFilter !== "all" ||
-    pmFilter !== "all";
+    pmFilter !== "all" ||
+    selectedDate !== null;
 
   function clearFilters() {
     setSearch("");
     setStatusFilter("all");
     setDepartmentFilter("all");
     setPmFilter("all");
+    setSelectedDate(null);
   }
 
   async function handleRefresh() {
@@ -222,7 +228,6 @@ export function DashboardClient({
   const fetchedTime = new Date(data.fetchedAt).toLocaleTimeString("th-TH", {
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
   });
 
   const modeBadgeLabel =
@@ -232,62 +237,65 @@ export function DashboardClient({
       ? "Notion Sync"
       : "Demo Mode";
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* Floating Sticky macOS 27 Glass Toolbar */}
-      <header className="sticky top-4 z-20 mb-6 flex flex-col gap-3 rounded-[24px] glass-toolbar px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          {/* Refined macOS traffic-light dots */}
-          <div className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
-            <span className="h-2.5 w-2.5 rounded-full bg-rose-400/85 ring-1 ring-rose-500/25" />
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-400/85 ring-1 ring-amber-500/25" />
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/85 ring-1 ring-emerald-500/25" />
-          </div>
+  const activeNavTitle =
+    NAV_ITEMS.find((item) => item.id === activeTab)?.label ?? "Overview";
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-[-0.02em] text-slate-900 dark:text-white sm:text-2xl">
-              {appTitle}
-            </h1>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset backdrop-blur-md ${
-                data.mode === "demo"
-                  ? "bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300"
-                  : "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  data.mode === "demo"
-                    ? "bg-amber-500"
-                    : "animate-pulse bg-emerald-500"
-                }`}
-              />
-              {modeBadgeLabel}
-            </span>
-          </div>
+  return (
+    <div className="mx-auto flex min-h-screen max-w-[1600px] gap-4 p-3 sm:p-5">
+      {/* Left Icon-Only Sidebar Rail */}
+      <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[68px] shrink-0 flex-col items-center justify-between rounded-[24px] bento-card py-5 md:flex">
+        {/* Top Brand Mark */}
+        <div
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-[#1E2026] dark:text-white"
+          title={appTitle}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-5 w-5"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M5 6.5L11.2 12 5 17.5V6.5ZM19 6.5L12.8 12 19 17.5V6.5Z" />
+          </svg>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
-          <p className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
-            อัปเดตล่าสุด {fetchedTime} (cache 60s)
-          </p>
+        {/* Navigation Icons */}
+        <nav className="flex flex-col items-center gap-2.5" aria-label="Main">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                title={item.label}
+                aria-label={item.label}
+                className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                  isActive
+                    ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
+                }`}
+              >
+                <Icon className="h-[18px] w-[18px]" />
+              </button>
+            );
+          })}
+        </nav>
 
+        {/* Bottom Pinned Controls */}
+        <div className="flex flex-col items-center gap-2">
           <button
             type="button"
             onClick={toggleTheme}
+            title={theme === "light" ? "เปิด Dark Mode" : "เปิด Light Mode"}
             aria-label={theme === "light" ? "เปิด Dark Mode" : "เปิด Light Mode"}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/75 px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-900/[0.08] backdrop-blur-md transition hover:bg-white dark:bg-white/10 dark:text-slate-200 dark:ring-white/15 dark:hover:bg-white/20"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
           >
             {theme === "light" ? (
-              <>
-                <Moon className="h-3.5 w-3.5" />
-                Dark
-              </>
+              <Moon className="h-4 w-4" />
             ) : (
-              <>
-                <Sun className="h-3.5 w-3.5 text-amber-300" />
-                Light
-              </>
+              <Sun className="h-4 w-4 text-amber-300" />
             )}
           </button>
 
@@ -295,484 +303,549 @@ export function DashboardClient({
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-slate-900/90 px-4 py-1.5 text-xs font-medium text-white shadow-sm backdrop-blur-md transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white/90 dark:text-slate-900 dark:hover:bg-white sm:text-sm"
+            title="รีเฟรชข้อมูล"
+            aria-label="รีเฟรชข้อมูล"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
             />
-            {refreshing ? "กำลังโหลด..." : "รีเฟรชข้อมูล"}
           </button>
         </div>
-      </header>
+      </aside>
 
-      {/* Frosted Alerts / Warnings */}
-      {error && (
-        <div className="mb-4 flex items-center gap-2.5 rounded-2xl border border-rose-200/70 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-800 backdrop-blur-md dark:border-rose-400/25 dark:text-rose-200">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {data.warnings?.map((warn, idx) => (
-        <div
-          key={idx}
-          className="mb-5 flex items-center gap-2.5 rounded-2xl border border-amber-200/70 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-900 backdrop-blur-md dark:border-amber-400/25 dark:text-amber-200"
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-          <span>{warn}</span>
-        </div>
-      ))}
-
-      {/* 4 KPI Summary Cards */}
-      <section className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-[24px] glass-card glass-card-hover p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
-              Projects ทั้งหมด
+      {/* Main Content Canvas */}
+      <main className="min-w-0 flex-1">
+        {/* Top Header Bar */}
+        <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-medium tracking-[-0.02em] text-slate-900 dark:text-[#F5F6F8] sm:text-2xl">
+              {activeNavTitle}
+            </h1>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                data.mode === "demo"
+                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                  : "bg-emerald-500/15 text-emerald-600 dark:text-[#22C55E]"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  data.mode === "demo"
+                    ? "bg-amber-500"
+                    : "animate-pulse bg-[#22C55E]"
+                }`}
+              />
+              {modeBadgeLabel}
             </span>
-            <span className="rounded-2xl bg-slate-900/[0.05] p-2 text-slate-600 dark:bg-white/10 dark:text-slate-300">
-              <FolderKanban className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-slate-900 tabular-nums dark:text-white">
-            {data.summary.totalProjects}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            เสร็จแล้ว {data.summary.completedProjects} โปรเจกต์
-          </p>
-        </div>
-
-        <div className="rounded-[24px] glass-card glass-card-hover p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
-              กำลังดำเนินการ
-            </span>
-            <span className="rounded-2xl bg-sky-500/10 p-2 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300">
-              <CheckCircle2 className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-sky-700 tabular-nums dark:text-sky-300">
-            {data.summary.activeProjects}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Active projects
-          </p>
-        </div>
-
-        <div className="rounded-[24px] glass-card glass-card-hover p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
-              Tasks ค้างอยู่
-            </span>
-            <span className="rounded-2xl bg-indigo-500/10 p-2 text-indigo-600 dark:bg-indigo-400/15 dark:text-indigo-300">
-              <ListTodo className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-slate-900 tabular-nums dark:text-white">
-            {data.summary.openTasks}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            จากทั้งหมด {data.summary.totalTasks} งาน
-          </p>
-        </div>
-
-        <div className="rounded-[24px] glass-card glass-card-hover p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
-              เกินกำหนด / สัปดาห์นี้
-            </span>
-            <span className="rounded-2xl bg-rose-500/10 p-2 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300">
-              <CalendarClock className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-rose-600 tabular-nums dark:text-rose-400">
-            {data.summary.overdueTasks}
-            <span className="ml-1.5 text-lg font-medium text-slate-400 dark:text-slate-500">
-              / {data.summary.dueThisWeekTasks}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            เกินกำหนด / ครบกำหนดใน 7 วัน
-          </p>
-        </div>
-      </section>
-
-      {/* Floating Pill Filter Toolbar */}
-      <section className="mb-7 flex flex-wrap items-center gap-2.5 rounded-[22px] glass-card p-2.5">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="ค้นหา Project, Task, PM, ผู้รับผิดชอบ..."
-            className="w-full rounded-full glass-input py-1.5 pr-4 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
-          />
-        </div>
-
-        <select
-          value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "all" | StatusCategory)
-          }
-          className="rounded-full glass-input px-3.5 py-1.5 text-sm text-slate-700 focus:outline-none dark:text-slate-200 dark:[&>option]:bg-slate-900"
-        >
-          <option value="all">ทุกสถานะ</option>
-          <option value="in_progress">กำลังทำ (In progress)</option>
-          <option value="todo">ยังไม่เริ่ม (To-do)</option>
-          <option value="done">เสร็จแล้ว (Done)</option>
-        </select>
-
-        <select
-          value={departmentFilter}
-          onChange={(e) => setDepartmentFilter(e.target.value)}
-          className="rounded-full glass-input px-3.5 py-1.5 text-sm text-slate-700 focus:outline-none dark:text-slate-200 dark:[&>option]:bg-slate-900"
-        >
-          <option value="all">ทุกแผนก (Tasks)</option>
-          {departmentOptions.map((dept) => (
-            <option key={dept} value={dept}>
-              {dept}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={pmFilter}
-          onChange={(e) => setPmFilter(e.target.value)}
-          className="rounded-full glass-input px-3.5 py-1.5 text-sm text-slate-700 focus:outline-none dark:text-slate-200 dark:[&>option]:bg-slate-900"
-        >
-          <option value="all">ทุก PM</option>
-          {pmOptions.map((pm) => (
-            <option key={pm} value={pm}>
-              {pm}
-            </option>
-          ))}
-        </select>
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="inline-flex items-center gap-1 rounded-full bg-slate-900/[0.06] px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/10 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/20"
-          >
-            <X className="h-3.5 w-3.5" />
-            ล้างตัวกรอง
-          </button>
-        )}
-      </section>
-
-      {/* Analytics Overview (Donut, Bar, Line Charts) */}
-      <AnalyticsSection
-        projects={filteredProjects}
-        tasks={tasksForCharts}
-        activeStatus={statusFilter}
-        activeDepartment={departmentFilter}
-        isDark={theme === "dark"}
-        onSelectStatus={setStatusFilter}
-        onSelectDepartment={setDepartmentFilter}
-      />
-
-      {/* Team Workload Section */}
-      {data.team.length > 0 && (
-        <section className="mb-8">
-          <div className="mb-3.5 flex items-center justify-between px-1">
-            <h2 className="flex items-center gap-2 text-lg font-semibold tracking-[-0.01em] text-slate-900 dark:text-white">
-              <Users className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              ทีม & Workload
-              <span className="rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-900/[0.06] dark:bg-white/10 dark:text-slate-300 dark:ring-white/10">
-                {data.team.length}
-              </span>
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              คลิกชื่อเพื่อกรองงาน
+            <span className="text-xs text-slate-400 tabular-nums dark:text-[#5E626B]">
+              อัปเดต {fetchedTime}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {data.team.map((member) => {
-              const shortName = member.name.split(" - ")[0].trim();
-              const isSelected =
-                search.trim().toLowerCase() === shortName.toLowerCase();
-              return (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Search Pill */}
+            <div className="relative min-w-[200px] flex-1 sm:w-64 sm:flex-initial">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#5E626B]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search"
+                className="w-full rounded-full bento-input py-2 pr-8 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
+              />
+              {search && (
                 <button
-                  key={member.id}
                   type="button"
-                  onClick={() => setSearch(isSelected ? "" : shortName)}
-                  className={`flex flex-col justify-between rounded-[20px] glass-card glass-card-hover p-3.5 text-left ${
-                    isSelected
-                      ? "ring-2 ring-sky-500/70 dark:ring-sky-400/70"
-                      : ""
-                  }`}
+                  onClick={() => setSearch("")}
+                  aria-label="ล้างคำค้นหา"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-[#8E929B] dark:hover:text-white"
                 >
-                  <div>
-                    <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                      {shortName}
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      {member.departments.join(", ") || "Team"}
-                    </p>
-                  </div>
-                  <div className="mt-2.5 flex items-center justify-between text-[11px] tabular-nums">
-                    <span className="rounded-full bg-sky-500/12 px-2 py-0.5 font-medium text-sky-700 dark:text-sky-300">
-                      ค้าง {member.openTasks}
-                    </span>
-                    <span className="text-slate-400 dark:text-slate-500">
-                      รวม {member.totalTasks}
-                    </span>
-                  </div>
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              )}
+            </div>
 
-      {/* Projects Section */}
-      <section className="mb-8">
-        <div className="mb-3.5 flex items-center justify-between px-1">
-          <h2 className="text-lg font-semibold tracking-[-0.01em] text-slate-900 dark:text-white">
-            Projects
-            <span className="ml-2 rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-900/[0.06] dark:bg-white/10 dark:text-slate-300 dark:ring-white/10">
-              {filteredProjects.length}
-            </span>
-          </h2>
+            {/* Workspace Profile Pill (click to refresh) */}
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="hidden items-center gap-2.5 rounded-full bento-card px-3 py-1.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15 sm:inline-flex"
+            >
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#78B2FF] to-[#4B8BF5] text-xs font-semibold text-white">
+                B
+              </div>
+              <div className="pr-1">
+                <p className="text-xs font-medium leading-tight text-slate-900 dark:text-[#F5F6F8]">
+                  Bunjongkid
+                </p>
+                <p className="text-[10px] leading-tight text-slate-400 dark:text-[#8E929B]">
+                  {refreshing ? "Syncing..." : appTitle}
+                </p>
+              </div>
+            </button>
+
+            {/* Notification Bell (overdue shortcut) */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("tasks");
+                setTaskScope("open");
+              }}
+              title={
+                data.summary.overdueTasks > 0
+                  ? `${data.summary.overdueTasks} งานเกินกำหนด`
+                  : "ดูงานค้าง"
+              }
+              className="relative flex h-9 w-9 items-center justify-center rounded-full bento-card text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+            >
+              <Bell className="h-4 w-4" />
+              {data.summary.overdueTasks > 0 && (
+                <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[#EF4444] ring-2 ring-white dark:ring-[#131417]" />
+              )}
+            </button>
+
+            {/* Mobile Theme & Refresh */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-9 w-9 items-center justify-center rounded-full bento-card text-slate-600 md:hidden dark:text-[#8E929B]"
+              aria-label="สลับธีม"
+            >
+              {theme === "light" ? (
+                <Moon className="h-4 w-4" />
+              ) : (
+                <Sun className="h-4 w-4 text-amber-300" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile Tab Switcher */}
+        <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 md:hidden">
+          {NAV_ITEMS.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                    : "bento-card text-slate-500 dark:text-[#8E929B]"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
-        {filteredProjects.length === 0 ? (
-          <div className="rounded-[26px] glass-card p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-            ไม่พบ Project ที่ตรงกับตัวกรอง
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {filteredProjects.map((project) => (
-              <article
-                key={project.id}
-                className="flex flex-col justify-between rounded-[26px] glass-card glass-card-hover p-5"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="text-base font-semibold tracking-[-0.01em] text-slate-900 dark:text-white">
-                      {project.url ? (
-                        <a
-                          href={project.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 transition hover:text-sky-700 dark:hover:text-sky-300"
-                        >
-                          {project.title}
-                          <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                        </a>
-                      ) : (
-                        project.title
-                      )}
-                    </h3>
-                    {project.statusPrimary && (
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${statusBadgeClass(
-                          project.statusCategory
-                        )}`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${statusDotClass(
-                            project.statusCategory
-                          )}`}
-                        />
-                        {project.statusPrimary}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Secondary status & PMs */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                    {project.pms.map((pm) => (
-                      <span
-                        key={pm}
-                        className="rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200"
-                      >
-                        PM: {pm}
-                      </span>
-                    ))}
-                    {project.statusStrategy && (
-                      <span className="rounded-full bg-white/70 px-2.5 py-0.5 ring-1 ring-slate-900/[0.06] dark:bg-white/[0.07] dark:ring-white/10">
-                        Strat: {project.statusStrategy}
-                      </span>
-                    )}
-                    {project.statusComm && (
-                      <span className="rounded-full bg-white/70 px-2.5 py-0.5 ring-1 ring-slate-900/[0.06] dark:bg-white/[0.07] dark:ring-white/10">
-                        Comm: {project.statusComm}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Work types */}
-                  {project.workTypes.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {project.workTypes.map((wt) => (
-                        <span
-                          key={wt}
-                          className="rounded-full bg-indigo-500/[0.08] px-2 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-500/15 dark:bg-indigo-400/15 dark:text-indigo-300 dark:ring-indigo-400/20"
-                        >
-                          {wt}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Progress & Dates */}
-                <div className="mt-5 border-t border-slate-900/[0.06] pt-3.5 dark:border-white/10">
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-600 dark:text-slate-300">
-                      ความคืบหน้า
-                      {project.taskTotal > 0 &&
-                        ` (${project.taskDone}/${project.taskTotal} tasks)`}
-                    </span>
-                    <span className="font-semibold text-slate-900 tabular-nums dark:text-white">
-                      {project.progress}%
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900/[0.06] dark:bg-white/10">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${progressBarClass(
-                        project.progress
-                      )}`}
-                      style={{ width: `${project.progress}%` }}
-                    />
-                  </div>
-                  <div className="mt-2.5 flex items-center justify-between text-[11px] font-medium text-slate-400 tabular-nums dark:text-slate-500">
-                    <span>เริ่ม: {formatDate(project.startDate)}</span>
-                    <span>จบ: {formatDate(project.endDate)}</span>
-                  </div>
-                </div>
-              </article>
-            ))}
+        {/* Alerts / Warnings */}
+        {error && (
+          <div className="mb-4 flex items-center gap-2.5 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
-      </section>
 
-      {/* Tasks Section */}
-      <section>
-        <div className="mb-3.5 flex items-center justify-between px-1">
-          <h2 className="text-lg font-semibold tracking-[-0.01em] text-slate-900 dark:text-white">
-            Tasks
-            <span className="ml-2 rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-900/[0.06] dark:bg-white/10 dark:text-slate-300 dark:ring-white/10">
-              {filteredTasks.length}
-            </span>
-          </h2>
-
-          {/* macOS Segmented Control */}
-          <div className="inline-flex rounded-full bg-slate-900/[0.06] p-1 text-xs backdrop-blur-md dark:bg-white/[0.08]">
-            <button
-              type="button"
-              onClick={() => setTaskScope("open")}
-              className={`rounded-full px-3.5 py-1 font-medium transition ${
-                taskScope === "open"
-                  ? "bg-white text-slate-900 shadow-xs dark:bg-white/20 dark:text-white"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              งานค้าง
-            </button>
-            <button
-              type="button"
-              onClick={() => setTaskScope("all")}
-              className={`rounded-full px-3.5 py-1 font-medium transition ${
-                taskScope === "all"
-                  ? "bg-white text-slate-900 shadow-xs dark:bg-white/20 dark:text-white"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              ทั้งหมด
-            </button>
+        {data.warnings?.map((warn, idx) => (
+          <div
+            key={idx}
+            className="mb-4 flex items-center gap-2.5 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{warn}</span>
           </div>
-        </div>
+        ))}
 
-        {filteredTasks.length === 0 ? (
-          <div className="rounded-[26px] glass-card p-10 text-center text-sm text-slate-500 dark:text-slate-400">
-            ไม่พบ Task ที่ตรงกับตัวกรอง
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-[26px] glass-card">
-            <table className="min-w-full divide-y divide-slate-900/[0.06] text-left text-sm dark:divide-white/10">
-              <thead className="bg-white/40 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:bg-white/[0.04] dark:text-slate-400">
-                <tr>
-                  <th className="px-5 py-3.5">Task</th>
-                  <th className="px-4 py-3.5">สถานะ</th>
-                  <th className="px-4 py-3.5">แผนก</th>
-                  <th className="px-4 py-3.5">Project</th>
-                  <th className="px-4 py-3.5">ผู้รับผิดชอบ</th>
-                  <th className="px-5 py-3.5">กำหนดส่ง</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/10">
-                {filteredTasks.map((task) => {
-                  const overdue = isOverdue(task);
+        {/* Collapsible / Active Filter Strip */}
+        {(showFilters || hasActiveFilters || activeTab !== "overview") && (
+          <section className="mb-5 flex flex-wrap items-center gap-2.5 rounded-[20px] bento-card p-3">
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as "all" | StatusCategory)
+              }
+              className="rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
+            >
+              <option value="all">ทุกสถานะ</option>
+              <option value="in_progress">กำลังทำ (In progress)</option>
+              <option value="todo">ยังไม่เริ่ม (To-do)</option>
+              <option value="done">เสร็จแล้ว (Done)</option>
+            </select>
+
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              className="rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
+            >
+              <option value="all">ทุกแผนก (Tasks)</option>
+              {departmentOptions.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={pmFilter}
+              onChange={(e) => setPmFilter(e.target.value)}
+              className="rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
+            >
+              <option value="all">ทุก PM</option>
+              {pmOptions.map((pm) => (
+                <option key={pm} value={pm}>
+                  {pm}
+                </option>
+              ))}
+            </select>
+
+            {selectedDate && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/15 px-3 py-1 text-xs font-medium text-blue-600 dark:text-[#78B2FF]">
+                วันที่ {formatDate(selectedDate)}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(null)}
+                  aria-label="ล้างวันที่"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="ml-auto inline-flex items-center gap-1 rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/10 dark:bg-white/10 dark:text-[#F5F6F8] dark:hover:bg-white/15"
+              >
+                <X className="h-3.5 w-3.5" />
+                ล้างตัวกรอง
+              </button>
+            )}
+          </section>
+        )}
+
+        {/* OVERVIEW BENTO GRID */}
+        {activeTab === "overview" && (
+          <AnalyticsSection
+            projects={filteredProjects}
+            tasks={tasksForCharts}
+            allTasksCount={data.summary.totalTasks}
+            summary={data.summary}
+            search={search}
+            activeStatus={statusFilter}
+            activeDepartment={departmentFilter}
+            selectedDate={selectedDate}
+            isDark={theme === "dark"}
+            onSelectStatus={setStatusFilter}
+            onSelectDepartment={setDepartmentFilter}
+            onSelectDate={setSelectedDate}
+            onSearchChange={setSearch}
+            onToggleFilters={() => setShowFilters((v) => !v)}
+            onViewAllTasks={() => setActiveTab("tasks")}
+          />
+        )}
+
+        {/* TEAM & WORKLOAD */}
+        {(activeTab === "overview" || activeTab === "team") &&
+          data.team.length > 0 && (
+            <section className="mb-6">
+              <div className="mb-3 flex items-center justify-between px-1">
+                <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
+                  <Users className="h-4 w-4 text-slate-400 dark:text-[#8E929B]" />
+                  ทีม & Workload
+                  <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1A1C21] dark:text-[#8E929B]">
+                    {data.team.length}
+                  </span>
+                </h2>
+                <span className="text-[11px] text-slate-400 dark:text-[#5E626B]">
+                  คลิกชื่อเพื่อกรองงาน
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {data.team.map((member) => {
+                  const shortName = member.name.split(" - ")[0].trim();
+                  const isSelected =
+                    search.trim().toLowerCase() === shortName.toLowerCase();
                   return (
-                    <tr
-                      key={task.id}
-                      className="transition-colors hover:bg-white/60 dark:hover:bg-white/[0.05]"
+                    <button
+                      key={member.id}
+                      type="button"
+                      onClick={() => setSearch(isSelected ? "" : shortName)}
+                      className={`flex flex-col justify-between rounded-[20px] bento-card bento-card-hover p-4 text-left ${
+                        isSelected
+                          ? "ring-2 ring-[#4B8BF5]"
+                          : ""
+                      }`}
                     >
-                      <td className="px-5 py-3.5 font-medium text-slate-900 dark:text-slate-100">
-                        {task.url ? (
-                          <a
-                            href={task.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 transition hover:text-sky-700 dark:hover:text-sky-300"
-                          >
-                            {task.title}
-                            <ExternalLink className="h-3 w-3 text-slate-400" />
-                          </a>
-                        ) : (
-                          task.title
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${statusBadgeClass(
-                            task.statusCategory
-                          )}`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${statusDotClass(
-                              task.statusCategory
-                            )}`}
-                          />
-                          {task.status}
+                      <div>
+                        <p className="truncate text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
+                          {shortName}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-[#8E929B]">
+                          {member.departments.join(", ") || "Team"}
+                        </p>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between text-[11px] tabular-nums">
+                        <span className="rounded-full bg-[#4B8BF5]/15 px-2 py-0.5 font-medium text-[#4B8BF5] dark:text-[#78B2FF]">
+                          ค้าง {member.openTasks}
                         </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-300">
-                        {task.department ?? "-"}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-300">
-                        {task.projectTitles.length > 0
-                          ? task.projectTitles.join(", ")
-                          : "-"}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-300">
-                        {task.assignees.length > 0
-                          ? task.assignees.join(", ")
-                          : "-"}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs font-medium tabular-nums">
-                        {overdue ? (
-                          <span className="inline-flex items-center rounded-full bg-rose-500/12 px-2.5 py-0.5 text-rose-600 ring-1 ring-inset ring-rose-500/25 dark:text-rose-300">
-                            {formatDate(task.dueDate)} · เกินกำหนด
-                          </span>
-                        ) : (
-                          <span className="text-slate-600 dark:text-slate-300">
-                            {formatDate(task.dueDate)}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                        <span className="text-slate-400 dark:text-[#5E626B]">
+                          รวม {member.totalTasks}
+                        </span>
+                      </div>
+                    </button>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </section>
+          )}
+
+        {/* PROJECTS */}
+        {(activeTab === "overview" || activeTab === "projects") && (
+          <section className="mb-6">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
+                Projects
+                <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1A1C21] dark:text-[#8E929B]">
+                  {filteredProjects.length}
+                </span>
+              </h2>
+            </div>
+
+            {filteredProjects.length === 0 ? (
+              <div className="rounded-[24px] bento-card p-10 text-center text-sm text-slate-400 dark:text-[#5E626B]">
+                ไม่พบ Project ที่ตรงกับตัวกรอง
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {filteredProjects.map((project) => (
+                  <article
+                    key={project.id}
+                    className="flex flex-col justify-between rounded-[24px] bento-card bento-card-hover p-5"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <h3 className="text-[15px] font-medium tracking-[-0.01em] text-slate-900 dark:text-[#F5F6F8]">
+                          {project.url ? (
+                            <a
+                              href={project.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 transition hover:text-[#4B8BF5] dark:hover:text-[#78B2FF]"
+                            >
+                              {project.title}
+                              <ExternalLink className="h-3.5 w-3.5 text-slate-400 dark:text-[#5E626B]" />
+                            </a>
+                          ) : (
+                            project.title
+                          )}
+                        </h3>
+                        {project.statusPrimary && (
+                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-[#1A1C21] dark:text-[#F5F6F8]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${statusDotClass(
+                                project.statusCategory
+                              )}`}
+                            />
+                            {project.statusPrimary}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-[#8E929B]">
+                        {project.pms.map((pm) => (
+                          <span
+                            key={pm}
+                            className="rounded-full bento-subcard px-2.5 py-0.5 font-medium text-slate-700 dark:text-[#F5F6F8]"
+                          >
+                            PM: {pm}
+                          </span>
+                        ))}
+                        {project.statusStrategy && (
+                          <span className="rounded-full bento-subcard px-2.5 py-0.5">
+                            Strat: {project.statusStrategy}
+                          </span>
+                        )}
+                        {project.statusComm && (
+                          <span className="rounded-full bento-subcard px-2.5 py-0.5">
+                            Comm: {project.statusComm}
+                          </span>
+                        )}
+                      </div>
+
+                      {project.workTypes.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {project.workTypes.map((wt) => (
+                            <span
+                              key={wt}
+                              className="rounded-full bg-[#4B8BF5]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#4B8BF5] dark:text-[#78B2FF]"
+                            >
+                              {wt}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-5 border-t border-slate-900/[0.06] pt-3.5 dark:border-white/[0.06]">
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="text-slate-500 dark:text-[#8E929B]">
+                          ความคืบหน้า
+                          {project.taskTotal > 0 &&
+                            ` (${project.taskDone}/${project.taskTotal} tasks)`}
+                        </span>
+                        <span className="font-semibold text-slate-900 tabular-nums dark:text-white">
+                          {project.progress}%
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-hatch">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${progressBarClass(
+                            project.progress
+                          )}`}
+                          style={{ width: `${project.progress}%` }}
+                        />
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 tabular-nums dark:text-[#5E626B]">
+                        <span>เริ่ม: {formatDate(project.startDate)}</span>
+                        <span>จบ: {formatDate(project.endDate)}</span>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
         )}
-      </section>
+
+        {/* TASKS TABLE */}
+        {(activeTab === "overview" || activeTab === "tasks") && (
+          <section>
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
+                Tasks
+                <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1A1C21] dark:text-[#8E929B]">
+                  {filteredTasks.length}
+                </span>
+              </h2>
+
+              <div className="inline-flex rounded-full bg-slate-100 p-1 text-xs dark:bg-[#1A1C21]">
+                <button
+                  type="button"
+                  onClick={() => setTaskScope("open")}
+                  className={`rounded-full px-3.5 py-1 font-medium transition ${
+                    taskScope === "open"
+                      ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                      : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                  }`}
+                >
+                  งานค้าง
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTaskScope("all")}
+                  className={`rounded-full px-3.5 py-1 font-medium transition ${
+                    taskScope === "all"
+                      ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                      : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                  }`}
+                >
+                  ทั้งหมด
+                </button>
+              </div>
+            </div>
+
+            {filteredTasks.length === 0 ? (
+              <div className="rounded-[24px] bento-card p-10 text-center text-sm text-slate-400 dark:text-[#5E626B]">
+                ไม่พบ Task ที่ตรงกับตัวกรอง
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-[24px] bento-card">
+                <table className="min-w-full divide-y divide-slate-900/[0.06] text-left text-sm dark:divide-white/[0.06]">
+                  <thead className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:bg-[#1A1C21]/70 dark:text-[#5E626B]">
+                    <tr>
+                      <th className="px-5 py-3.5">Task</th>
+                      <th className="px-4 py-3.5">สถานะ</th>
+                      <th className="px-4 py-3.5">แผนก</th>
+                      <th className="px-4 py-3.5">Project</th>
+                      <th className="px-4 py-3.5">ผู้รับผิดชอบ</th>
+                      <th className="px-5 py-3.5 text-right">กำหนดส่ง</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.05]">
+                    {filteredTasks.map((task) => {
+                      const overdue = isOverdue(task);
+                      return (
+                        <tr
+                          key={task.id}
+                          className="transition-colors hover:bg-slate-50 dark:hover:bg-[#1A1C21]/60"
+                        >
+                          <td className="px-5 py-3.5 font-medium text-slate-900 dark:text-[#F5F6F8]">
+                            {task.url ? (
+                              <a
+                                href={task.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 transition hover:text-[#4B8BF5] dark:hover:text-[#78B2FF]"
+                              >
+                                {task.title}
+                                <ExternalLink className="h-3 w-3 text-slate-400 dark:text-[#5E626B]" />
+                              </a>
+                            ) : (
+                              task.title
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-[#1A1C21] dark:text-[#F5F6F8]">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${statusDotClass(
+                                  task.statusCategory
+                                )}`}
+                              />
+                              {task.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-[#8E929B]">
+                            {task.department ?? "-"}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-[#8E929B]">
+                            {task.projectTitles.length > 0
+                              ? task.projectTitles.join(", ")
+                              : "-"}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-[#8E929B]">
+                            {task.assignees.length > 0
+                              ? task.assignees.join(", ")
+                              : "-"}
+                          </td>
+                          <td className="px-5 py-3.5 text-right text-xs font-medium tabular-nums">
+                            {overdue ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EF4444]/15 px-2.5 py-0.5 text-[#EF4444]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
+                                {formatDate(task.dueDate)} · เกินกำหนด
+                              </span>
+                            ) : (
+                              <span className="text-slate-600 dark:text-[#8E929B]">
+                                {formatDate(task.dueDate)}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
     </div>
   );
 }
