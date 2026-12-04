@@ -17,7 +17,7 @@ export default async function HomePage() {
     initialData = getDemoDashboardData();
   }
 
-  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Notion Dashboard";
+  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Bunjongkid Space";
 
   return (
     <DashboardClient

@@ -10,6 +10,7 @@ import {
   ListTodo,
   Menu,
   Moon,
+  Palette,
   RefreshCw,
   Search,
   Send,
@@ -26,6 +27,7 @@ import {
 } from "@/components/DetailViews";
 import { SettingsView } from "@/components/SettingsView";
 import { SubmitWorkView } from "@/components/SubmitWorkView";
+import { BrandStudioView } from "@/components/brand/BrandStudioView";
 import type { StatusCategory } from "@/config/notion.config";
 import { formatBangkokTime, toBangkokDateIso } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
@@ -242,6 +244,7 @@ export function DashboardClient({
         { id: "projects", label: dict.nav.projects, icon: FolderKanban },
         { id: "team", label: dict.nav.team, icon: Users },
         { id: "submit", label: dict.nav.submit, icon: Send },
+        { id: "brand", label: dict.nav.brand, icon: Palette },
         { id: "settings", label: dict.nav.settings, icon: Settings },
       ],
       [dict]
@@ -388,41 +391,43 @@ export function DashboardClient({
         />
 
         <nav className="flex flex-col items-center gap-2.5" aria-label="Main">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                title={item.label}
-                aria-label={item.label}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
-                  isActive
-                    ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                    : "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
-                }`}
-              >
-                <Icon className="h-[18px] w-[18px]" />
-              </button>
-            );
-          })}
+          {navItems
+            .filter((item) => item.id !== "settings")
+            .map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  title={item.label}
+                  aria-label={item.label}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                    isActive
+                      ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                      : "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px]" />
+                </button>
+              );
+            })}
         </nav>
 
         <div className="flex flex-col items-center gap-2">
           <button
             type="button"
-            onClick={toggleQuickTheme}
-            title={resolvedDark ? "Light Mode" : "Dark Mode"}
-            aria-label="Toggle theme"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
+            onClick={() => setActiveTab("settings")}
+            title={dict.nav.settings}
+            aria-label={dict.nav.settings}
+            className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+              activeTab === "settings"
+                ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                : "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
+            }`}
           >
-            {resolvedDark ? (
-              <Sun className="h-4 w-4 text-amber-300" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
+            <Settings className="h-4 w-4" />
           </button>
 
           <button
@@ -681,8 +686,8 @@ export function DashboardClient({
           </div>
         ))}
 
-        {/* Always-Visible Filter Bar (hidden on Settings & Submit) */}
-        {activeTab !== "settings" && activeTab !== "submit" && (
+        {/* Always-Visible Filter Bar (hidden on Settings, Submit & Brand Kit) */}
+        {activeTab !== "settings" && activeTab !== "submit" && activeTab !== "brand" && (
           <section className="mb-3 flex flex-wrap items-center gap-2 rounded-[20px] bento-card px-2.5 py-2">
             <select
               value={statusFilter}
@@ -863,6 +868,15 @@ export function DashboardClient({
             onSubmitted={handleRefresh}
           />
         )}
+
+        {/* BRAND KIT STUDIO (kept mounted so uploaded logo & edits persist across tab switches) */}
+        <div className={activeTab === "brand" ? "block" : "hidden"}>
+          <BrandStudioView
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            isDark={resolvedDark}
+          />
+        </div>
 
         {/* SETTINGS */}
         {activeTab === "settings" && (

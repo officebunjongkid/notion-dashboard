@@ -460,6 +460,7 @@ export function SettingsView({
                   <option value="tasks">{nav.tasks}</option>
                   <option value="projects">{nav.projects}</option>
                   <option value="team">{nav.team}</option>
+                  <option value="brand">{nav.brand}</option>
                 </select>
               </div>
 

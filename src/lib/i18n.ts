@@ -8,6 +8,7 @@ export const MESSAGES = {
       projects: "Projects",
       team: "Team & Workload",
       submit: "ส่งงาน",
+      brand: "Brand Kit",
       settings: "ตั้งค่า",
     },
     header: {
@@ -144,6 +145,7 @@ export const MESSAGES = {
       projects: "Projects",
       team: "Team & Workload",
       submit: "Submit",
+      brand: "Brand Kit",
       settings: "Settings",
     },
     header: {

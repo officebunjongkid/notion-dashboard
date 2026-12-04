@@ -4,7 +4,7 @@ export type OverviewLayout = "bento" | "split" | "compact";
 export type SurfaceStyle = "solid" | "grid" | "glow" | "image";
 export type DensityMode = "comfortable" | "compact";
 export type AutoRefreshSeconds = 0 | 60 | 300 | 900;
-export type NavTab = "overview" | "tasks" | "projects" | "team" | "submit" | "settings";
+export type NavTab = "overview" | "tasks" | "projects" | "team" | "submit" | "brand" | "settings";
 
 export interface DashboardSettings {
   themeMode: ThemeMode;

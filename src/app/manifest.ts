@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
-  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Bunjongkid Dashboard";
+  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Bunjongkid Space";
   return {
     name: appTitle,
-    short_name: "Bunjongkid",
-    description: "Read-only Notion project and task progress dashboard",
+    short_name: "Bunjongkid Space",
+    description: "Bunjongkid Space — Project dashboard & Brand Presentation Studio",
     start_url: "/",
     display: "standalone",
     background_color: "#0B0C0E",

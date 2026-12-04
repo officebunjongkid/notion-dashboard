@@ -11,6 +11,7 @@ out/
 
 # Local workspace data snapshots
 data/*.local.json
+data/brand-kits/
 
 # OS / TypeScript
 .DS_Store

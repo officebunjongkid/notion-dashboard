@@ -9,11 +9,11 @@ const kanit = Kanit({
   display: "swap",
 });
 
-const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Notion Dashboard";
+const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Bunjongkid Space";
 
 export const metadata: Metadata = {
   title: appTitle,
-  description: "Read-only Notion project and task progress dashboard",
+  description: "Bunjongkid Space — Project dashboard & Brand Presentation Studio",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
