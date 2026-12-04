@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Notion Dashboard";
@@ -6,6 +6,19 @@ const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Notion Dashboard";
 export const metadata: Metadata = {
   title: appTitle,
   description: "Read-only Notion project and task progress dashboard",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: appTitle,
+  },
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/apple-touch-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0B0C0E",
 };
 
 export default function RootLayout({

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Bell,
+  Download,
   FolderKanban,
   Home,
   ListTodo,
@@ -33,6 +34,11 @@ import {
   type NavTab,
 } from "@/lib/settings";
 import type { DashboardData, ProjectItem, TaskItem } from "@/types/dashboard";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
 
 interface DashboardClientProps {
   appTitle: string;
@@ -69,13 +75,39 @@ export function DashboardClient({
   const [pmFilter, setPmFilter] = useState<string>("all");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [taskScope, setTaskScope] = useState<"open" | "all">("open");
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
 
-  // Load persisted settings on mount
+  // Load persisted settings on mount & register PWA Service Worker
   useEffect(() => {
     const loaded = loadSettings();
     setSettings(loaded);
     setActiveTab(loaded.defaultTab);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // Ignore SW registration errors in dev
+      });
+    }
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    };
   }, []);
+
+  async function handleInstallApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+    }
+  }
 
   // Apply themeMode, accentColor, and surfaceStyle to DOM
   useEffect(() => {
@@ -427,6 +459,18 @@ export function DashboardClient({
                 </p>
               </div>
             </button>
+
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:opacity-90"
+                style={{ backgroundColor: settings.accentColor }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{settings.locale === "th" ? "ติดตั้งแอป" : "Install App"}</span>
+              </button>
+            )}
 
             <button
               type="button"
