@@ -3,12 +3,16 @@
 import { useMemo, useState } from "react";
 import {
   BarChart2,
+  ChevronDown,
+  ChevronRight,
   Columns3,
   ExternalLink,
+  FolderKanban,
   LayoutGrid,
   Table2,
 } from "lucide-react";
 import type { StatusCategory } from "@/config/notion.config";
+import { diffDaysIso } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
 import type { DensityMode, Locale } from "@/lib/settings";
 import type {
@@ -36,18 +40,14 @@ function formatDate(iso: string | null): string {
   return `${d}/${m}/${y}`;
 }
 
-function isOverdue(task: TaskItem): boolean {
+function isOverdue(task: TaskItem, todayIso: string): boolean {
   if (task.statusCategory === "done" || !task.dueDate) return false;
-  const today = new Date().toISOString().slice(0, 10);
-  return task.dueDate.slice(0, 10) < today;
+  return task.dueDate.slice(0, 10) < todayIso;
 }
 
-function isDueThisWeek(task: TaskItem): boolean {
+function isDueThisWeek(task: TaskItem, todayIso: string): boolean {
   if (task.statusCategory === "done" || !task.dueDate) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(`${task.dueDate.slice(0, 10)}T00:00:00`);
-  const diff = (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24);
+  const diff = diffDaysIso(task.dueDate, todayIso);
   return diff >= 0 && diff <= 7;
 }
 
@@ -58,34 +58,51 @@ interface TasksDetailViewProps {
   tasksForOverview: TaskItem[];
   filteredTasks: TaskItem[];
   taskScope: "open" | "all";
+  todayIso: string;
   locale: Locale;
   accentColor: string;
   density: DensityMode;
   onTaskScopeChange: (scope: "open" | "all") => void;
 }
 
+function processRank(task: TaskItem): number {
+  if (task.statusCategory === "done") return 3;
+  const s = task.status.trim().toLowerCase();
+  if (s.includes("feedback") || s.includes("review")) return 2;
+  if (task.statusCategory === "in_progress") return 1;
+  return 0;
+}
+
 export function TasksDetailView({
   tasksForOverview,
   filteredTasks,
   taskScope,
+  todayIso,
   locale,
   accentColor,
   density,
   onTaskScopeChange,
 }: TasksDetailViewProps) {
   const dict = getDict(locale).detail;
-  const [viewMode, setViewMode] = useState<"table" | "cards" | "board">("table");
+  const [viewMode, setViewMode] = useState<
+    "by_project" | "table" | "cards" | "board"
+  >("by_project");
+  const [expandedProjects, setExpandedProjects] = useState<
+    Record<string, boolean>
+  >({});
   const cardPad = density === "compact" ? "p-3.5" : "p-4";
 
   const stats = useMemo(() => {
     const total = tasksForOverview.length;
     const done = tasksForOverview.filter((t) => t.statusCategory === "done").length;
     const open = total - done;
-    const overdue = tasksForOverview.filter(isOverdue).length;
-    const dueWeek = tasksForOverview.filter(isDueThisWeek).length;
+    const overdue = tasksForOverview.filter((t) => isOverdue(t, todayIso)).length;
+    const dueWeek = tasksForOverview.filter((t) =>
+      isDueThisWeek(t, todayIso)
+    ).length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     return { total, done, open, overdue, dueWeek, pct };
-  }, [tasksForOverview]);
+  }, [tasksForOverview, todayIso]);
 
   const boardColumns: Array<{
     key: StatusCategory;
@@ -110,6 +127,66 @@ export function TasksDetailView({
       },
     ];
   }, [filteredTasks]);
+
+  const unassignedLabel =
+    locale === "th" ? "ไม่ระบุโปรเจกต์" : "Unassigned Project";
+
+  const projectGroups = useMemo(() => {
+    const map = new Map<string, TaskItem[]>();
+    for (const task of filteredTasks) {
+      const key = task.projectTitles[0]?.trim() || unassignedLabel;
+      const list = map.get(key) ?? [];
+      list.push(task);
+      map.set(key, list);
+    }
+
+    return Array.from(map.entries())
+      .map(([projectName, items]) => {
+        const sorted = [...items].sort((a, b) => {
+          const rankDiff = processRank(a) - processRank(b);
+          if (rankDiff !== 0) return rankDiff;
+          if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+          if (a.dueDate) return -1;
+          if (b.dueDate) return 1;
+          return a.title.localeCompare(b.title);
+        });
+        const total = sorted.length;
+        const done = sorted.filter((t) => t.statusCategory === "done").length;
+        const open = total - done;
+        const overdue = sorted.filter((t) => isOverdue(t, todayIso)).length;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        return { projectName, items: sorted, total, done, open, overdue, pct };
+      })
+      .sort((a, b) => {
+        const aUnassigned = a.projectName === unassignedLabel ? 1 : 0;
+        const bUnassigned = b.projectName === unassignedLabel ? 1 : 0;
+        if (aUnassigned !== bUnassigned) return aUnassigned - bUnassigned;
+        if (b.open !== a.open) return b.open - a.open;
+        if (b.total !== a.total) return b.total - a.total;
+        return a.projectName.localeCompare(b.projectName);
+      });
+  }, [filteredTasks, todayIso, unassignedLabel]);
+
+  function toggleProjectExpand(projectName: string) {
+    setExpandedProjects((prev) => ({
+      ...prev,
+      [projectName]: !prev[projectName],
+    }));
+  }
+
+  const allExpanded =
+    projectGroups.length > 0 &&
+    projectGroups.every((g) => Boolean(expandedProjects[g.projectName]));
+
+  function toggleAllProjects() {
+    if (allExpanded) {
+      setExpandedProjects({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const g of projectGroups) next[g.projectName] = true;
+      setExpandedProjects(next);
+    }
+  }
 
   return (
     <section className="space-y-4">
@@ -202,6 +279,7 @@ export function TasksDetailView({
           <div className="inline-flex rounded-full bg-slate-100 p-1 text-xs dark:bg-[#1A1C21]">
             {(
               [
+                { id: "by_project", label: dict.viewByProject, icon: FolderKanban },
                 { id: "table", label: dict.viewTable, icon: Table2 },
                 { id: "cards", label: dict.viewCards, icon: LayoutGrid },
                 { id: "board", label: dict.viewBoard, icon: Columns3 },
@@ -234,6 +312,153 @@ export function TasksDetailView({
         <div className="rounded-[24px] bento-card p-10 text-center text-sm text-slate-400 dark:text-[#5E626B]">
           {dict.noTasks}
         </div>
+      ) : viewMode === "by_project" ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
+            <span>
+              {projectGroups.length} {locale === "th" ? "โปรเจกต์" : "projects"}
+            </span>
+            <button
+              type="button"
+              onClick={toggleAllProjects}
+              className="rounded-full bento-subcard px-3 py-1 font-medium text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+            >
+              {allExpanded
+                ? locale === "th"
+                  ? "พับทั้งหมด"
+                  : "Collapse all"
+                : locale === "th"
+                ? "กางทั้งหมด"
+                : "Expand all"}
+            </button>
+          </div>
+
+          {projectGroups.map((group) => {
+            const isExpanded = Boolean(expandedProjects[group.projectName]);
+            return (
+              <div
+                key={group.projectName}
+                className="overflow-hidden rounded-[24px] bento-card"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleProjectExpand(group.projectName)}
+                  className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-slate-50/70 dark:hover:bg-[#1A1C21]/50"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 dark:text-[#5E626B]" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 dark:text-[#5E626B]" />
+                    )}
+                    <FolderKanban
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: accentColor }}
+                    />
+                    <span className="truncate text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      {group.projectName}
+                    </span>
+                    <span className="rounded-full bento-subcard px-2.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums dark:text-[#8E929B]">
+                      {group.total} {locale === "th" ? "งาน" : "tasks"}
+                    </span>
+                    {group.overdue > 0 && (
+                      <span className="rounded-full bg-[#EF4444]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#EF4444] tabular-nums">
+                        {group.overdue} {locale === "th" ? "เกินกำหนด" : "overdue"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-[#8E929B]">
+                      {group.done}/{group.total} ({group.pct}%)
+                    </span>
+                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-hatch">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${group.pct}%`,
+                          backgroundColor:
+                            group.pct >= 100 ? "#22C55E" : accentColor,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="divide-y divide-slate-900/[0.05] border-t border-slate-900/[0.06] dark:divide-white/[0.05] dark:border-white/[0.06]">
+                    {group.items.map((task, idx) => {
+                      const overdue = isOverdue(task, todayIso);
+                      return (
+                        <div
+                          key={task.id}
+                          className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs transition-colors hover:bg-slate-50/70 dark:hover:bg-[#1A1C21]/40"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bento-subcard text-[11px] font-semibold text-slate-500 tabular-nums dark:text-[#8E929B]">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-900 dark:text-[#F5F6F8]">
+                                {task.url ? (
+                                  <a
+                                    href={task.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 hover:underline"
+                                  >
+                                    <span className="truncate">{task.title}</span>
+                                    <ExternalLink className="h-3 w-3 shrink-0 text-slate-400 dark:text-[#5E626B]" />
+                                  </a>
+                                ) : (
+                                  <span className="truncate">{task.title}</span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-[#8E929B]">
+                                {[
+                                  task.department,
+                                  task.assignees.length > 0
+                                    ? task.assignees.join(", ")
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ") || "-"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-[#1A1C21] dark:text-[#F5F6F8]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{
+                                  backgroundColor: statusDotColor(
+                                    task.statusCategory,
+                                    accentColor
+                                  ),
+                                }}
+                              />
+                              {task.status}
+                            </span>
+                            {overdue ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#EF4444]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#EF4444] tabular-nums">
+                                {formatDate(task.dueDate)}
+                              </span>
+                            ) : (
+                              <span className="w-20 text-right text-[11px] text-slate-500 tabular-nums dark:text-[#8E929B]">
+                                {formatDate(task.dueDate)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       ) : viewMode === "table" ? (
         <div className="overflow-x-auto rounded-[24px] bento-card">
           <table className="min-w-full divide-y divide-slate-900/[0.06] text-left text-sm dark:divide-white/[0.06]">
@@ -249,7 +474,7 @@ export function TasksDetailView({
             </thead>
             <tbody className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.05]">
               {filteredTasks.map((task) => {
-                const overdue = isOverdue(task);
+                const overdue = isOverdue(task, todayIso);
                 return (
                   <tr
                     key={task.id}
@@ -318,7 +543,7 @@ export function TasksDetailView({
       ) : viewMode === "cards" ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {filteredTasks.map((task) => {
-            const overdue = isOverdue(task);
+            const overdue = isOverdue(task, todayIso);
             return (
               <div
                 key={task.id}

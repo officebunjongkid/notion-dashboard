@@ -1,18 +1,22 @@
 "use client";
 
+import { useRef } from "react";
 import {
   Check,
   Database,
   Download,
   Globe,
+  ImagePlus,
   Palette,
   RotateCcw,
   Sliders,
+  Trash2,
 } from "lucide-react";
 import { getDict } from "@/lib/i18n";
 import {
   ACCENT_PRESETS,
   DEFAULT_SETTINGS,
+  resizeImageToDataUrl,
   type AutoRefreshSeconds,
   type DashboardSettings,
   type DensityMode,
@@ -27,7 +31,9 @@ interface SettingsViewProps {
   settings: DashboardSettings;
   data: DashboardData;
   filteredTasks: TaskItem[];
+  bgImage: string | null;
   onUpdate: (patch: Partial<DashboardSettings>) => void;
+  onBgImageChange: (dataUrl: string | null) => void;
   onReset: () => void;
 }
 
@@ -52,11 +58,27 @@ export function SettingsView({
   settings,
   data,
   filteredTasks,
+  bgImage,
   onUpdate,
+  onBgImageChange,
   onReset,
 }: SettingsViewProps) {
   const t = getDict(settings.locale).settings;
   const nav = getDict(settings.locale).nav;
+  const bgInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleBgUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 1600, 0.78);
+      onBgImageChange(dataUrl);
+    } catch {
+      // Ignore invalid image errors
+    } finally {
+      if (bgInputRef.current) bgInputRef.current.value = "";
+    }
+  }
 
   function handleExportCsv() {
     const header = ["Task", "Status", "Department", "Projects", "Assignees", "DueDate"];
@@ -176,16 +198,17 @@ export function SettingsView({
           </div>
 
           {/* Surface Style */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <label className="block text-xs font-medium text-slate-500 dark:text-[#8E929B]">
               {t.surfaceStyle}
             </label>
-            <div className="inline-flex rounded-full bg-slate-100 p-1 text-xs dark:bg-[#1A1C21]">
+            <div className="inline-flex flex-wrap rounded-full bg-slate-100 p-1 text-xs dark:bg-[#1A1C21]">
               {(
                 [
                   { id: "solid", label: t.surfaceSolid },
                   { id: "grid", label: t.surfaceGrid },
                   { id: "glow", label: t.surfaceGlow },
+                  { id: "image", label: t.surfaceImage },
                 ] as Array<{ id: SurfaceStyle; label: string }>
               ).map((opt) => {
                 const active = settings.surfaceStyle === opt.id;
@@ -204,6 +227,137 @@ export function SettingsView({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Custom Background Image Upload */}
+            <div className="rounded-[16px] bento-subcard p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-700 dark:text-[#F5F6F8]">
+                  {t.bgImageLabel}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    ref={bgInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBgUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bgInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white transition hover:opacity-90 dark:bg-white dark:text-[#111316]"
+                  >
+                    <ImagePlus className="h-3 w-3" />
+                    {t.uploadBg}
+                  </button>
+                  {bgImage && (
+                    <button
+                      type="button"
+                      onClick={() => onBgImageChange(null)}
+                      className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-400"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {t.removeBg}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {bgImage && (
+                <div className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={bgImage}
+                    alt="Background preview"
+                    className="h-12 w-20 shrink-0 rounded-lg border border-white/10 object-cover"
+                  />
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <span>{t.bgDim}</span>
+                      <span className="tabular-nums">{settings.bgDimOpacity}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={85}
+                      value={settings.bgDimOpacity}
+                      onChange={(e) =>
+                        onUpdate({ bgDimOpacity: Number(e.target.value) })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Glassmorphism Opacity & Blur */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-medium text-slate-500 dark:text-[#8E929B]">
+                {t.glassTitle}
+              </label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ glassOpacity: 100, glassBlur: 0 })}
+                  className="rounded-full bento-subcard px-2.5 py-0.5 text-[10px] font-medium text-slate-600 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                >
+                  {t.glassPresetSolid}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ glassOpacity: 55, glassBlur: 16 })}
+                  className="rounded-full bento-subcard px-2.5 py-0.5 text-[10px] font-medium text-slate-600 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                >
+                  {t.glassPresetClear}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ glassOpacity: 72, glassBlur: 24 })}
+                  className="rounded-full bento-subcard px-2.5 py-0.5 text-[10px] font-medium text-slate-600 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                >
+                  {t.glassPresetFrosted}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 rounded-[16px] bento-subcard p-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  <span>{t.glassOpacity}</span>
+                  <span className="tabular-nums">{settings.glassOpacity}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={25}
+                  max={100}
+                  value={settings.glassOpacity}
+                  onChange={(e) =>
+                    onUpdate({ glassOpacity: Number(e.target.value) })
+                  }
+                  className="w-full accent-blue-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  <span>{t.glassBlur}</span>
+                  <span className="tabular-nums">{settings.glassBlur}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={32}
+                  value={settings.glassBlur}
+                  onChange={(e) =>
+                    onUpdate({ glassBlur: Number(e.target.value) })
+                  }
+                  className="w-full accent-blue-500"
+                />
+              </div>
             </div>
           </div>
 

@@ -32,6 +32,7 @@ import {
   YAxis,
 } from "recharts";
 import type { StatusCategory } from "@/config/notion.config";
+import { diffDaysIso, formatShortMonthDay } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
 import {
   lightenHex,
@@ -56,12 +57,12 @@ interface AnalyticsSectionProps {
   activeStatus: "all" | StatusCategory;
   activeDepartment: string;
   selectedDate: string | null;
+  todayIso: string;
   isDark: boolean;
   locale: Locale;
   layout: OverviewLayout;
   accentColor: string;
   density: DensityMode;
-  onLayoutChange: (layout: OverviewLayout) => void;
   onSelectStatus: (status: "all" | StatusCategory) => void;
   onSelectDepartment: (dept: string) => void;
   onSelectDate: (isoDate: string | null) => void;
@@ -302,27 +303,19 @@ function shortenProjectLabel(title: string): string {
   return clean.length > 10 ? `${clean.slice(0, 9)}…` : clean;
 }
 
-function formatRelativeDue(isoDate: string | null, locale: Locale): string {
+function formatRelativeDue(
+  isoDate: string | null,
+  todayIso: string,
+  locale: Locale
+): string {
   if (!isoDate) return locale === "th" ? "ไม่มีกำหนด" : "No due date";
-  const target = new Date(`${isoDate.slice(0, 10)}T00:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diffDays = Math.round(
-    (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
-  );
+  const diffDays = diffDaysIso(isoDate, todayIso);
   if (diffDays === 0) return locale === "th" ? "วันนี้" : "Today";
   if (diffDays > 0)
     return locale === "th" ? `ใน ${diffDays} วัน` : `in ${diffDays}d`;
   return locale === "th"
     ? `ช้า ${Math.abs(diffDays)} วัน`
     : `${Math.abs(diffDays)}d late`;
-}
-
-function formatMonthDay(isoDate: string | null): string {
-  if (!isoDate) return "-";
-  const date = new Date(`${isoDate.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return isoDate.slice(0, 10);
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 const MONTH_NAMES = [
@@ -350,12 +343,12 @@ export function AnalyticsSection({
   activeStatus,
   activeDepartment,
   selectedDate,
+  todayIso,
   isDark,
   locale,
   layout,
   accentColor,
   density,
-  onLayoutChange,
   onSelectStatus,
   onSelectDepartment,
   onSelectDate,
@@ -371,7 +364,7 @@ export function AnalyticsSection({
   const [summaryExpanded, setSummaryExpanded] = useState(false);
 
   const accentLight = useMemo(() => lightenHex(accentColor, 0.28), [accentColor]);
-  const cardPad = density === "compact" ? "p-4" : "p-5";
+  const cardPad = density === "compact" ? "p-3.5" : "p-4";
 
   const initialCalendarDate = useMemo(() => {
     const dated = tasks
@@ -379,14 +372,13 @@ export function AnalyticsSection({
       .filter((d): d is string => Boolean(d))
       .sort();
     if (dated.length > 0) {
-      const todayIso = new Date().toISOString().slice(0, 10);
       const upcoming = dated.find((d) => d >= todayIso) ?? dated[dated.length - 1];
       const [y, m] = upcoming.split("-").map(Number);
       if (y && m) return { year: y, month: m - 1 };
     }
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  }, [tasks]);
+    const [y, m] = todayIso.split("-").map(Number);
+    return { year: y || 2026, month: (m || 1) - 1 };
+  }, [tasks, todayIso]);
 
   const [calMonth, setCalMonth] = useState(initialCalendarDate);
 
@@ -546,9 +538,11 @@ export function AnalyticsSection({
   }, [tasks]);
 
   const calendarCells = useMemo(() => {
-    const firstDay = new Date(calMonth.year, calMonth.month, 1);
-    const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
-    const startOffset = (firstDay.getDay() + 6) % 7;
+    const firstDay = new Date(Date.UTC(calMonth.year, calMonth.month, 1));
+    const daysInMonth = new Date(
+      Date.UTC(calMonth.year, calMonth.month + 1, 0)
+    ).getUTCDate();
+    const startOffset = (firstDay.getUTCDay() + 6) % 7;
     const totalSlots = Math.ceil((startOffset + daysInMonth) / 7) * 7;
 
     const cells: Array<{
@@ -613,12 +607,11 @@ export function AnalyticsSection({
 
   // 4. Priority Tasks & Completion Score
   const priorityTasks = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
     return [...tasks]
       .filter((t) => t.statusCategory !== "done")
       .sort((a, b) => {
-        const aOverdue = a.dueDate && a.dueDate.slice(0, 10) < today ? 0 : 1;
-        const bOverdue = b.dueDate && b.dueDate.slice(0, 10) < today ? 0 : 1;
+        const aOverdue = a.dueDate && a.dueDate.slice(0, 10) < todayIso ? 0 : 1;
+        const bOverdue = b.dueDate && b.dueDate.slice(0, 10) < todayIso ? 0 : 1;
         if (aOverdue !== bOverdue) return aOverdue - bOverdue;
         if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
         if (a.dueDate) return -1;
@@ -626,7 +619,7 @@ export function AnalyticsSection({
         return a.title.localeCompare(b.title);
       })
       .slice(0, 4);
-  }, [tasks]);
+  }, [tasks, todayIso]);
 
   const topDept = useMemo(() => {
     const counts = new Map<string, number>();
@@ -640,19 +633,18 @@ export function AnalyticsSection({
 
   const totalTicks = 32;
   const filledTicks = Math.round((taskCompletionPct / 100) * totalTicks);
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const chartHeight = layout === "compact" ? 200 : 235;
+  const chartHeight = layout === "compact" ? 165 : 185;
 
   // Reusable Cards
   const mainChartCard = (
-    <div className={`flex flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <div className={`flex h-full flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
+      <div className="mb-2.5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[15px] font-medium text-slate-700 dark:text-[#F5F6F8]">
+          <p className="text-sm font-medium text-slate-700 dark:text-[#F5F6F8]">
             {dict.taskOverview}
           </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-            <span className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
               {tasks.length}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-[#22C55E]">
@@ -724,13 +716,13 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      <div className="w-full min-w-0" style={{ height: chartHeight }}>
+      <div className="w-full min-w-0 flex-1" style={{ minHeight: chartHeight }}>
         {barChartData.length === 0 ? (
           <div className="flex h-full items-center justify-center text-xs text-slate-400 dark:text-[#5E626B]">
             {locale === "th" ? "ไม่มีข้อมูลสำหรับแสดงกราฟ" : "No chart data"}
           </div>
         ) : chartType === "bar" ? (
-          <ResponsiveContainer width="100%" height={chartHeight}>
+          <ResponsiveContainer width="100%" height="100%" minHeight={chartHeight}>
             <BarChart
               data={barChartData}
               margin={{ top: 10, right: 6, left: -24, bottom: 0 }}
@@ -827,7 +819,7 @@ export function AnalyticsSection({
             </BarChart>
           </ResponsiveContainer>
         ) : chartType === "line" ? (
-          <ResponsiveContainer width="100%" height={chartHeight}>
+          <ResponsiveContainer width="100%" height="100%" minHeight={chartHeight}>
             <LineChart
               data={barChartData}
               margin={{ top: 10, right: 12, left: -24, bottom: 0 }}
@@ -873,7 +865,7 @@ export function AnalyticsSection({
         ) : (
           <div className="grid h-full grid-cols-12 items-center gap-3">
             <div className="col-span-7 h-full min-w-0">
-              <ResponsiveContainer width="100%" height={chartHeight}>
+              <ResponsiveContainer width="100%" height="100%" minHeight={chartHeight}>
                 <PieChart>
                   <Pie
                     data={barChartData}
@@ -944,9 +936,9 @@ export function AnalyticsSection({
   );
 
   const calendarCard = (
-    <div className={`flex flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
+    <div className={`flex h-full flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
       <div>
-        <div className="mb-3.5 flex items-center justify-between">
+        <div className="mb-2.5 flex items-center justify-between">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
@@ -974,11 +966,11 @@ export function AnalyticsSection({
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1">
           {calendarCells.map((cell, idx) => {
             if (!cell.inMonth || !cell.iso) {
               return (
-                <div key={idx} className="h-8 rounded-lg bg-hatch opacity-70" />
+                <div key={idx} className="h-7 rounded-lg bg-hatch opacity-70" />
               );
             }
 
@@ -1004,7 +996,7 @@ export function AnalyticsSection({
                       }
                     : undefined
                 }
-                className={`relative flex h-8 flex-col items-center justify-center rounded-lg text-[11px] font-medium tabular-nums transition ${
+                className={`relative flex h-7 flex-col items-center justify-center rounded-lg text-[11px] font-medium tabular-nums transition ${
                   highlight
                     ? "text-white"
                     : "bg-slate-100/80 text-slate-700 hover:bg-slate-200/80 dark:bg-[#1A1C21] dark:text-[#9BA0AA] dark:hover:bg-[#23262E] dark:hover:text-white"
@@ -1025,14 +1017,14 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between rounded-[16px] bento-subcard px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs dark:bg-[#22252C] dark:text-[#F5F6F8]">
+      <div className="mt-2.5 flex items-center justify-between rounded-[16px] bento-subcard px-3 py-2">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs dark:bg-[#22252C] dark:text-[#F5F6F8]">
             <BarChart3 className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
+              <span className="text-xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
                 {summary.openTasks}
               </span>
               <span className="text-[11px] font-medium text-emerald-600 dark:text-[#22C55E]">
@@ -1059,9 +1051,9 @@ export function AnalyticsSection({
   );
 
   const summaryCard = (
-    <div className={`flex flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
+    <div className={`flex h-full flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
       <div>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4" style={{ color: accentLight }} />
             <h3 className="text-[15px] font-medium text-slate-900 dark:text-[#F5F6F8]">
@@ -1124,16 +1116,16 @@ export function AnalyticsSection({
           </button>
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onViewProjects}
-            className="rounded-[16px] bento-subcard p-3 text-left transition hover:border-slate-900/20 dark:hover:border-white/15"
+            className="rounded-[16px] bento-subcard p-2.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15"
           >
             <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
               {dict.active}
             </p>
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1 flex items-center gap-2">
               <span className="text-xl font-semibold text-slate-900 tabular-nums dark:text-white">
                 {summary.activeProjects}
               </span>
@@ -1146,12 +1138,12 @@ export function AnalyticsSection({
           <button
             type="button"
             onClick={onViewProjects}
-            className="rounded-[16px] bento-subcard p-3 text-left transition hover:border-slate-900/20 dark:hover:border-white/15"
+            className="rounded-[16px] bento-subcard p-2.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15"
           >
             <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
               {dict.completed}
             </p>
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1 flex items-center gap-2">
               <span className="text-xl font-semibold text-slate-900 tabular-nums dark:text-white">
                 {summary.completedProjects}
               </span>
@@ -1163,7 +1155,7 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      <div className="relative mt-4">
+      <div className="relative mt-2.5">
         <input
           type="text"
           value={search}
@@ -1188,8 +1180,8 @@ export function AnalyticsSection({
   );
 
   const donutCard = (
-    <div className={`flex flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
-      <div className="mb-2 flex items-center justify-between">
+    <div className={`flex h-full flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
+      <div className="mb-1.5 flex items-center justify-between">
         <h3 className="text-[15px] font-medium text-slate-900 dark:text-[#F5F6F8]">
           {dict.statusBreakdown}
         </h3>
@@ -1219,15 +1211,15 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      <div className="my-2 grid grid-cols-12 items-center gap-2">
-        <div className="relative col-span-7 h-[165px] min-w-0">
+      <div className="my-1 grid grid-cols-12 items-center gap-2">
+        <div className="relative col-span-7 h-[132px] min-w-0">
           {statusBreakdown.total === 0 ? (
             <div className="flex h-full items-center justify-center text-xs text-slate-400">
               -
             </div>
           ) : (
             <>
-              <ResponsiveContainer width="100%" height={165}>
+              <ResponsiveContainer width="100%" height={132}>
                 <PieChart>
                   <Pie
                     data={statusBreakdown.data}
@@ -1235,8 +1227,8 @@ export function AnalyticsSection({
                     nameKey="name"
                     cx="50%"
                     cy="50%"
-                    innerRadius={50}
-                    outerRadius={70}
+                    innerRadius={40}
+                    outerRadius={56}
                     paddingAngle={4}
                     cornerRadius={6}
                     stroke="none"
@@ -1274,7 +1266,7 @@ export function AnalyticsSection({
           )}
         </div>
 
-        <div className="col-span-5 space-y-2">
+        <div className="col-span-5 space-y-1.5">
           {statusBreakdown.allLegend.map((item) => {
             const isSelected = activeStatus === item.key;
             return (
@@ -1304,7 +1296,7 @@ export function AnalyticsSection({
         </div>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-[14px] bento-subcard px-3 py-2.5 text-[11px] text-slate-600 dark:text-[#8E929B]">
+      <div className="flex items-start gap-2.5 rounded-[14px] bento-subcard px-3 py-2 text-[11px] text-slate-600 dark:text-[#8E929B]">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-[#5E626B]" />
         <span>
           {statusBreakdown.topCategory
@@ -1318,9 +1310,9 @@ export function AnalyticsSection({
   );
 
   const upcomingCard = (
-    <div className={`flex flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
+    <div className={`flex h-full flex-col justify-between rounded-[24px] bento-card ${cardPad}`}>
       <div>
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between">
           <h3 className="text-[15px] font-medium text-slate-900 dark:text-[#F5F6F8]">
             {dict.upcomingTasks}
           </h3>
@@ -1334,7 +1326,7 @@ export function AnalyticsSection({
           </button>
         </div>
 
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-[14px] bento-subcard px-3.5 py-2.5">
+        <div className="mb-2.5 flex items-center justify-between gap-3 rounded-[14px] bento-subcard px-3 py-2">
           <span className="shrink-0 text-[11px] text-slate-500 dark:text-[#8E929B]">
             {dict.completionScore}
           </span>
@@ -1355,7 +1347,7 @@ export function AnalyticsSection({
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {priorityTasks.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-400 dark:text-[#5E626B]">
               -
@@ -1378,10 +1370,10 @@ export function AnalyticsSection({
                 >
                   <div className="col-span-3 truncate">
                     <p className="font-medium text-slate-800 tabular-nums dark:text-[#F5F6F8]">
-                      {formatMonthDay(task.dueDate)}
+                      {formatShortMonthDay(task.dueDate)}
                     </p>
                     <p className="text-[10px] text-slate-400 dark:text-[#5E626B]">
-                      {formatRelativeDue(task.dueDate, locale)}
+                      {formatRelativeDue(task.dueDate, todayIso, locale)}
                     </p>
                   </div>
                   <div className="col-span-4">
@@ -1423,7 +1415,7 @@ export function AnalyticsSection({
       <button
         type="button"
         onClick={onViewAllTasks}
-        className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-slate-700 transition hover:opacity-80 dark:text-[#F5F6F8]"
+        className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-slate-700 transition hover:opacity-80 dark:text-[#F5F6F8]"
       >
         {dict.viewAllTasks}
         <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1432,45 +1424,13 @@ export function AnalyticsSection({
   );
 
   return (
-    <section className="space-y-4">
-      {/* Top Bar: All-Sections Overview Heading + Layout Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="text-xs font-medium text-slate-500 dark:text-[#8E929B]">
-          {dict.allSectionsTitle}
-        </span>
-        <div className="inline-flex rounded-full bg-slate-100 p-1 text-[11px] dark:bg-[#131417]">
-          {(
-            [
-              { id: "bento", label: dict.layoutBento },
-              { id: "split", label: dict.layoutSplit },
-              { id: "compact", label: dict.layoutCompact },
-            ] as Array<{ id: OverviewLayout; label: string }>
-          ).map((opt) => {
-            const active = layout === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onLayoutChange(opt.id)}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  active
-                    ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
-                    : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
+    <section className="flex flex-1 flex-col gap-3">
       {/* 4-Section Quick Overview Strip (Projects | Tasks | Team | Schedule) */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
         <button
           type="button"
           onClick={onViewProjects}
-          className="rounded-[20px] bento-card bento-card-hover p-4 text-left"
+          className="rounded-[20px] bento-card bento-card-hover px-4 py-3 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-[#8E929B]">
@@ -1478,15 +1438,15 @@ export function AnalyticsSection({
             </span>
             <FolderKanban className="h-4 w-4" style={{ color: accentColor }} />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-slate-900 tabular-nums dark:text-white">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-semibold text-slate-900 tabular-nums dark:text-white">
               {summary.totalProjects}
             </span>
             <span className="text-[11px] text-emerald-600 dark:text-[#22C55E]">
               {avgProjectProgress}% avg
             </span>
           </div>
-          <p className="mt-1 text-[11px] text-slate-400 dark:text-[#5E626B]">
+          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-[#5E626B]">
             {summary.activeProjects} {dict.active} · {summary.completedProjects}{" "}
             {dict.completed}
           </p>
@@ -1495,7 +1455,7 @@ export function AnalyticsSection({
         <button
           type="button"
           onClick={onViewAllTasks}
-          className="rounded-[20px] bento-card bento-card-hover p-4 text-left"
+          className="rounded-[20px] bento-card bento-card-hover px-4 py-3 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-[#8E929B]">
@@ -1503,15 +1463,15 @@ export function AnalyticsSection({
             </span>
             <ListTodo className="h-4 w-4" style={{ color: accentColor }} />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-slate-900 tabular-nums dark:text-white">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-semibold text-slate-900 tabular-nums dark:text-white">
               {summary.openTasks}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-[#8E929B]">
               / {summary.totalTasks}
             </span>
           </div>
-          <p className="mt-1 text-[11px] text-slate-400 dark:text-[#5E626B]">
+          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-[#5E626B]">
             {dict.open} · {taskCompletionPct}% {dict.completed}
           </p>
         </button>
@@ -1519,7 +1479,7 @@ export function AnalyticsSection({
         <button
           type="button"
           onClick={onViewTeam}
-          className="rounded-[20px] bento-card bento-card-hover p-4 text-left"
+          className="rounded-[20px] bento-card bento-card-hover px-4 py-3 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-[#8E929B]">
@@ -1527,15 +1487,15 @@ export function AnalyticsSection({
             </span>
             <Users className="h-4 w-4" style={{ color: accentColor }} />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-slate-900 tabular-nums dark:text-white">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-semibold text-slate-900 tabular-nums dark:text-white">
               {team.length}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-[#8E929B]">
               {dict.members}
             </span>
           </div>
-          <p className="mt-1 truncate text-[11px] text-slate-400 dark:text-[#5E626B]">
+          <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-[#5E626B]">
             {topTeamMember
               ? `${topTeamMember.name.split(" - ")[0]} (${topTeamMember.openTasks} ${dict.open})`
               : "-"}
@@ -1545,7 +1505,7 @@ export function AnalyticsSection({
         <button
           type="button"
           onClick={onViewAllTasks}
-          className="rounded-[20px] bento-card bento-card-hover p-4 text-left"
+          className="rounded-[20px] bento-card bento-card-hover px-4 py-3 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-[#8E929B]">
@@ -1553,15 +1513,15 @@ export function AnalyticsSection({
             </span>
             <CalendarClock className="h-4 w-4 text-[#EF4444]" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-[#EF4444] tabular-nums">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-semibold text-[#EF4444] tabular-nums">
               {summary.overdueTasks}
             </span>
             <span className="text-[11px] text-slate-500 dark:text-[#8E929B]">
               / {summary.dueThisWeekTasks} {dict.dueThisWeek}
             </span>
           </div>
-          <p className="mt-1 text-[11px] text-slate-400 dark:text-[#5E626B]">
+          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-[#5E626B]">
             {dict.overdue} / {dict.dueThisWeek}
           </p>
         </button>
@@ -1570,11 +1530,11 @@ export function AnalyticsSection({
       {/* Layout Modes */}
       {layout === "bento" && (
         <>
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          <div className="grid grid-cols-1 items-stretch gap-3 xl:flex-[1.15] xl:grid-cols-12">
             <div className="xl:col-span-8">{mainChartCard}</div>
             <div className="xl:col-span-4">{calendarCard}</div>
           </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3 xl:flex-1">
             {summaryCard}
             {donutCard}
             {upcomingCard}

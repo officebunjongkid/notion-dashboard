@@ -11,6 +11,7 @@ import {
   Moon,
   RefreshCw,
   Search,
+  Send,
   Settings,
   Sun,
   Users,
@@ -23,15 +24,20 @@ import {
   TeamDetailView,
 } from "@/components/DetailViews";
 import { SettingsView } from "@/components/SettingsView";
+import { SubmitWorkView } from "@/components/SubmitWorkView";
 import type { StatusCategory } from "@/config/notion.config";
+import { formatBangkokTime, toBangkokDateIso } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
 import {
   DEFAULT_SETTINGS,
   lightenHex,
+  loadBgImage,
   loadSettings,
+  saveBgImage,
   saveSettings,
   type DashboardSettings,
   type NavTab,
+  type OverviewLayout,
 } from "@/lib/settings";
 import type { DashboardData, ProjectItem, TaskItem } from "@/types/dashboard";
 
@@ -64,6 +70,7 @@ export function DashboardClient({
   const [refreshing, setRefreshing] = useState(false);
 
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
+  const [bgImage, setBgImage] = useState<string | null>(null);
   const [resolvedDark, setResolvedDark] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
 
@@ -83,6 +90,7 @@ export function DashboardClient({
     const loaded = loadSettings();
     setSettings(loaded);
     setActiveTab(loaded.defaultTab);
+    setBgImage(loadBgImage());
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
@@ -109,7 +117,7 @@ export function DashboardClient({
     }
   }
 
-  // Apply themeMode, accentColor, and surfaceStyle to DOM
+  // Apply themeMode, accentColor, surfaceStyle, and glassmorphism vars to DOM
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {
@@ -128,17 +136,35 @@ export function DashboardClient({
       lightenHex(settings.accentColor, 0.28)
     );
 
-    document.body.classList.remove("surface-grid", "surface-glow");
+    const glassOp = Math.max(0.25, Math.min(1, settings.glassOpacity / 100));
+    const subOp = Math.max(0.2, Math.min(1, (settings.glassOpacity - 6) / 100));
+    document.documentElement.style.setProperty("--glass-opacity", String(glassOp));
+    document.documentElement.style.setProperty("--glass-sub-opacity", String(subOp));
+    document.documentElement.style.setProperty(
+      "--glass-blur",
+      `${settings.glassBlur}px`
+    );
+
+    document.body.classList.remove("surface-grid", "surface-glow", "surface-image");
     if (settings.surfaceStyle === "grid") {
       document.body.classList.add("surface-grid");
     } else if (settings.surfaceStyle === "glow") {
       document.body.classList.add("surface-glow");
+    } else if (settings.surfaceStyle === "image" && bgImage) {
+      document.body.classList.add("surface-image");
     }
 
     return () => {
       mq.removeEventListener("change", applyTheme);
     };
-  }, [settings.accentColor, settings.surfaceStyle, settings.themeMode]);
+  }, [
+    bgImage,
+    settings.accentColor,
+    settings.glassBlur,
+    settings.glassOpacity,
+    settings.surfaceStyle,
+    settings.themeMode,
+  ]);
 
   function updateSettings(patch: Partial<DashboardSettings>) {
     setSettings((prev) => {
@@ -148,9 +174,26 @@ export function DashboardClient({
     });
   }
 
+  function handleBgImageChange(dataUrl: string | null) {
+    setBgImage(dataUrl);
+    saveBgImage(dataUrl);
+    if (dataUrl) {
+      updateSettings({
+        surfaceStyle: "image",
+        ...(settings.glassOpacity >= 95
+          ? { glassOpacity: 68, glassBlur: 18 }
+          : {}),
+      });
+    } else if (settings.surfaceStyle === "image") {
+      updateSettings({ surfaceStyle: "solid" });
+    }
+  }
+
   function resetSettings() {
     setSettings(DEFAULT_SETTINGS);
     saveSettings(DEFAULT_SETTINGS);
+    setBgImage(null);
+    saveBgImage(null);
   }
 
   function toggleQuickTheme() {
@@ -196,6 +239,7 @@ export function DashboardClient({
         { id: "tasks", label: dict.nav.tasks, icon: ListTodo },
         { id: "projects", label: dict.nav.projects, icon: FolderKanban },
         { id: "team", label: dict.nav.team, icon: Users },
+        { id: "submit", label: dict.nav.submit, icon: Send },
         { id: "settings", label: dict.nav.settings, icon: Settings },
       ],
       [dict]
@@ -296,10 +340,12 @@ export function DashboardClient({
     setSelectedDate(null);
   }
 
-  const fetchedTime = new Date(data.fetchedAt).toLocaleTimeString(
-    settings.locale === "th" ? "th-TH" : "en-US",
-    { hour: "2-digit", minute: "2-digit" }
+  const todayIso = useMemo(
+    () => toBangkokDateIso(data.fetchedAt),
+    [data.fetchedAt]
   );
+
+  const fetchedTime = formatBangkokTime(data.fetchedAt, settings.locale);
 
   const modeBadgeLabel =
     data.mode === "live"
@@ -312,22 +358,32 @@ export function DashboardClient({
     navItems.find((item) => item.id === activeTab)?.label ?? "Overview";
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1600px] gap-4 p-3 sm:p-5">
-      {/* Left Icon-Only Sidebar Rail */}
-      <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[68px] shrink-0 flex-col items-center justify-between rounded-[24px] bento-card py-5 md:flex">
+    <div className="mx-auto flex min-h-screen w-full max-w-[1600px] gap-4 p-3 sm:px-5 sm:py-3.5">
+      {settings.surfaceStyle === "image" && bgImage && (
         <div
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-[#1E2026] dark:text-white"
-          title={appTitle}
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: `url(${bgImage})` }}
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-5 w-5"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M5 6.5L11.2 12 5 17.5V6.5ZM19 6.5L12.8 12 19 17.5V6.5Z" />
-          </svg>
+          <div
+            className="h-full w-full transition-colors duration-200"
+            style={{
+              backgroundColor: resolvedDark
+                ? `rgba(11, 12, 14, ${settings.bgDimOpacity / 100})`
+                : `rgba(244, 245, 247, ${settings.bgDimOpacity / 100})`,
+            }}
+          />
         </div>
+      )}
+      {/* Left Icon-Only Sidebar Rail */}
+      <aside className="sticky top-3.5 hidden h-[calc(100vh-1.75rem)] w-[68px] shrink-0 flex-col items-center justify-between rounded-[24px] bento-card py-4 md:flex">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/logo-icon.png"
+          alt={appTitle}
+          title={appTitle}
+          className="h-10 w-10 rounded-full object-cover shadow-sm"
+        />
 
         <nav className="flex flex-col items-center gap-2.5" aria-label="Main">
           {navItems.map((item) => {
@@ -383,9 +439,9 @@ export function DashboardClient({
       </aside>
 
       {/* Main Content Canvas */}
-      <main className="min-w-0 flex-1">
+      <main className="flex min-w-0 flex-1 flex-col xl:min-h-[calc(100vh-1.75rem)]">
         {/* Top Header Bar */}
-        <header className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <header className="mb-2.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-medium tracking-[-0.02em] text-slate-900 dark:text-[#F5F6F8] sm:text-2xl">
               {activeNavTitle}
@@ -439,17 +495,12 @@ export function DashboardClient({
               disabled={refreshing}
               className="hidden items-center gap-2.5 rounded-full bento-card px-3 py-1.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15 sm:inline-flex"
             >
-              <div
-                className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold text-white"
-                style={{
-                  background: `linear-gradient(135deg, ${lightenHex(
-                    settings.accentColor,
-                    0.28
-                  )}, ${settings.accentColor})`,
-                }}
-              >
-                B
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo-icon.png"
+                alt="Bunjongkid"
+                className="h-7 w-7 rounded-full object-cover"
+              />
               <div className="pr-1">
                 <p className="text-xs font-medium leading-tight text-slate-900 dark:text-[#F5F6F8]">
                   Bunjongkid
@@ -541,9 +592,9 @@ export function DashboardClient({
           </div>
         ))}
 
-        {/* Always-Visible Filter Bar (hidden only on Settings) */}
-        {activeTab !== "settings" && (
-          <section className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[20px] bento-card p-2.5">
+        {/* Always-Visible Filter Bar (hidden on Settings & Submit) */}
+        {activeTab !== "settings" && activeTab !== "submit" && (
+          <section className="mb-3 flex flex-wrap items-center gap-2 rounded-[20px] bento-card px-2.5 py-2">
             <select
               value={statusFilter}
               onChange={(e) =>
@@ -599,15 +650,47 @@ export function DashboardClient({
               </span>
             )}
 
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="ml-auto inline-flex items-center gap-1 rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/10 dark:bg-white/10 dark:text-[#F5F6F8] dark:hover:bg-white/15"
-              >
-                <X className="h-3.5 w-3.5" />
-                {dict.filters.clearFilters}
-              </button>
+            {(hasActiveFilters || activeTab === "overview") && (
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/10 dark:bg-white/10 dark:text-[#F5F6F8] dark:hover:bg-white/15"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    {dict.filters.clearFilters}
+                  </button>
+                )}
+
+                {activeTab === "overview" && (
+                  <div className="inline-flex rounded-full bg-slate-100 p-1 text-[11px] dark:bg-[#1A1C21]">
+                    {(
+                      [
+                        { id: "bento", label: dict.overview.layoutBento },
+                        { id: "split", label: dict.overview.layoutSplit },
+                        { id: "compact", label: dict.overview.layoutCompact },
+                      ] as Array<{ id: OverviewLayout; label: string }>
+                    ).map((opt) => {
+                      const active = settings.overviewLayout === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ overviewLayout: opt.id })}
+                          className={`rounded-full px-3 py-1 font-medium transition ${
+                            active
+                              ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                              : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
           </section>
         )}
@@ -624,12 +707,12 @@ export function DashboardClient({
             activeStatus={statusFilter}
             activeDepartment={departmentFilter}
             selectedDate={selectedDate}
+            todayIso={todayIso}
             isDark={resolvedDark}
             locale={settings.locale}
             layout={settings.overviewLayout}
             accentColor={settings.accentColor}
             density={settings.density}
-            onLayoutChange={(layout) => updateSettings({ overviewLayout: layout })}
             onSelectStatus={setStatusFilter}
             onSelectDepartment={setDepartmentFilter}
             onSelectDate={setSelectedDate}
@@ -646,6 +729,7 @@ export function DashboardClient({
             tasksForOverview={tasksForCharts}
             filteredTasks={filteredTasks}
             taskScope={taskScope}
+            todayIso={todayIso}
             locale={settings.locale}
             accentColor={settings.accentColor}
             density={settings.density}
@@ -678,13 +762,27 @@ export function DashboardClient({
           />
         )}
 
+        {/* SUBMIT WORK (PROTOTYPE) */}
+        {activeTab === "submit" && (
+          <SubmitWorkView
+            tasks={data.tasks}
+            team={data.team}
+            todayIso={todayIso}
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            density={settings.density}
+          />
+        )}
+
         {/* SETTINGS */}
         {activeTab === "settings" && (
           <SettingsView
             settings={settings}
             data={data}
             filteredTasks={filteredTasks}
+            bgImage={bgImage}
             onUpdate={updateSettings}
+            onBgImageChange={handleBgImageChange}
             onReset={resetSettings}
           />
         )}

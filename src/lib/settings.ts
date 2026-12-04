@@ -1,15 +1,18 @@
 export type ThemeMode = "dark" | "light" | "system";
 export type Locale = "th" | "en";
 export type OverviewLayout = "bento" | "split" | "compact";
-export type SurfaceStyle = "solid" | "grid" | "glow";
+export type SurfaceStyle = "solid" | "grid" | "glow" | "image";
 export type DensityMode = "comfortable" | "compact";
 export type AutoRefreshSeconds = 0 | 60 | 300 | 900;
-export type NavTab = "overview" | "tasks" | "projects" | "team" | "settings";
+export type NavTab = "overview" | "tasks" | "projects" | "team" | "submit" | "settings";
 
 export interface DashboardSettings {
   themeMode: ThemeMode;
   accentColor: string;
   surfaceStyle: SurfaceStyle;
+  glassOpacity: number;
+  glassBlur: number;
+  bgDimOpacity: number;
   density: DensityMode;
   locale: Locale;
   defaultTab: Exclude<NavTab, "settings">;
@@ -30,7 +33,10 @@ export const ACCENT_PRESETS: Array<{ name: string; hex: string }> = [
 export const DEFAULT_SETTINGS: DashboardSettings = {
   themeMode: "dark",
   accentColor: "#4B8BF5",
-  surfaceStyle: "solid",
+  surfaceStyle: "glow",
+  glassOpacity: 50,
+  glassBlur: 10,
+  bgDimOpacity: 45,
   density: "comfortable",
   locale: "th",
   defaultTab: "overview",
@@ -39,18 +45,94 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   showOverdueBadge: true,
 };
 
-const STORAGE_KEY = "notion_dashboard_settings_v1";
+const LEGACY_STORAGE_KEY_V1 = "notion_dashboard_settings_v1";
+const LEGACY_STORAGE_KEY_V2 = "notion_dashboard_settings_v2";
+const STORAGE_KEY = "notion_dashboard_settings_v3";
+const BG_IMAGE_STORAGE_KEY = "notion_dashboard_bg_image_v1";
+
+export function loadBgImage(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(BG_IMAGE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveBgImage(dataUrl: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!dataUrl) {
+      window.localStorage.removeItem(BG_IMAGE_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(BG_IMAGE_STORAGE_KEY, dataUrl);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function resizeImageToDataUrl(
+  file: File,
+  maxDim: number,
+  quality = 0.78
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image"));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas unavailable"));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export function loadSettings(): DashboardSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<DashboardSettings>;
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-    };
+    const rawV3 = window.localStorage.getItem(STORAGE_KEY);
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3) as Partial<DashboardSettings>;
+      return { ...DEFAULT_SETTINGS, ...parsed };
+    }
+
+    const rawPrev =
+      window.localStorage.getItem(LEGACY_STORAGE_KEY_V2) ??
+      window.localStorage.getItem(LEGACY_STORAGE_KEY_V1);
+    if (rawPrev) {
+      const parsed = JSON.parse(rawPrev) as Partial<DashboardSettings>;
+      const upgraded: DashboardSettings = {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        surfaceStyle:
+          parsed.surfaceStyle === "solid" || !parsed.surfaceStyle
+            ? "glow"
+            : parsed.surfaceStyle,
+        glassOpacity: 50,
+        glassBlur: 10,
+      };
+      saveSettings(upgraded);
+      return upgraded;
+    }
+
+    return DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }
