@@ -34,6 +34,7 @@ interface AnalyticsSectionProps {
   projects: ProjectItem[];
   tasks: TaskItem[];
   allTasksCount: number;
+  teamCount: number;
   summary: DashboardSummary;
   search: string;
   activeStatus: "all" | StatusCategory;
@@ -46,6 +47,8 @@ interface AnalyticsSectionProps {
   onSearchChange: (val: string) => void;
   onToggleFilters: () => void;
   onViewAllTasks: () => void;
+  onViewProjects: () => void;
+  onViewTeam: () => void;
 }
 
 type ChartMode = "department" | "weekly" | "project";
@@ -309,6 +312,7 @@ export function AnalyticsSection({
   projects,
   tasks,
   allTasksCount,
+  teamCount,
   summary,
   search,
   activeStatus,
@@ -321,6 +325,8 @@ export function AnalyticsSection({
   onSearchChange,
   onToggleFilters,
   onViewAllTasks,
+  onViewProjects,
+  onViewTeam,
 }: AnalyticsSectionProps) {
   const [chartMode, setChartMode] = useState<ChartMode>("department");
   const [pieScope, setPieScope] = useState<"tasks" | "projects">("tasks");
@@ -568,7 +574,7 @@ export function AnalyticsSection({
   const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
-    <section className="mb-6 space-y-4">
+    <section className="space-y-4">
       {/* ROW 1: Primary Bar Chart (8 cols) + Calendar & Mini KPI (4 cols) */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* Left: Primary Bar Chart Card (Revenue-style) */}
@@ -868,14 +874,24 @@ export function AnalyticsSection({
                   สรุปภาพรวมงาน
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setSummaryExpanded((v) => !v)}
-                aria-label="ขยายสรุป"
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-900/10 text-slate-500 transition hover:bg-slate-100 dark:border-white/10 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onViewTeam}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-200/80 dark:border-white/10 dark:bg-[#1A1C21] dark:text-[#9BA0AA] dark:hover:text-white"
+                >
+                  ทีม {teamCount} คน
+                  <ArrowUpRight className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSummaryExpanded((v) => !v)}
+                  aria-label="ขยายสรุป"
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-900/10 text-slate-500 transition hover:bg-slate-100 dark:border-white/10 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#5E626B]">
@@ -901,9 +917,13 @@ export function AnalyticsSection({
               </button>
             </p>
 
-            {/* 2 Recessed Sub-KPI Tiles */}
+            {/* 2 Recessed Sub-KPI Tiles (click to open Projects) */}
             <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <div className="rounded-[16px] bento-subcard p-3">
+              <button
+                type="button"
+                onClick={onViewProjects}
+                className="rounded-[16px] bento-subcard p-3 text-left transition hover:border-slate-900/20 dark:hover:border-white/15"
+              >
                 <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
                   กำลังดำเนินการ
                 </p>
@@ -915,9 +935,13 @@ export function AnalyticsSection({
                     Active
                   </span>
                 </div>
-              </div>
+              </button>
 
-              <div className="rounded-[16px] bento-subcard p-3">
+              <button
+                type="button"
+                onClick={onViewProjects}
+                className="rounded-[16px] bento-subcard p-3 text-left transition hover:border-slate-900/20 dark:hover:border-white/15"
+              >
                 <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
                   โปรเจกต์เสร็จแล้ว
                 </p>
@@ -929,7 +953,7 @@ export function AnalyticsSection({
                     Done
                   </span>
                 </div>
-              </div>
+              </button>
             </div>
           </div>
 

@@ -535,6 +535,7 @@ export function DashboardClient({
             projects={filteredProjects}
             tasks={tasksForCharts}
             allTasksCount={data.summary.totalTasks}
+            teamCount={data.team.length}
             summary={data.summary}
             search={search}
             activeStatus={statusFilter}
@@ -547,12 +548,13 @@ export function DashboardClient({
             onSearchChange={setSearch}
             onToggleFilters={() => setShowFilters((v) => !v)}
             onViewAllTasks={() => setActiveTab("tasks")}
+            onViewProjects={() => setActiveTab("projects")}
+            onViewTeam={() => setActiveTab("team")}
           />
         )}
 
         {/* TEAM & WORKLOAD */}
-        {(activeTab === "overview" || activeTab === "team") &&
-          data.team.length > 0 && (
+        {activeTab === "team" && data.team.length > 0 && (
             <section className="mb-6">
               <div className="mb-3 flex items-center justify-between px-1">
                 <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
@@ -607,7 +609,7 @@ export function DashboardClient({
           )}
 
         {/* PROJECTS */}
-        {(activeTab === "overview" || activeTab === "projects") && (
+        {activeTab === "projects" && (
           <section className="mb-6">
             <div className="mb-3 flex items-center justify-between px-1">
               <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
@@ -725,7 +727,7 @@ export function DashboardClient({
         )}
 
         {/* TASKS TABLE */}
-        {(activeTab === "overview" || activeTab === "tasks") && (
+        {activeTab === "tasks" && (
           <section>
             <div className="mb-3 flex items-center justify-between px-1">
               <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
