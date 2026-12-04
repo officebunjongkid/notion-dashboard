@@ -42,6 +42,8 @@ export const notionConfig = {
     projectRelation: "งาน-Project",
     assignee: "Assignee",
     dueDate: "กำหนดส่งงาน",
+    submissionUrl: "Submission URL",
+    note: "Note",
   },
 
   /**

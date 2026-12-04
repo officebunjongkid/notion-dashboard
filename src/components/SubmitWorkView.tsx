@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
@@ -36,6 +37,7 @@ interface SubmitWorkViewProps {
   locale: Locale;
   accentColor: string;
   density: DensityMode;
+  onSubmitted?: () => Promise<void>;
 }
 
 interface AuthSession {
@@ -99,14 +101,33 @@ const STORAGE_AUTH_KEY = "notion_dashboard_submit_auth_v1";
 const STORAGE_PROFILES_KEY = "notion_dashboard_employee_profiles_v1";
 const MAX_IMAGES = 6;
 
-const PROCESS_OPTIONS = [
+const FALLBACK_STATUS_OPTIONS = [
+  "Not started",
   "Pre-design",
   "In progress",
   "On process",
   "Feedback",
-  "Waiting Review",
   "Done",
 ] as const;
+
+const STATUS_ORDER_HINTS = [
+  "not started",
+  "pre-design",
+  "in progress",
+  "on process",
+  "feedback",
+  "waiting",
+  "done",
+  "published",
+  "finished",
+  "job end",
+];
+
+function statusSortOrder(status: string): number {
+  const lower = status.trim().toLowerCase();
+  const idx = STATUS_ORDER_HINTS.findIndex((h) => lower.includes(h));
+  return idx === -1 ? 50 : idx;
+}
 
 function formatDate(iso: string | null): string {
   if (!iso) return "-";
@@ -116,14 +137,14 @@ function formatDate(iso: string | null): string {
   return `${d}/${m}/${y}`;
 }
 
-function defaultStatusForTask(task?: TaskItem): string {
-  if (
-    task &&
-    PROCESS_OPTIONS.includes(task.status as (typeof PROCESS_OPTIONS)[number])
-  ) {
+function defaultStatusForTask(
+  task: TaskItem | undefined,
+  options: readonly string[]
+): string {
+  if (task && options.includes(task.status)) {
     return task.status;
   }
-  return "Waiting Review";
+  return options[0] ?? "In progress";
 }
 
 function defaultProfileForMember(memberName: string): EmployeeProfile {
@@ -143,10 +164,23 @@ export function SubmitWorkView({
   locale,
   accentColor,
   density,
+  onSubmitted,
 }: SubmitWorkViewProps) {
   const isTh = locale === "th";
   const cardPad = density === "compact" ? "p-4" : "p-5";
   const unassignedProjectLabel = isTh ? "ไม่ระบุโปรเจกต์" : "Unassigned Project";
+
+  const statusOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of tasks) {
+      if (t.status && t.status.trim()) set.add(t.status.trim());
+    }
+    if (set.size === 0) return [...FALLBACK_STATUS_OPTIONS];
+    return Array.from(set).sort((a, b) => {
+      const diff = statusSortOrder(a) - statusSortOrder(b);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    });
+  }, [tasks]);
 
   const memberOptions = useMemo(() => {
     const set = new Set<string>();
@@ -201,6 +235,8 @@ export function SubmitWorkView({
   ]);
   const [images, setImages] = useState<AttachedImage[]>([]);
   const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>([]);
 
@@ -396,11 +432,11 @@ export function SubmitWorkView({
           ...entry,
           project: validProject,
           taskId: nextTask?.id ?? "",
-          processStatus: defaultStatusForTask(nextTask),
+          processStatus: defaultStatusForTask(nextTask, statusOptions),
         };
       })
     );
-  }, [getTasksForProject, projectOptions]);
+  }, [getTasksForProject, projectOptions, statusOptions]);
 
   // Sync tomorrow entries when projectOptions / employeeTasks change
   useEffect(() => {
@@ -437,7 +473,7 @@ export function SubmitWorkView({
             ...entry,
             project: patch.project,
             taskId: first?.id ?? "",
-            processStatus: defaultStatusForTask(first),
+            processStatus: defaultStatusForTask(first, statusOptions),
           };
         }
         if (patch.taskId !== undefined && patch.taskId !== entry.taskId) {
@@ -445,7 +481,7 @@ export function SubmitWorkView({
           return {
             ...entry,
             taskId: patch.taskId,
-            processStatus: defaultStatusForTask(found),
+            processStatus: defaultStatusForTask(found, statusOptions),
           };
         }
         return { ...entry, ...patch };
@@ -469,7 +505,7 @@ export function SubmitWorkView({
         id,
         project: nextProject,
         taskId: nextTask?.id ?? "",
-        processStatus: defaultStatusForTask(nextTask),
+        processStatus: defaultStatusForTask(nextTask, statusOptions),
         workUrl: "",
         note: "",
       },
@@ -655,58 +691,95 @@ export function SubmitWorkView({
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!auth || validEntries.length === 0) return;
+    if (!auth || validEntries.length === 0 || submitting) return;
 
-    const record: SubmissionRecord = {
-      id: `sub-${Date.now()}`,
-      submitter: currentProfile.displayName,
-      items: validEntries.map((item) => ({
-        taskId: item.task.id,
-        taskTitle: item.task.title,
-        projectTitle: item.projectTitle,
-        processStatus: item.processStatus,
-        workUrl: item.workUrl.trim(),
-        note: item.note.trim(),
-      })),
-      tomorrowItems: validTomorrowLines,
-      imageCount: images.length,
-      imagePreviews: images.map((img) => img.previewUrl),
-      lineMessage: linePreviewText,
-      submittedAt: new Date().toISOString(),
-    };
+    setSubmitting(true);
+    setSubmitError(null);
+    setToastMessage(null);
 
-    setSubmissions((prev) => [record, ...prev]);
+    try {
+      const res = await fetch("/api/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: validEntries.map((item) => ({
+            taskId: item.task.id,
+            status: item.processStatus,
+            workUrl: item.workUrl.trim(),
+            note: item.note.trim(),
+          })),
+        }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        updated?: number;
+      };
 
-    const firstProj = projectOptions[0]?.name ?? "";
-    const firstTask = getTasksForProject(firstProj)[0];
-    setEntries([
-      {
-        id: `entry-${nextEntryIdRef.current++}`,
-        project: firstProj,
-        taskId: firstTask?.id ?? "",
-        processStatus: defaultStatusForTask(firstTask),
-        workUrl: "",
-        note: "",
-      },
-    ]);
-    setTomorrowEntries([
-      {
-        id: `tmr-${nextTomorrowIdRef.current++}`,
-        mode: projectOptions.length > 0 ? "task" : "custom",
-        project: firstProj,
-        taskId: firstTask?.id ?? "",
-        customText: "",
-        note: "",
-      },
-    ]);
-    setImages([]);
-    setToastMessage(
-      isTh
-        ? `จำลองส่งงาน ${record.items.length} รายการแล้ว — ดูตัวอย่าง LINE & Notion ด้านขวา`
-        : `Simulated submission for ${record.items.length} task(s)`
-    );
+      if (!res.ok) {
+        throw new Error(json?.error || "ไม่สามารถอัปเดต Notion ได้");
+      }
+
+      const record: SubmissionRecord = {
+        id: `sub-${Date.now()}`,
+        submitter: currentProfile.displayName,
+        items: validEntries.map((item) => ({
+          taskId: item.task.id,
+          taskTitle: item.task.title,
+          projectTitle: item.projectTitle,
+          processStatus: item.processStatus,
+          workUrl: item.workUrl.trim(),
+          note: item.note.trim(),
+        })),
+        tomorrowItems: validTomorrowLines,
+        imageCount: images.length,
+        imagePreviews: images.map((img) => img.previewUrl),
+        lineMessage: linePreviewText,
+        submittedAt: new Date().toISOString(),
+      };
+
+      setSubmissions((prev) => [record, ...prev]);
+
+      const firstProj = projectOptions[0]?.name ?? "";
+      const firstTask = getTasksForProject(firstProj)[0];
+      setEntries([
+        {
+          id: `entry-${nextEntryIdRef.current++}`,
+          project: firstProj,
+          taskId: firstTask?.id ?? "",
+          processStatus: defaultStatusForTask(firstTask, statusOptions),
+          workUrl: "",
+          note: "",
+        },
+      ]);
+      setTomorrowEntries([
+        {
+          id: `tmr-${nextTomorrowIdRef.current++}`,
+          mode: projectOptions.length > 0 ? "task" : "custom",
+          project: firstProj,
+          taskId: firstTask?.id ?? "",
+          customText: "",
+          note: "",
+        },
+      ]);
+      setImages([]);
+      setToastMessage(
+        isTh
+          ? `อัปเดต Notion แล้ว ${json.updated ?? record.items.length} รายการ (LINE ยังเป็น Preview)`
+          : `Updated ${json.updated ?? record.items.length} task(s) in Notion`
+      );
+
+      if (onSubmitted) {
+        await onSubmitted();
+      }
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการส่งงาน"
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   // ============================================================================
@@ -828,9 +901,9 @@ export function SubmitWorkView({
                   {currentProfile.role}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-[#22C55E]">
                 <Sparkles className="h-3 w-3" />
-                {isTh ? "Prototype" : "Prototype"}
+                {isTh ? "Live Notion · LINE Preview" : "Live Notion · LINE Preview"}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-[#8E929B]">
@@ -1024,6 +1097,22 @@ export function SubmitWorkView({
         </form>
       )}
 
+      {submitError && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+          <span className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {submitError}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSubmitError(null)}
+            className="text-[11px] opacity-75 hover:opacity-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {toastMessage && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
           <span className="flex items-center gap-2 font-medium">
@@ -1170,7 +1259,7 @@ export function SubmitWorkView({
 
                   {/* Status Pills */}
                   <div className="flex flex-wrap gap-1.5">
-                    {PROCESS_OPTIONS.map((proc) => {
+                    {statusOptions.map((proc) => {
                       const active = entry.processStatus === proc;
                       return (
                         <button
@@ -1467,14 +1556,18 @@ export function SubmitWorkView({
 
           <button
             type="submit"
-            disabled={validEntries.length === 0}
+            disabled={validEntries.length === 0 || submitting}
             className="inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             style={{ backgroundColor: accentColor }}
           >
             <Send className="h-3.5 w-3.5" />
-            {isTh
-              ? `ส่งงาน (${validEntries.length} รายการ · จำลองส่ง Notion + LINE)`
-              : `Submit (${validEntries.length} task(s) · Simulate Notion + LINE)`}
+            {submitting
+              ? isTh
+                ? "กำลังอัปเดต Notion..."
+                : "Updating Notion..."
+              : isTh
+              ? `ส่งงานเข้า Notion (${validEntries.length} รายการ)`
+              : `Update Notion (${validEntries.length} task(s))`}
           </button>
         </form>
 

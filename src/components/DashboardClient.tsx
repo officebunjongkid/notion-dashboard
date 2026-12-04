@@ -851,7 +851,7 @@ export function DashboardClient({
           />
         )}
 
-        {/* SUBMIT WORK (PROTOTYPE) */}
+        {/* SUBMIT WORK */}
         {activeTab === "submit" && (
           <SubmitWorkView
             tasks={data.tasks}
@@ -860,6 +860,7 @@ export function DashboardClient({
             locale={settings.locale}
             accentColor={settings.accentColor}
             density={settings.density}
+            onSubmitted={handleRefresh}
           />
         )}
 

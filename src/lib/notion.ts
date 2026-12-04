@@ -380,3 +380,153 @@ export async function getDashboardData(options?: {
 
   return result;
 }
+
+export function invalidateDashboardCache(): void {
+  memoryCache = null;
+}
+
+export interface UpdateTaskInput {
+  taskId: string;
+  status: string;
+  workUrl?: string;
+  note?: string;
+}
+
+export interface UpdateTaskResult {
+  taskId: string;
+  ok: boolean;
+  updatedFields: string[];
+  error?: string;
+}
+
+export async function updateNotionTasks(
+  items: UpdateTaskInput[]
+): Promise<{ updated: number; results: UpdateTaskResult[] }> {
+  const token = process.env.NOTION_TOKEN?.trim();
+  const tasksDbId = process.env.NOTION_TASKS_DB_ID?.trim();
+
+  if (!token || !tasksDbId) {
+    throw new Error(
+      "ยังไม่ได้ตั้งค่า NOTION_TOKEN หรือ NOTION_TASKS_DB_ID ใน Environment Variables"
+    );
+  }
+
+  // Inspect Tasks database schema to match exact property types (status vs select, optional URL/Note)
+  const schemaRes = await fetch(`${NOTION_API_BASE}/databases/${tasksDbId}`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Notion-Version": NOTION_VERSION,
+    },
+    cache: "no-store",
+  });
+
+  if (!schemaRes.ok) {
+    const body = await schemaRes.text();
+    throw new Error(
+      `ไม่สามารถอ่านโครงสร้าง TasksBJK (${schemaRes.status}): ${body.slice(0, 180)}`
+    );
+  }
+
+  const dbSchema = (await schemaRes.json()) as {
+    properties?: Record<string, { type?: string }>;
+  };
+  const dbProps = dbSchema.properties ?? {};
+  const tCfg = notionConfig.tasks;
+
+  const statusType = dbProps[tCfg.status]?.type;
+  const doneType = dbProps[tCfg.done]?.type;
+  const urlType = dbProps[tCfg.submissionUrl]?.type;
+  const noteType = dbProps[tCfg.note]?.type;
+
+  const results: UpdateTaskResult[] = [];
+
+  for (const item of items) {
+    const properties: Record<string, unknown> = {};
+    const updatedFields: string[] = [];
+
+    if (statusType === "status") {
+      properties[tCfg.status] = { status: { name: item.status } };
+      updatedFields.push(tCfg.status);
+    } else if (statusType === "select") {
+      properties[tCfg.status] = { select: { name: item.status } };
+      updatedFields.push(tCfg.status);
+    }
+
+    if (doneType === "checkbox") {
+      properties[tCfg.done] = {
+        checkbox: normalizeStatusCategory(item.status) === "done",
+      };
+      updatedFields.push(tCfg.done);
+    }
+
+    if (item.workUrl && item.workUrl.trim()) {
+      const cleanUrl = item.workUrl.trim();
+      if (urlType === "url") {
+        properties[tCfg.submissionUrl] = { url: cleanUrl };
+        updatedFields.push(tCfg.submissionUrl);
+      } else if (urlType === "rich_text") {
+        properties[tCfg.submissionUrl] = {
+          rich_text: [{ text: { content: cleanUrl.slice(0, 1900) } }],
+        };
+        updatedFields.push(tCfg.submissionUrl);
+      }
+    }
+
+    if (item.note && item.note.trim() && noteType === "rich_text") {
+      properties[tCfg.note] = {
+        rich_text: [{ text: { content: item.note.trim().slice(0, 1900) } }],
+      };
+      updatedFields.push(tCfg.note);
+    }
+
+    if (updatedFields.length === 0) {
+      results.push({
+        taskId: item.taskId,
+        ok: false,
+        updatedFields: [],
+        error: "ไม่พบคอลัมน์ที่อัปเดตได้ใน TasksBJK",
+      });
+      continue;
+    }
+
+    const patchRes = await fetch(`${NOTION_API_BASE}/pages/${item.taskId}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Notion-Version": NOTION_VERSION,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ properties }),
+      cache: "no-store",
+    });
+
+    if (!patchRes.ok) {
+      const errText = await patchRes.text();
+      const errorMessage =
+        patchRes.status === 403
+          ? "Integration ยังไม่ได้เปิดสิทธิ์ Update content ใน Notion (notion.so/my-integrations → Bunjongkid Dashboard → เปิด Update content)"
+          : `Notion PATCH ${patchRes.status}: ${errText.slice(0, 180)}`;
+      results.push({
+        taskId: item.taskId,
+        ok: false,
+        updatedFields: [],
+        error: errorMessage,
+      });
+      continue;
+    }
+
+    results.push({
+      taskId: item.taskId,
+      ok: true,
+      updatedFields,
+    });
+  }
+
+  const updated = results.filter((r) => r.ok).length;
+  if (updated > 0) {
+    invalidateDashboardCache();
+  }
+
+  return { updated, results };
+}
