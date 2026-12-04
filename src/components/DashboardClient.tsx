@@ -1,54 +1,43 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Bell,
-  ExternalLink,
   FolderKanban,
   Home,
   ListTodo,
   Moon,
   RefreshCw,
   Search,
+  Settings,
   Sun,
   Users,
   X,
 } from "lucide-react";
 import { AnalyticsSection } from "@/components/AnalyticsSection";
+import {
+  ProjectsDetailView,
+  TasksDetailView,
+  TeamDetailView,
+} from "@/components/DetailViews";
+import { SettingsView } from "@/components/SettingsView";
 import type { StatusCategory } from "@/config/notion.config";
+import { getDict } from "@/lib/i18n";
+import {
+  DEFAULT_SETTINGS,
+  lightenHex,
+  loadSettings,
+  saveSettings,
+  type DashboardSettings,
+  type NavTab,
+} from "@/lib/settings";
 import type { DashboardData, ProjectItem, TaskItem } from "@/types/dashboard";
 
 interface DashboardClientProps {
   appTitle: string;
   initialData: DashboardData;
   initialError: string | null;
-}
-
-type NavTab = "overview" | "tasks" | "projects" | "team";
-
-function statusDotClass(category: StatusCategory): string {
-  switch (category) {
-    case "done":
-      return "bg-[#22C55E]";
-    case "in_progress":
-      return "bg-[#4B8BF5]";
-    default:
-      return "bg-[#F59E0B]";
-  }
-}
-
-function progressBarClass(progress: number): string {
-  if (progress >= 100) {
-    return "bg-gradient-to-r from-[#22C55E] to-emerald-400";
-  }
-  if (progress >= 60) {
-    return "bg-gradient-to-r from-[#78B2FF] to-[#4B8BF5]";
-  }
-  if (progress >= 30) {
-    return "bg-gradient-to-r from-amber-400 to-orange-400";
-  }
-  return "bg-slate-400 dark:bg-[#3B3F4A]";
 }
 
 function formatDate(iso: string | null): string {
@@ -59,19 +48,6 @@ function formatDate(iso: string | null): string {
   return `${d}/${m}/${y}`;
 }
 
-function isOverdue(task: TaskItem): boolean {
-  if (task.statusCategory === "done" || !task.dueDate) return false;
-  const today = new Date().toISOString().slice(0, 10);
-  return task.dueDate.slice(0, 10) < today;
-}
-
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Home }> = [
-  { id: "overview", label: "Overview", icon: Home },
-  { id: "tasks", label: "Tasks", icon: ListTodo },
-  { id: "projects", label: "Projects", icon: FolderKanban },
-  { id: "team", label: "Team & Workload", icon: Users },
-];
-
 export function DashboardClient({
   appTitle,
   initialData,
@@ -81,9 +57,9 @@ export function DashboardClient({
   const [error, setError] = useState<string | null>(initialError);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
+  const [resolvedDark, setResolvedDark] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>("overview");
-  const [showFilters, setShowFilters] = useState(false);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | StatusCategory>(
@@ -94,20 +70,104 @@ export function DashboardClient({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [taskScope, setTaskScope] = useState<"open" | "all">("open");
 
+  // Load persisted settings on mount
   useEffect(() => {
-    const saved = localStorage.getItem("theme");
-    const initialTheme: "light" | "dark" =
-      saved === "light" ? "light" : "dark";
-    setTheme(initialTheme);
-    document.documentElement.classList.toggle("dark", initialTheme === "dark");
+    const loaded = loadSettings();
+    setSettings(loaded);
+    setActiveTab(loaded.defaultTab);
   }, []);
 
-  function toggleTheme() {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    document.documentElement.classList.toggle("dark", next === "dark");
-    localStorage.setItem("theme", next);
+  // Apply themeMode, accentColor, and surfaceStyle to DOM
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      const isDark =
+        settings.themeMode === "dark" ||
+        (settings.themeMode === "system" && mq.matches);
+      setResolvedDark(isDark);
+      document.documentElement.classList.toggle("dark", isDark);
+    };
+    applyTheme();
+    mq.addEventListener("change", applyTheme);
+
+    document.documentElement.style.setProperty("--accent", settings.accentColor);
+    document.documentElement.style.setProperty(
+      "--accent-light",
+      lightenHex(settings.accentColor, 0.28)
+    );
+
+    document.body.classList.remove("surface-grid", "surface-glow");
+    if (settings.surfaceStyle === "grid") {
+      document.body.classList.add("surface-grid");
+    } else if (settings.surfaceStyle === "glow") {
+      document.body.classList.add("surface-glow");
+    }
+
+    return () => {
+      mq.removeEventListener("change", applyTheme);
+    };
+  }, [settings.accentColor, settings.surfaceStyle, settings.themeMode]);
+
+  function updateSettings(patch: Partial<DashboardSettings>) {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
   }
+
+  function resetSettings() {
+    setSettings(DEFAULT_SETTINGS);
+    saveSettings(DEFAULT_SETTINGS);
+  }
+
+  function toggleQuickTheme() {
+    updateSettings({ themeMode: resolvedDark ? "light" : "dark" });
+  }
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/dashboard?refresh=1", {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Refresh failed");
+      }
+      setData(json as DashboardData);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "ไม่สามารถรีเฟรชข้อมูลได้"
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  // Auto-refresh interval
+  useEffect(() => {
+    if (settings.autoRefreshSeconds <= 0) return;
+    const id = window.setInterval(() => {
+      void handleRefresh();
+    }, settings.autoRefreshSeconds * 1000);
+    return () => window.clearInterval(id);
+  }, [handleRefresh, settings.autoRefreshSeconds]);
+
+  const dict = getDict(settings.locale);
+
+  const navItems: Array<{ id: NavTab; label: string; icon: typeof Home }> =
+    useMemo(
+      () => [
+        { id: "overview", label: dict.nav.overview, icon: Home },
+        { id: "tasks", label: dict.nav.tasks, icon: ListTodo },
+        { id: "projects", label: dict.nav.projects, icon: FolderKanban },
+        { id: "team", label: dict.nav.team, icon: Users },
+        { id: "settings", label: dict.nav.settings, icon: Settings },
+      ],
+      [dict]
+    );
 
   const departmentOptions = useMemo(() => {
     const set = new Set<string>();
@@ -204,31 +264,10 @@ export function DashboardClient({
     setSelectedDate(null);
   }
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/dashboard?refresh=1", {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json?.error || "Refresh failed");
-      }
-      setData(json as DashboardData);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "ไม่สามารถรีเฟรชข้อมูลได้"
-      );
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  const fetchedTime = new Date(data.fetchedAt).toLocaleTimeString("th-TH", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const fetchedTime = new Date(data.fetchedAt).toLocaleTimeString(
+    settings.locale === "th" ? "th-TH" : "en-US",
+    { hour: "2-digit", minute: "2-digit" }
+  );
 
   const modeBadgeLabel =
     data.mode === "live"
@@ -238,13 +277,12 @@ export function DashboardClient({
       : "Demo Mode";
 
   const activeNavTitle =
-    NAV_ITEMS.find((item) => item.id === activeTab)?.label ?? "Overview";
+    navItems.find((item) => item.id === activeTab)?.label ?? "Overview";
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1600px] gap-4 p-3 sm:p-5">
       {/* Left Icon-Only Sidebar Rail */}
       <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[68px] shrink-0 flex-col items-center justify-between rounded-[24px] bento-card py-5 md:flex">
-        {/* Top Brand Mark */}
         <div
           className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-[#1E2026] dark:text-white"
           title={appTitle}
@@ -259,9 +297,8 @@ export function DashboardClient({
           </svg>
         </div>
 
-        {/* Navigation Icons */}
         <nav className="flex flex-col items-center gap-2.5" aria-label="Main">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
@@ -283,19 +320,18 @@ export function DashboardClient({
           })}
         </nav>
 
-        {/* Bottom Pinned Controls */}
         <div className="flex flex-col items-center gap-2">
           <button
             type="button"
-            onClick={toggleTheme}
-            title={theme === "light" ? "เปิด Dark Mode" : "เปิด Light Mode"}
-            aria-label={theme === "light" ? "เปิด Dark Mode" : "เปิด Light Mode"}
+            onClick={toggleQuickTheme}
+            title={resolvedDark ? "Light Mode" : "Dark Mode"}
+            aria-label="Toggle theme"
             className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
           >
-            {theme === "light" ? (
-              <Moon className="h-4 w-4" />
-            ) : (
+            {resolvedDark ? (
               <Sun className="h-4 w-4 text-amber-300" />
+            ) : (
+              <Moon className="h-4 w-4" />
             )}
           </button>
 
@@ -303,8 +339,8 @@ export function DashboardClient({
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            title="รีเฟรชข้อมูล"
-            aria-label="รีเฟรชข้อมูล"
+            title={dict.header.refresh}
+            aria-label={dict.header.refresh}
             className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
           >
             <RefreshCw
@@ -317,7 +353,7 @@ export function DashboardClient({
       {/* Main Content Canvas */}
       <main className="min-w-0 flex-1">
         {/* Top Header Bar */}
-        <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <header className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-medium tracking-[-0.02em] text-slate-900 dark:text-[#F5F6F8] sm:text-2xl">
               {activeNavTitle}
@@ -339,26 +375,25 @@ export function DashboardClient({
               {modeBadgeLabel}
             </span>
             <span className="text-xs text-slate-400 tabular-nums dark:text-[#5E626B]">
-              อัปเดต {fetchedTime}
+              {dict.header.updatedAt} {fetchedTime}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Search Pill */}
             <div className="relative min-w-[200px] flex-1 sm:w-64 sm:flex-initial">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#5E626B]" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search"
+                placeholder={dict.header.searchPlaceholder}
                 className="w-full rounded-full bento-input py-2 pr-8 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch("")}
-                  aria-label="ล้างคำค้นหา"
+                  aria-label="Clear search"
                   className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-[#8E929B] dark:hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -366,14 +401,21 @@ export function DashboardClient({
               )}
             </div>
 
-            {/* Workspace Profile Pill (click to refresh) */}
             <button
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
               className="hidden items-center gap-2.5 rounded-full bento-card px-3 py-1.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15 sm:inline-flex"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#78B2FF] to-[#4B8BF5] text-xs font-semibold text-white">
+              <div
+                className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold text-white"
+                style={{
+                  background: `linear-gradient(135deg, ${lightenHex(
+                    settings.accentColor,
+                    0.28
+                  )}, ${settings.accentColor})`,
+                }}
+              >
                 B
               </div>
               <div className="pr-1">
@@ -381,42 +423,36 @@ export function DashboardClient({
                   Bunjongkid
                 </p>
                 <p className="text-[10px] leading-tight text-slate-400 dark:text-[#8E929B]">
-                  {refreshing ? "Syncing..." : appTitle}
+                  {refreshing ? dict.header.syncing : appTitle}
                 </p>
               </div>
             </button>
 
-            {/* Notification Bell (overdue shortcut) */}
             <button
               type="button"
               onClick={() => {
                 setActiveTab("tasks");
                 setTaskScope("open");
               }}
-              title={
-                data.summary.overdueTasks > 0
-                  ? `${data.summary.overdueTasks} งานเกินกำหนด`
-                  : "ดูงานค้าง"
-              }
+              title={`${data.summary.overdueTasks} overdue`}
               className="relative flex h-9 w-9 items-center justify-center rounded-full bento-card text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
             >
               <Bell className="h-4 w-4" />
-              {data.summary.overdueTasks > 0 && (
+              {settings.showOverdueBadge && data.summary.overdueTasks > 0 && (
                 <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[#EF4444] ring-2 ring-white dark:ring-[#131417]" />
               )}
             </button>
 
-            {/* Mobile Theme & Refresh */}
             <button
               type="button"
-              onClick={toggleTheme}
+              onClick={toggleQuickTheme}
               className="flex h-9 w-9 items-center justify-center rounded-full bento-card text-slate-600 md:hidden dark:text-[#8E929B]"
-              aria-label="สลับธีม"
+              aria-label="Toggle theme"
             >
-              {theme === "light" ? (
-                <Moon className="h-4 w-4" />
-              ) : (
+              {resolvedDark ? (
                 <Sun className="h-4 w-4 text-amber-300" />
+              ) : (
+                <Moon className="h-4 w-4" />
               )}
             </button>
           </div>
@@ -424,7 +460,7 @@ export function DashboardClient({
 
         {/* Mobile Tab Switcher */}
         <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 md:hidden">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
@@ -461,9 +497,9 @@ export function DashboardClient({
           </div>
         ))}
 
-        {/* Collapsible / Active Filter Strip */}
-        {(showFilters || hasActiveFilters || activeTab !== "overview") && (
-          <section className="mb-5 flex flex-wrap items-center gap-2.5 rounded-[20px] bento-card p-3">
+        {/* Always-Visible Filter Bar (hidden only on Settings) */}
+        {activeTab !== "settings" && (
+          <section className="mb-4 flex flex-wrap items-center gap-2.5 rounded-[20px] bento-card p-2.5">
             <select
               value={statusFilter}
               onChange={(e) =>
@@ -471,10 +507,10 @@ export function DashboardClient({
               }
               className="rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
             >
-              <option value="all">ทุกสถานะ</option>
-              <option value="in_progress">กำลังทำ (In progress)</option>
-              <option value="todo">ยังไม่เริ่ม (To-do)</option>
-              <option value="done">เสร็จแล้ว (Done)</option>
+              <option value="all">{dict.filters.allStatuses}</option>
+              <option value="in_progress">{dict.filters.inProgress}</option>
+              <option value="todo">{dict.filters.todo}</option>
+              <option value="done">{dict.filters.done}</option>
             </select>
 
             <select
@@ -482,7 +518,7 @@ export function DashboardClient({
               onChange={(e) => setDepartmentFilter(e.target.value)}
               className="rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
             >
-              <option value="all">ทุกแผนก (Tasks)</option>
+              <option value="all">{dict.filters.allDepartments}</option>
               {departmentOptions.map((dept) => (
                 <option key={dept} value={dept}>
                   {dept}
@@ -495,7 +531,7 @@ export function DashboardClient({
               onChange={(e) => setPmFilter(e.target.value)}
               className="rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
             >
-              <option value="all">ทุก PM</option>
+              <option value="all">{dict.filters.allPms}</option>
               {pmOptions.map((pm) => (
                 <option key={pm} value={pm}>
                   {pm}
@@ -504,12 +540,15 @@ export function DashboardClient({
             </select>
 
             {selectedDate && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/15 px-3 py-1 text-xs font-medium text-blue-600 dark:text-[#78B2FF]">
-                วันที่ {formatDate(selectedDate)}
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-white"
+                style={{ backgroundColor: settings.accentColor }}
+              >
+                {dict.filters.dateLabel} {formatDate(selectedDate)}
                 <button
                   type="button"
                   onClick={() => setSelectedDate(null)}
-                  aria-label="ล้างวันที่"
+                  aria-label="Clear date"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -523,329 +562,87 @@ export function DashboardClient({
                 className="ml-auto inline-flex items-center gap-1 rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/10 dark:bg-white/10 dark:text-[#F5F6F8] dark:hover:bg-white/15"
               >
                 <X className="h-3.5 w-3.5" />
-                ล้างตัวกรอง
+                {dict.filters.clearFilters}
               </button>
             )}
           </section>
         )}
 
-        {/* OVERVIEW BENTO GRID */}
+        {/* OVERVIEW */}
         {activeTab === "overview" && (
           <AnalyticsSection
             projects={filteredProjects}
             tasks={tasksForCharts}
+            team={data.team}
             allTasksCount={data.summary.totalTasks}
-            teamCount={data.team.length}
             summary={data.summary}
             search={search}
             activeStatus={statusFilter}
             activeDepartment={departmentFilter}
             selectedDate={selectedDate}
-            isDark={theme === "dark"}
+            isDark={resolvedDark}
+            locale={settings.locale}
+            layout={settings.overviewLayout}
+            accentColor={settings.accentColor}
+            density={settings.density}
+            onLayoutChange={(layout) => updateSettings({ overviewLayout: layout })}
             onSelectStatus={setStatusFilter}
             onSelectDepartment={setDepartmentFilter}
             onSelectDate={setSelectedDate}
             onSearchChange={setSearch}
-            onToggleFilters={() => setShowFilters((v) => !v)}
             onViewAllTasks={() => setActiveTab("tasks")}
             onViewProjects={() => setActiveTab("projects")}
             onViewTeam={() => setActiveTab("team")}
           />
         )}
 
-        {/* TEAM & WORKLOAD */}
-        {activeTab === "team" && data.team.length > 0 && (
-            <section className="mb-6">
-              <div className="mb-3 flex items-center justify-between px-1">
-                <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  <Users className="h-4 w-4 text-slate-400 dark:text-[#8E929B]" />
-                  ทีม & Workload
-                  <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1A1C21] dark:text-[#8E929B]">
-                    {data.team.length}
-                  </span>
-                </h2>
-                <span className="text-[11px] text-slate-400 dark:text-[#5E626B]">
-                  คลิกชื่อเพื่อกรองงาน
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                {data.team.map((member) => {
-                  const shortName = member.name.split(" - ")[0].trim();
-                  const isSelected =
-                    search.trim().toLowerCase() === shortName.toLowerCase();
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => setSearch(isSelected ? "" : shortName)}
-                      className={`flex flex-col justify-between rounded-[20px] bento-card bento-card-hover p-4 text-left ${
-                        isSelected
-                          ? "ring-2 ring-[#4B8BF5]"
-                          : ""
-                      }`}
-                    >
-                      <div>
-                        <p className="truncate text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                          {shortName}
-                        </p>
-                        <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-[#8E929B]">
-                          {member.departments.join(", ") || "Team"}
-                        </p>
-                      </div>
-                      <div className="mt-3 flex items-center justify-between text-[11px] tabular-nums">
-                        <span className="rounded-full bg-[#4B8BF5]/15 px-2 py-0.5 font-medium text-[#4B8BF5] dark:text-[#78B2FF]">
-                          ค้าง {member.openTasks}
-                        </span>
-                        <span className="text-slate-400 dark:text-[#5E626B]">
-                          รวม {member.totalTasks}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-        {/* PROJECTS */}
-        {activeTab === "projects" && (
-          <section className="mb-6">
-            <div className="mb-3 flex items-center justify-between px-1">
-              <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
-                Projects
-                <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1A1C21] dark:text-[#8E929B]">
-                  {filteredProjects.length}
-                </span>
-              </h2>
-            </div>
-
-            {filteredProjects.length === 0 ? (
-              <div className="rounded-[24px] bento-card p-10 text-center text-sm text-slate-400 dark:text-[#5E626B]">
-                ไม่พบ Project ที่ตรงกับตัวกรอง
-              </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {filteredProjects.map((project) => (
-                  <article
-                    key={project.id}
-                    className="flex flex-col justify-between rounded-[24px] bento-card bento-card-hover p-5"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <h3 className="text-[15px] font-medium tracking-[-0.01em] text-slate-900 dark:text-[#F5F6F8]">
-                          {project.url ? (
-                            <a
-                              href={project.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 transition hover:text-[#4B8BF5] dark:hover:text-[#78B2FF]"
-                            >
-                              {project.title}
-                              <ExternalLink className="h-3.5 w-3.5 text-slate-400 dark:text-[#5E626B]" />
-                            </a>
-                          ) : (
-                            project.title
-                          )}
-                        </h3>
-                        {project.statusPrimary && (
-                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-[#1A1C21] dark:text-[#F5F6F8]">
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${statusDotClass(
-                                project.statusCategory
-                              )}`}
-                            />
-                            {project.statusPrimary}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                        {project.pms.map((pm) => (
-                          <span
-                            key={pm}
-                            className="rounded-full bento-subcard px-2.5 py-0.5 font-medium text-slate-700 dark:text-[#F5F6F8]"
-                          >
-                            PM: {pm}
-                          </span>
-                        ))}
-                        {project.statusStrategy && (
-                          <span className="rounded-full bento-subcard px-2.5 py-0.5">
-                            Strat: {project.statusStrategy}
-                          </span>
-                        )}
-                        {project.statusComm && (
-                          <span className="rounded-full bento-subcard px-2.5 py-0.5">
-                            Comm: {project.statusComm}
-                          </span>
-                        )}
-                      </div>
-
-                      {project.workTypes.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {project.workTypes.map((wt) => (
-                            <span
-                              key={wt}
-                              className="rounded-full bg-[#4B8BF5]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#4B8BF5] dark:text-[#78B2FF]"
-                            >
-                              {wt}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-5 border-t border-slate-900/[0.06] pt-3.5 dark:border-white/[0.06]">
-                      <div className="mb-1.5 flex items-center justify-between text-xs">
-                        <span className="text-slate-500 dark:text-[#8E929B]">
-                          ความคืบหน้า
-                          {project.taskTotal > 0 &&
-                            ` (${project.taskDone}/${project.taskTotal} tasks)`}
-                        </span>
-                        <span className="font-semibold text-slate-900 tabular-nums dark:text-white">
-                          {project.progress}%
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-hatch">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${progressBarClass(
-                            project.progress
-                          )}`}
-                          style={{ width: `${project.progress}%` }}
-                        />
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 tabular-nums dark:text-[#5E626B]">
-                        <span>เริ่ม: {formatDate(project.startDate)}</span>
-                        <span>จบ: {formatDate(project.endDate)}</span>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
+        {/* TASKS DETAIL */}
+        {activeTab === "tasks" && (
+          <TasksDetailView
+            tasksForOverview={tasksForCharts}
+            filteredTasks={filteredTasks}
+            taskScope={taskScope}
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            density={settings.density}
+            onTaskScopeChange={setTaskScope}
+          />
         )}
 
-        {/* TASKS TABLE */}
-        {activeTab === "tasks" && (
-          <section>
-            <div className="mb-3 flex items-center justify-between px-1">
-              <h2 className="flex items-center gap-2 text-base font-medium text-slate-900 dark:text-[#F5F6F8]">
-                Tasks
-                <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#1A1C21] dark:text-[#8E929B]">
-                  {filteredTasks.length}
-                </span>
-              </h2>
+        {/* PROJECTS DETAIL */}
+        {activeTab === "projects" && (
+          <ProjectsDetailView
+            projects={filteredProjects}
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            density={settings.density}
+          />
+        )}
 
-              <div className="inline-flex rounded-full bg-slate-100 p-1 text-xs dark:bg-[#1A1C21]">
-                <button
-                  type="button"
-                  onClick={() => setTaskScope("open")}
-                  className={`rounded-full px-3.5 py-1 font-medium transition ${
-                    taskScope === "open"
-                      ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
-                      : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
-                  }`}
-                >
-                  งานค้าง
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTaskScope("all")}
-                  className={`rounded-full px-3.5 py-1 font-medium transition ${
-                    taskScope === "all"
-                      ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
-                      : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
-                  }`}
-                >
-                  ทั้งหมด
-                </button>
-              </div>
-            </div>
+        {/* TEAM DETAIL */}
+        {activeTab === "team" && (
+          <TeamDetailView
+            team={data.team}
+            search={search}
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            density={settings.density}
+            onSelectMember={(name) => {
+              setSearch(name);
+              if (name) setActiveTab("tasks");
+            }}
+          />
+        )}
 
-            {filteredTasks.length === 0 ? (
-              <div className="rounded-[24px] bento-card p-10 text-center text-sm text-slate-400 dark:text-[#5E626B]">
-                ไม่พบ Task ที่ตรงกับตัวกรอง
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-[24px] bento-card">
-                <table className="min-w-full divide-y divide-slate-900/[0.06] text-left text-sm dark:divide-white/[0.06]">
-                  <thead className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:bg-[#1A1C21]/70 dark:text-[#5E626B]">
-                    <tr>
-                      <th className="px-5 py-3.5">Task</th>
-                      <th className="px-4 py-3.5">สถานะ</th>
-                      <th className="px-4 py-3.5">แผนก</th>
-                      <th className="px-4 py-3.5">Project</th>
-                      <th className="px-4 py-3.5">ผู้รับผิดชอบ</th>
-                      <th className="px-5 py-3.5 text-right">กำหนดส่ง</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.05]">
-                    {filteredTasks.map((task) => {
-                      const overdue = isOverdue(task);
-                      return (
-                        <tr
-                          key={task.id}
-                          className="transition-colors hover:bg-slate-50 dark:hover:bg-[#1A1C21]/60"
-                        >
-                          <td className="px-5 py-3.5 font-medium text-slate-900 dark:text-[#F5F6F8]">
-                            {task.url ? (
-                              <a
-                                href={task.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 transition hover:text-[#4B8BF5] dark:hover:text-[#78B2FF]"
-                              >
-                                {task.title}
-                                <ExternalLink className="h-3 w-3 text-slate-400 dark:text-[#5E626B]" />
-                              </a>
-                            ) : (
-                              task.title
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-[#1A1C21] dark:text-[#F5F6F8]">
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${statusDotClass(
-                                  task.statusCategory
-                                )}`}
-                              />
-                              {task.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-[#8E929B]">
-                            {task.department ?? "-"}
-                          </td>
-                          <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-[#8E929B]">
-                            {task.projectTitles.length > 0
-                              ? task.projectTitles.join(", ")
-                              : "-"}
-                          </td>
-                          <td className="px-4 py-3.5 text-xs text-slate-500 dark:text-[#8E929B]">
-                            {task.assignees.length > 0
-                              ? task.assignees.join(", ")
-                              : "-"}
-                          </td>
-                          <td className="px-5 py-3.5 text-right text-xs font-medium tabular-nums">
-                            {overdue ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EF4444]/15 px-2.5 py-0.5 text-[#EF4444]">
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
-                                {formatDate(task.dueDate)} · เกินกำหนด
-                              </span>
-                            ) : (
-                              <span className="text-slate-600 dark:text-[#8E929B]">
-                                {formatDate(task.dueDate)}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+        {/* SETTINGS */}
+        {activeTab === "settings" && (
+          <SettingsView
+            settings={settings}
+            data={data}
+            filteredTasks={filteredTasks}
+            onUpdate={updateSettings}
+            onReset={resetSettings}
+          />
         )}
       </main>
     </div>
