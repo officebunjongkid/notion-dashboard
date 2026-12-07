@@ -106,6 +106,15 @@ export interface BrandAnalysisResult {
   preserveEn?: string[];
   fixItems?: BrandFixItem[];
   deliveryChecklist?: DeliveryCheckItem[];
+  engine?: "gemini-vision" | "client-canvas";
+  symbolsRecognized?: string[];
+  legibleText?: string;
+  spellingCheckTh?: string;
+  spellingCheckEn?: string;
+  misinterpretationNoteTh?: string;
+  misinterpretationNoteEn?: string;
+  lockupType?: string;
+  styleTags?: string[];
 }
 
 export interface BrandProject {

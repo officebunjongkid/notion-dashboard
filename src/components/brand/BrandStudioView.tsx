@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { Locale } from "@/lib/settings";
-import { clientSideBrandAnalyzer } from "@/lib/brand/analyzer";
+import { analyzeBrandWithFallback } from "@/lib/brand/analyzer";
 import {
   buildBrandPalette,
   extractColorsFromImage,
@@ -213,7 +213,7 @@ export function BrandStudioView({
       const palette = buildBrandPalette(extracted);
       const effectiveName = nameOverride ?? brandName;
 
-      const analysis = await clientSideBrandAnalyzer.analyze({
+      const analysis = await analyzeBrandWithFallback({
         logo,
         palette,
         brandName: effectiveName,
@@ -331,7 +331,7 @@ export function BrandStudioView({
     if (!project) return;
     setProcessing(true);
     try {
-      const analysis = await clientSideBrandAnalyzer.analyze({
+      const analysis = await analyzeBrandWithFallback({
         logo: project.logo,
         palette: project.palette,
         brandName: project.brandName,
@@ -945,9 +945,22 @@ export function BrandStudioView({
               <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
                 <div className="md:col-span-4 rounded-2xl bento-card p-6 flex flex-col justify-between space-y-4">
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400 dark:text-[#787D87]">
-                      OVERALL SCORE
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400 dark:text-[#787D87]">
+                        OVERALL SCORE
+                      </p>
+                      <span
+                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-medium ${
+                          project.analysis.engine === "gemini-vision"
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-slate-900/[0.06] text-slate-500 dark:bg-white/[0.08] dark:text-[#8E929B]"
+                        }`}
+                      >
+                        {project.analysis.engine === "gemini-vision"
+                          ? "Gemini Vision"
+                          : "Local Engine"}
+                      </span>
+                    </div>
                     <div className="mt-2 flex items-baseline gap-1.5">
                       <span className="text-6xl font-semibold tracking-tight text-slate-900 dark:text-white">
                         {project.analysis.overallScore}
@@ -996,6 +1009,72 @@ export function BrandStudioView({
                       </p>
                     </div>
                   ))}
+                </div>
+                <div className="md:col-span-12 rounded-2xl bento-card p-5">
+                  {project.analysis.engine === "gemini-vision" ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                      <div className="space-y-1">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                          Lockup & Style
+                        </p>
+                        <p className="font-medium text-slate-900 dark:text-[#F5F6F8]">
+                          {project.analysis.lockupType || "Brand Mark"}
+                        </p>
+                        {project.analysis.styleTags && project.analysis.styleTags.length > 0 && (
+                          <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                            {project.analysis.styleTags.join(" · ")}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                          Symbols & Text
+                        </p>
+                        <p className="font-medium text-slate-900 dark:text-[#F5F6F8]">
+                          {project.analysis.legibleText || "Symbol-only"}
+                        </p>
+                        {project.analysis.symbolsRecognized && project.analysis.symbolsRecognized.length > 0 && (
+                          <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                            {project.analysis.symbolsRecognized.join(", ")}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                          Spelling & Grammar
+                        </p>
+                        <p className="text-slate-700 dark:text-[#E2E4E9]">
+                          {(locale === "th"
+                            ? project.analysis.spellingCheckTh
+                            : project.analysis.spellingCheckEn) || "OK"}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                          Misinterpretation Check
+                        </p>
+                        <p className="text-slate-700 dark:text-[#E2E4E9]">
+                          {(locale === "th"
+                            ? project.analysis.misinterpretationNoteTh
+                            : project.analysis.misinterpretationNoteEn) || "No visual risk detected"}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-[#8E929B]">
+                      <span>
+                        {locale === "th"
+                          ? "เพิ่ม GEMINI_API_KEY ใน .env.local (หรือ Vercel Env) แล้วกด \"สแกนใหม่\" เพื่อเปิด Vision AI ตรวจคำสะกด สัญลักษณ์ และความเสี่ยงในการตีความ"
+                          : "Add GEMINI_API_KEY to .env.local (or Vercel Env) and click Re-scan to enable Vision AI spelling, symbol & misinterpretation checks."}
+                      </span>
+                      <span className="font-mono text-[10px] uppercase text-slate-400">
+                        VISION READY
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

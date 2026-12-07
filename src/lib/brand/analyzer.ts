@@ -289,6 +289,115 @@ export const clientSideBrandAnalyzer: BrandAnalysisProvider = {
       preserveEn,
       fixItems,
       deliveryChecklist,
+      engine: "client-canvas",
     };
   },
 };
+
+async function rasterizeLogoForVision(dataUrl: string): Promise<string> {
+  const img = await loadImageElement(dataUrl);
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, size, size);
+  const pad = 48;
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const scale = Math.min((size - pad * 2) / iw, (size - pad * 2) / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+  return canvas.toDataURL("image/png");
+}
+
+export async function analyzeBrandWithFallback(
+  input: BrandAnalysisInput
+): Promise<BrandAnalysisResult> {
+  const baseline = await clientSideBrandAnalyzer.analyze(input);
+
+  try {
+    const logoPngDataUrl = await rasterizeLogoForVision(input.logo.variants.full);
+    const res = await fetch("/api/brand/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        brandName: input.brandName,
+        description: input.description,
+        primaryHex: input.palette[0]?.hex ?? "#111316",
+        paletteHexes: input.palette.map((c) => c.hex),
+        logoPngDataUrl,
+        isSvg: input.logo.isSvg,
+      }),
+    });
+    if (!res.ok) return baseline;
+
+    const json = (await res.json()) as {
+      mode?: "gemini" | "fallback";
+      data?: Partial<BrandAnalysisResult> & {
+        metrics?: Array<{
+          key?: LogoReviewMetric["key"];
+          score?: number;
+          noteTh?: string;
+          noteEn?: string;
+        }>;
+      };
+    };
+
+    if (json.mode !== "gemini" || !json.data) return baseline;
+    const d = json.data;
+
+    const mergedMetrics: LogoReviewMetric[] = baseline.metrics.map((m) => {
+      const hit = d.metrics?.find((vm) => vm.key === m.key);
+      if (!hit) return m;
+      return {
+        ...m,
+        score:
+          typeof hit.score === "number" ? clampScore(hit.score) : m.score,
+        noteTh: hit.noteTh || m.noteTh,
+        noteEn: hit.noteEn || m.noteEn,
+      };
+    });
+
+    return {
+      ...baseline,
+      engine: "gemini-vision",
+      overallScore:
+        typeof d.overallScore === "number"
+          ? clampScore(d.overallScore)
+          : baseline.overallScore,
+      metrics: mergedMetrics,
+      summaryTh: d.summaryTh || baseline.summaryTh,
+      summaryEn: d.summaryEn || baseline.summaryEn,
+      suggestedTaglineTh: d.suggestedTaglineTh || baseline.suggestedTaglineTh,
+      suggestedTaglineEn: d.suggestedTaglineEn || baseline.suggestedTaglineEn,
+      preserveTh:
+        Array.isArray(d.preserveTh) && d.preserveTh.length > 0
+          ? d.preserveTh
+          : baseline.preserveTh,
+      preserveEn:
+        Array.isArray(d.preserveEn) && d.preserveEn.length > 0
+          ? d.preserveEn
+          : baseline.preserveEn,
+      fixItems:
+        Array.isArray(d.fixItems) && d.fixItems.length > 0
+          ? d.fixItems
+          : baseline.fixItems,
+      lockupType: d.lockupType,
+      styleTags: Array.isArray(d.styleTags) ? d.styleTags : undefined,
+      symbolsRecognized: Array.isArray(d.symbolsRecognized)
+        ? d.symbolsRecognized
+        : undefined,
+      legibleText: d.legibleText,
+      spellingCheckTh: d.spellingCheckTh,
+      spellingCheckEn: d.spellingCheckEn,
+      misinterpretationNoteTh: d.misinterpretationNoteTh,
+      misinterpretationNoteEn: d.misinterpretationNoteEn,
+    };
+  } catch {
+    return baseline;
+  }
+}
