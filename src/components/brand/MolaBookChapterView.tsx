@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useRef, useState } from "react";
 import {
   Check,
   Copy,
   Eye,
   EyeOff,
   ImagePlus,
+  RotateCcw,
   Shuffle,
+  SlidersHorizontal,
   Trash2,
   Upload,
   X,
@@ -17,6 +19,7 @@ import { getReadableTextColor, updateColorHex } from "@/lib/brand/color-engine";
 import {
   getEffectiveColorRatios,
   PRESENTATION_TEMPLATES,
+  resolveTemplateConfig,
 } from "@/lib/brand/deck-slides";
 import {
   ensureGoogleFontLoaded,
@@ -26,8 +29,13 @@ import {
 import type {
   BrandColor,
   BrandProject,
+  ChapterDividerOverride,
+  CustomTemplateConfig,
   LogoAsset,
   PatternStyle,
+  SlideContentOverride,
+  TemplateDividerMode,
+  TemplateLayoutMode,
 } from "@/lib/brand/types";
 import { EditorialSlideFrame } from "./EditorialSlideFrame";
 import { LogoLockupsCard } from "./LogoLockupsCard";
@@ -117,7 +125,7 @@ async function compressMoodPhoto(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.78);
 }
 
-/** Adaptive Section Divider Cover — supports 4 Reference Templates (Mola Mola, Sukhara, Jinling, Ginggaanbai) */
+/** Adaptive Section Divider Cover — supports all 6 Reference Templates + Custom Inline Editing */
 function ChapterDividerBoard({
   num,
   label,
@@ -125,6 +133,7 @@ function ChapterDividerBoard({
   subitems,
   project,
   headingFont,
+  onUpdateChapter,
 }: {
   num: string;
   label: string;
@@ -132,20 +141,242 @@ function ChapterDividerBoard({
   subitems: string;
   project: BrandProject;
   headingFont: string;
+  onUpdateChapter?: (patch: Partial<ChapterDividerOverride>) => void;
 }) {
-  const templateStyle = project.templateStyle ?? "editorial-warm";
+  const tpl = resolveTemplateConfig(project);
+  const dividerMode = tpl.dividerMode;
+  const cornerCls =
+    tpl.cornerRadius === "sharp"
+      ? "rounded-[6px]"
+      : tpl.cornerRadius === "medium"
+      ? "rounded-[14px]"
+      : "rounded-[22px]";
+
+  const override = project.chapterOverrides?.[num];
+  const effectiveLabel = override?.label ?? label;
+  const effectiveItalic = override?.italicWord ?? italicWord;
+  const effectiveSubitems = override?.subitems ?? subitems;
+  const bgPhoto = override?.bgPhoto;
+
   const primary = project.palette[0]?.hex ?? "#572814";
+  const secondary = project.palette[1]?.hex ?? "#FFBE3B";
   const accent = project.palette[2]?.hex ?? "#C99747";
   const dark = project.palette.find((c) => c.role === "dark")?.hex ?? "#1C1410";
   const iconAsset = project.iconLogo ?? project.logo;
+  const photoRef = useRef<HTMLInputElement | null>(null);
 
-  if (templateStyle === "serene-luxury") {
+  const photoTrigger = onUpdateChapter && (
+    <>
+      <input
+        ref={photoRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (f) {
+            const compressed = await compressMoodPhoto(f);
+            onUpdateChapter({ bgPhoto: compressed });
+          }
+          if (photoRef.current) photoRef.current.value = "";
+        }}
+      />
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => photoRef.current?.click()}
+          className="inline-flex items-center gap-1 rounded-lg border border-current/25 bg-black/15 px-2 py-0.5 text-[10px] font-medium backdrop-blur-xs transition hover:bg-black/25"
+        >
+          <ImagePlus className="h-3 w-3" />
+          <span>{bgPhoto ? "เปลี่ยนภาพ" : "ใส่ภาพปกบท"}</span>
+        </button>
+        {bgPhoto && (
+          <button
+            type="button"
+            onClick={() => onUpdateChapter({ bgPhoto: undefined })}
+            title="ลบภาพ"
+            className="rounded-lg border border-current/25 bg-black/15 p-1 backdrop-blur-xs hover:bg-black/25"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+    </>
+  );
+
+  const renderEditableTitle = (className: string, style?: React.CSSProperties) =>
+    onUpdateChapter ? (
+      <div className={`inline-flex flex-wrap items-baseline justify-center gap-2 ${className}`} style={style}>
+        <input
+          type="text"
+          value={effectiveLabel}
+          onChange={(e) => onUpdateChapter({ label: e.target.value })}
+          aria-label="Chapter label"
+          size={Math.max(4, effectiveLabel.length + 1)}
+          className="bg-transparent text-center outline-none rounded px-1 hover:bg-white/10 focus:bg-white/15"
+        />
+        <input
+          type="text"
+          value={effectiveItalic}
+          onChange={(e) => onUpdateChapter({ italicWord: e.target.value })}
+          aria-label="Chapter accent word"
+          size={Math.max(4, effectiveItalic.length + 1)}
+          className="bg-transparent italic font-light text-center outline-none rounded px-1 hover:bg-white/10 focus:bg-white/15"
+        />
+      </div>
+    ) : (
+      <span className={className} style={style}>
+        {effectiveLabel} <span className="italic font-light">{effectiveItalic}</span>
+      </span>
+    );
+
+  const renderEditableSub = (className: string) =>
+    onUpdateChapter ? (
+      <input
+        type="text"
+        value={effectiveSubitems}
+        onChange={(e) => onUpdateChapter({ subitems: e.target.value })}
+        aria-label="Chapter subitems"
+        className={`w-full max-w-xl bg-transparent outline-none rounded px-2 py-0.5 hover:bg-white/10 focus:bg-white/15 ${className}`}
+      />
+    ) : (
+      <p className={`max-w-xl ${className}`}>{effectiveSubitems}</p>
+    );
+
+  // NOVA Curved Split (50/50 photo left + solid brand right with curved bottom notch & ✦ star)
+  if (dividerMode === "curved-split") {
+    const rightInk = getReadableTextColor(primary);
     return (
       <div
-        className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl flex flex-col justify-between p-7 sm:p-12 border border-slate-900/10"
+        className={`relative aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-xl grid grid-cols-12`}
+        style={{ backgroundColor: tpl.railBg || "#CCBFA5" }}
+      >
+        {/* Left Mood Photo Half */}
+        <div
+          className="relative col-span-6 h-full overflow-hidden"
+          style={{
+            background: bgPhoto
+              ? undefined
+              : `radial-gradient(circle at 30% 35%, ${accent}55, transparent 60%), linear-gradient(150deg, ${dark} 0%, #101215 100%)`,
+          }}
+        >
+          {bgPhoto ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={bgPhoto} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center p-10">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={iconAsset.variants.white}
+                alt=""
+                className="h-24 w-24 object-contain opacity-25"
+              />
+            </div>
+          )}
+          <div className="absolute left-5 top-5 text-white/80">{photoTrigger}</div>
+        </div>
+
+        {/* Right Solid Brand Half with Curved Corner */}
+        <div
+          className="relative col-span-6 flex flex-col justify-between p-7 sm:p-10 rounded-bl-[72px]"
+          style={{ backgroundColor: primary, color: rightInk }}
+        >
+          <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.22em] opacity-70">
+            <span>ESTD.</span>
+            <span>✦</span>
+            <span className="font-mono">{project.createdDate?.slice(0, 4) || "2026"}</span>
+          </div>
+
+          <div className="my-auto space-y-3 text-left">
+            <span className="font-mono text-xs tracking-[0.25em] opacity-70">{num}</span>
+            <h2
+              className="text-2xl sm:text-4xl font-bold uppercase tracking-tight"
+              style={{ fontFamily: `"${headingFont}", "Kanit", sans-serif` }}
+            >
+              {renderEditableTitle("justify-start")}
+            </h2>
+            <div className="h-px w-full bg-current opacity-30" />
+            {renderEditableSub("text-left text-xs sm:text-sm opacity-80")}
+          </div>
+
+          <div className="flex items-center justify-between text-[10px] uppercase tracking-widest opacity-65">
+            <span>{(project.brandName || "BRAND").toUpperCase()}</span>
+            <span className="font-mono">{num} / 06</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // KorEekChin Bold Pop (Vibrant Primary BG + Huge Section Number + Bottom Secondary Ribbon)
+  if (dividerMode === "bold-pop") {
+    const mainInk = getReadableTextColor(primary);
+    const ribbonInk = getReadableTextColor(secondary);
+    return (
+      <div
+        className={`relative aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-xl flex flex-col justify-between`}
+        style={{ backgroundColor: primary, color: mainInk }}
+      >
+        {/* Decorative bold blob + giant chapter number on right */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 top-1/2 -translate-y-1/2 h-[85%] aspect-square rounded-full opacity-95 flex items-center justify-center"
+          style={{ backgroundColor: secondary }}
+        >
+          <span
+            className="text-[120px] sm:text-[180px] font-black leading-none tracking-tighter select-none"
+            style={{ color: primary }}
+          >
+            {num}
+          </span>
+        </div>
+
+        <div className="relative z-10 flex flex-1 flex-col justify-between p-7 sm:p-11">
+          <div className="flex items-center justify-between">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/15 p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={iconAsset.variants.white} alt="" className="max-h-full max-w-full object-contain" />
+            </div>
+            {photoTrigger}
+          </div>
+
+          <div className="my-auto max-w-lg space-y-3 text-left">
+            <h2
+              className="text-3xl sm:text-5xl font-black tracking-tight"
+              style={{ fontFamily: `"${headingFont}", "Kanit", sans-serif` }}
+            >
+              {renderEditableTitle("justify-start")}
+            </h2>
+            {renderEditableSub("text-left text-xs sm:text-sm opacity-90")}
+          </div>
+        </div>
+
+        {/* Bottom Bold Ribbon */}
+        <div
+          className="relative z-10 flex items-center justify-between px-7 py-3 text-xs font-bold uppercase tracking-wider"
+          style={{ backgroundColor: secondary, color: ribbonInk }}
+        >
+          <span>Brand Guidelines · {(project.brandName || "BRAND").toUpperCase()}</span>
+          <span className="font-mono">SECTION {num}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (dividerMode === "organic-wave") {
+    return (
+      <div
+        className={`relative aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-xl flex flex-col justify-between p-7 sm:p-12 border border-slate-900/10`}
         style={{ backgroundColor: "#F3EFE7", color: "#1E293B" }}
       >
-        {/* Organic Carved Wave Curve (Sukhara inspired) */}
+        {bgPhoto && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={bgPhoto}
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+          />
+        )}
         <svg
           aria-hidden="true"
           viewBox="0 0 1200 675"
@@ -167,7 +398,10 @@ function ChapterDividerBoard({
 
         <div className="relative z-10 flex items-center justify-between border-b border-slate-900/10 pb-3 text-[10px] uppercase tracking-[0.22em] text-slate-500">
           <span>{(project.brandName || "BRAND").toUpperCase()} · SERENE GUIDELINES</span>
-          <span className="font-mono">{num} / 06</span>
+          <div className="flex items-center gap-3">
+            {photoTrigger}
+            <span className="font-mono">{num} / 06</span>
+          </div>
         </div>
 
         <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-4">
@@ -189,11 +423,9 @@ function ChapterDividerBoard({
             <span className="font-mono not-italic text-slate-400 mr-3 text-2xl sm:text-3xl">
               {num}
             </span>
-            {label} {italicWord}
+            {renderEditableTitle("")}
           </h2>
-          <p className="max-w-xl text-xs sm:text-sm text-slate-600">
-            {subitems}
-          </p>
+          {renderEditableSub("text-center text-xs sm:text-sm text-slate-600")}
         </div>
 
         <div className="relative z-10 flex items-center justify-between text-[10px] uppercase tracking-widest text-slate-500">
@@ -204,16 +436,23 @@ function ChapterDividerBoard({
     );
   }
 
-  if (templateStyle === "heritage-craft") {
+  if (dividerMode === "heritage-frame") {
     return (
       <div
-        className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl flex flex-col justify-between p-7 sm:p-12"
+        className={`relative aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-xl flex flex-col justify-between p-7 sm:p-12`}
         style={{
           background: `radial-gradient(circle at 18% 22%, ${accent}38, transparent 48%), #FDF2DE`,
           color: "#241914",
         }}
       >
-        {/* Decorative Double Border Frame (Jinling inspired) */}
+        {bgPhoto && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={bgPhoto}
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-15"
+          />
+        )}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-4 rounded-xl border"
@@ -227,7 +466,10 @@ function ChapterDividerBoard({
 
         <div className="relative z-10 flex items-center justify-between px-2 text-[10px] uppercase tracking-[0.2em] text-slate-600">
           <span>BRAND GUIDELINE | {(project.brandName || "BRAND").toUpperCase()}</span>
-          <span className="font-mono">{`{${num}.}`}</span>
+          <div className="flex items-center gap-3">
+            {photoTrigger}
+            <span className="font-mono">{`{${num}.}`}</span>
+          </div>
         </div>
 
         <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-4">
@@ -249,11 +491,9 @@ function ChapterDividerBoard({
               fontFamily: `"${headingFont}", "Kanit", sans-serif`,
             }}
           >
-            {label} <span style={{ color: accent }}>{italicWord}.</span>
+            {renderEditableTitle("")}
           </h2>
-          <p className="max-w-xl text-xs sm:text-sm text-slate-600">
-            {subitems}
-          </p>
+          {renderEditableSub("text-center text-xs sm:text-sm text-slate-600")}
         </div>
 
         <div className="relative z-10 flex items-center justify-between px-2 text-[10px] uppercase tracking-widest text-slate-500">
@@ -264,13 +504,20 @@ function ChapterDividerBoard({
     );
   }
 
-  if (templateStyle === "architectural-minimal") {
+  if (dividerMode === "dark-studio") {
     return (
       <div
-        className="relative aspect-[16/9] w-full overflow-hidden rounded-[14px] shadow-2xl flex flex-col justify-between p-7 sm:p-12 text-white"
+        className={`relative aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-2xl flex flex-col justify-between p-7 sm:p-12 text-white`}
         style={{ backgroundColor: "#1D1D1D" }}
       >
-        {/* Architectural Dashed Sunburst / Gridlines (Ginggaanbai inspired) */}
+        {bgPhoto && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={bgPhoto}
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+          />
+        )}
         <svg
           aria-hidden="true"
           viewBox="0 0 1200 675"
@@ -300,7 +547,10 @@ function ChapterDividerBoard({
 
         <div className="relative z-10 flex items-center justify-between border-b border-white/15 pb-3 font-mono text-[10px] uppercase tracking-[0.22em] text-white/55">
           <span>{(project.brandName || "BRAND").toUpperCase()} // ARCHITECTURE</span>
-          <span>SECTION {num}</span>
+          <div className="flex items-center gap-3">
+            {photoTrigger}
+            <span>SECTION {num}</span>
+          </div>
         </div>
 
         <div className="relative z-10 my-auto max-w-2xl space-y-4 text-left">
@@ -321,11 +571,9 @@ function ChapterDividerBoard({
             className="text-3xl sm:text-5xl font-bold uppercase tracking-[0.06em]"
             style={{ fontFamily: `"${headingFont}", "Kanit", sans-serif` }}
           >
-            {label} <span className="font-light text-white/70">{italicWord}</span>
+            {renderEditableTitle("justify-start")}
           </h2>
-          <p className="max-w-lg text-xs sm:text-sm tracking-wide text-white/60">
-            {subitems}
-          </p>
+          {renderEditableSub("text-left text-xs sm:text-sm tracking-wide text-white/60")}
         </div>
 
         <div className="relative z-10 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white/40">
@@ -336,15 +584,22 @@ function ChapterDividerBoard({
     );
   }
 
-  // Default: Warm Editorial (Mola Mola)
+  // Default: Warm Editorial Gradient (Mola Mola)
   return (
     <div
-      className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl flex flex-col justify-between p-7 sm:p-12 text-white"
+      className={`relative aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-xl flex flex-col justify-between p-7 sm:p-12 text-white`}
       style={{
         background: `linear-gradient(125deg, ${primary} 0%, ${dark} 100%)`,
       }}
     >
-      {/* Subtle diagonal sunlight sheen */}
+      {bgPhoto && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={bgPhoto}
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+        />
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-25"
@@ -356,7 +611,10 @@ function ChapterDividerBoard({
 
       <div className="relative z-10 flex items-center justify-between border-b border-white/15 pb-3 text-[10px] uppercase tracking-[0.2em] text-white/60">
         <span>{(project.brandName || "BRAND").toUpperCase()} / BRAND GUIDELINES</span>
-        <span className="font-mono">{num} / 06</span>
+        <div className="flex items-center gap-3">
+          {photoTrigger}
+          <span className="font-mono">{num} / 06</span>
+        </div>
       </div>
 
       <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-4 my-auto">
@@ -373,11 +631,9 @@ function ChapterDividerBoard({
           style={{ fontFamily: `"${headingFont}", "Kanit", sans-serif` }}
         >
           <span className="font-mono text-white/55 mr-3">{num} /</span>
-          {label} <span className="italic font-light">{italicWord}</span>
+          {renderEditableTitle("")}
         </h2>
-        <p className="max-w-xl text-xs sm:text-sm tracking-wide text-white/70">
-          {subitems}
-        </p>
+        {renderEditableSub("text-center text-xs sm:text-sm tracking-wide text-white/70")}
       </div>
 
       <div className="relative z-10 flex items-center justify-between text-[10px] uppercase tracking-widest text-white/45">
@@ -404,6 +660,57 @@ export function MolaBookChapterView({
   const elementInputRef = useRef<HTMLInputElement | null>(null);
   const [moodColorId, setMoodColorId] = useState<string | null>(null);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
+  const [showCustomizer, setShowCustomizer] = useState(
+    (project.templateStyle ?? "editorial-warm") === "custom"
+  );
+  const resolvedTpl = resolveTemplateConfig(project);
+
+  function updateCustomTemplate(patch: Partial<CustomTemplateConfig>) {
+    onUpdateProject({
+      customTemplate: {
+        ...resolvedTpl,
+        ...patch,
+      },
+    });
+  }
+
+  function updateSlideOverride(
+    slideId: string,
+    patch: Partial<SlideContentOverride>
+  ) {
+    const current = project.slideOverrides?.[slideId] ?? {};
+    onUpdateProject({
+      slideOverrides: {
+        ...(project.slideOverrides ?? {}),
+        [slideId]: {
+          ...current,
+          ...patch,
+        },
+      },
+    });
+  }
+
+  function resetSlideOverride(slideId: string) {
+    const next = { ...(project.slideOverrides ?? {}) };
+    delete next[slideId];
+    onUpdateProject({ slideOverrides: next });
+  }
+
+  function updateChapterOverride(
+    chapterNum: string,
+    patch: Partial<ChapterDividerOverride>
+  ) {
+    const current = project.chapterOverrides?.[chapterNum] ?? {};
+    onUpdateProject({
+      chapterOverrides: {
+        ...(project.chapterOverrides ?? {}),
+        [chapterNum]: {
+          ...current,
+          ...patch,
+        },
+      },
+    });
+  }
 
   useEffect(() => {
     void ensureGoogleFontLoaded(pairing);
@@ -446,9 +753,82 @@ export function MolaBookChapterView({
     children: React.ReactNode
   ) {
     const isHidden = hiddenIds.includes(slideId);
+    const slideOv = project.slideOverrides?.[slideId];
+    const hasOverride = Boolean(slideOv && Object.keys(slideOv).length > 0);
+    const activeTheme = slideOv?.themeOverride ?? "auto";
+    const cornerCls =
+      resolvedTpl.cornerRadius === "sharp"
+        ? "rounded-[6px]"
+        : resolvedTpl.cornerRadius === "medium"
+        ? "rounded-[14px]"
+        : "rounded-[22px]";
+
+    const enhancedChild = isValidElement(children)
+      ? cloneElement(
+          children as React.ReactElement<{
+            slideId?: string;
+            onUpdateSlide?: (patch: Partial<SlideContentOverride>) => void;
+          }>,
+          {
+            slideId,
+            onUpdateSlide: (patch) => updateSlideOverride(slideId, patch),
+          }
+        )
+      : children;
+
     return (
       <div className="space-y-1.5">
-        <div className="flex items-center justify-end gap-2 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 font-mono text-[9px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+              {locale === "th" ? "พื้นหลังหน้านี้:" : "Slide BG:"}
+            </span>
+            {(["auto", "light", "dark", "brand"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() =>
+                  updateSlideOverride(slideId, {
+                    themeOverride: mode,
+                    customBg: undefined,
+                  })
+                }
+                className={`rounded-md px-2 py-0.5 font-mono text-[10px] uppercase transition ${
+                  activeTheme === mode && !slideOv?.customBg
+                    ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                    : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+            <label
+              title={locale === "th" ? "เลือกสีพื้นหลังเอง" : "Custom slide background"}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-900/10 px-1.5 py-0.5 text-[10px] text-slate-500 dark:border-white/10 dark:text-[#8E929B]"
+            >
+              <input
+                type="color"
+                value={slideOv?.customBg || resolvedTpl.canvasBg}
+                onChange={(e) =>
+                  updateSlideOverride(slideId, { customBg: e.target.value })
+                }
+                className="h-3.5 w-3.5 cursor-pointer border-0 bg-transparent p-0"
+              />
+              <span className="font-mono text-[9px]">HEX</span>
+            </label>
+            {hasOverride && (
+              <button
+                type="button"
+                onClick={() => resetSlideOverride(slideId)}
+                title={locale === "th" ? "คืนค่าเดิมหน้านี้" : "Reset slide"}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-900/10 px-2 py-0.5 text-[10px] text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                <span>{locale === "th" ? "รีเซ็ต" : "Reset"}</span>
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => toggleHidden(slideId)}
@@ -475,12 +855,12 @@ export function MolaBookChapterView({
           </button>
         </div>
         <div
-          className={`aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl transition ${
+          className={`aspect-[16/9] w-full overflow-hidden ${cornerCls} shadow-xl transition ${
             isHidden ? "opacity-45 grayscale" : ""
           }`}
           style={{ fontFamily: `"${pairing.bodyFont}", "Kanit", sans-serif` }}
         >
-          {children}
+          {enhancedChild}
         </div>
       </div>
     );
@@ -539,13 +919,28 @@ export function MolaBookChapterView({
         }}
       />
 
-      {/* Presentation Template Style Bar (4 Reference Styles) */}
-      <div className="rounded-2xl bento-card p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-slate-500 dark:text-[#8E929B]">
-            {locale === "th" ? "สไตล์เทมเพลตพรีเซนเทชัน" : "Presentation Template"}
-          </span>
+      {/* Presentation Template Style Bar (7 Styles + Live Canva/Figma Customizer) */}
+      <div className="rounded-2xl bento-card p-3 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-slate-500 dark:text-[#8E929B]">
+              {locale === "th" ? "เทมเพลตพรีเซนเทชัน (คลิกแก้ข้อความได้ทุกหน้า)" : "Presentation Template (Click any text to edit)"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCustomizer((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+              showCustomizer
+                ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
+                : "border-slate-900/12 text-slate-700 hover:bg-slate-900/[0.04] dark:border-white/12 dark:text-[#D1D5DB] dark:hover:bg-white/[0.06]"
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>{locale === "th" ? "ปรับแต่งเทมเพลต" : "Customize Style"}</span>
+          </button>
         </div>
+
         <div className="flex flex-wrap items-center gap-1.5">
           {PRESENTATION_TEMPLATES.map((tpl) => {
             const active = (project.templateStyle ?? "editorial-warm") === tpl.id;
@@ -554,7 +949,13 @@ export function MolaBookChapterView({
                 key={tpl.id}
                 type="button"
                 title={locale === "th" ? tpl.descTh : tpl.descEn}
-                onClick={() => onUpdateProject({ templateStyle: tpl.id })}
+                onClick={() => {
+                  onUpdateProject({
+                    templateStyle: tpl.id,
+                    customTemplate: tpl.id === "custom" ? resolvedTpl : undefined,
+                  });
+                  if (tpl.id === "custom") setShowCustomizer(true);
+                }}
                 className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                   active
                     ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
@@ -578,6 +979,124 @@ export function MolaBookChapterView({
             );
           })}
         </div>
+
+        {/* Live Template Customizer Panel */}
+        {showCustomizer && (
+          <div className="grid grid-cols-1 gap-3 border-t border-slate-900/10 pt-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-white/10">
+            <div className="space-y-1.5">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-[#8E929B]">
+                {locale === "th" ? "สีพื้นหลัง & แถบข้าง" : "Canvas & Rail Colors"}
+              </span>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1.5 rounded-lg border border-slate-900/10 px-2 py-1 text-[11px] dark:border-white/10">
+                  <input
+                    type="color"
+                    value={resolvedTpl.canvasBg}
+                    onChange={(e) => updateCustomTemplate({ canvasBg: e.target.value })}
+                    className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                  <span>Canvas</span>
+                </label>
+                <label className="flex items-center gap-1.5 rounded-lg border border-slate-900/10 px-2 py-1 text-[11px] dark:border-white/10">
+                  <input
+                    type="color"
+                    value={resolvedTpl.railBg}
+                    onChange={(e) => updateCustomTemplate({ railBg: e.target.value })}
+                    className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                  <span>Rail</span>
+                </label>
+                <label className="flex items-center gap-1.5 rounded-lg border border-slate-900/10 px-2 py-1 text-[11px] dark:border-white/10">
+                  <input
+                    type="color"
+                    value={resolvedTpl.inkColor}
+                    onChange={(e) => updateCustomTemplate({ inkColor: e.target.value })}
+                    className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                  <span>Ink</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-[#8E929B]">
+                {locale === "th" ? "โครงเลย์เอาต์สไลด์" : "Slide Layout"}
+              </span>
+              <select
+                value={resolvedTpl.layoutMode}
+                onChange={(e) =>
+                  updateCustomTemplate({
+                    layoutMode: e.target.value as TemplateLayoutMode,
+                  })
+                }
+                className="w-full rounded-lg border border-slate-900/10 bg-white/80 px-2.5 py-1.5 text-xs text-slate-800 outline-none dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
+              >
+                <option value="editorial-rail">Editorial Rail (Mola Mola)</option>
+                <option value="nocturne-rail">Nocturne Sand Rail (NOVA)</option>
+                <option value="pop-ribbon">Pop Card + Ribbon (KorEekChin)</option>
+                <option value="serene-split">Serene Top Split (Sukhara)</option>
+                <option value="heritage-frame">Heritage Double Frame (Jinling)</option>
+                <option value="architectural-grid">Architectural Grid (Ginggaanbai)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-[#8E929B]">
+                {locale === "th" ? "สไตล์หน้าคั่นบท" : "Chapter Divider"}
+              </span>
+              <select
+                value={resolvedTpl.dividerMode}
+                onChange={(e) =>
+                  updateCustomTemplate({
+                    dividerMode: e.target.value as TemplateDividerMode,
+                  })
+                }
+                className="w-full rounded-lg border border-slate-900/10 bg-white/80 px-2.5 py-1.5 text-xs text-slate-800 outline-none dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
+              >
+                <option value="gradient">Warm Gradient (Mola Mola)</option>
+                <option value="curved-split">Curved Photo Split (NOVA)</option>
+                <option value="bold-pop">Bold Two-Tone Pop (KorEekChin)</option>
+                <option value="organic-wave">Organic Wave (Sukhara)</option>
+                <option value="heritage-frame">Heritage Frame (Jinling)</option>
+                <option value="dark-studio">Dark Architectural (Ginggaanbai)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-[#8E929B]">
+                  {locale === "th" ? "ความโค้งมุม" : "Corners"}
+                </span>
+                {project.customTemplate && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateProject({ customTemplate: undefined })}
+                    className="inline-flex items-center gap-1 font-mono text-[10px] text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    Reset
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {(["sharp", "medium", "rounded"] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => updateCustomTemplate({ cornerRadius: r })}
+                    className={`flex-1 rounded-lg border py-1.5 font-mono text-[10px] uppercase transition ${
+                      resolvedTpl.cornerRadius === r
+                        ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
+                        : "border-slate-900/10 text-slate-600 dark:border-white/10 dark:text-[#B4B8C2]"
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ==================== COVER & CONTENTS ==================== */}
@@ -774,6 +1293,7 @@ export function MolaBookChapterView({
             subitems="Clear Space · Logo Usage & Lockups · Minimum Size · Placement · Color & Tint · Logo Don't"
             project={project}
             headingFont={pairing.headingFont}
+            onUpdateChapter={(patch) => updateChapterOverride("01", patch)}
           />
 
           {/* Compact Live Controls for Lockups + Clear Space + Min Size */}
@@ -1037,6 +1557,7 @@ export function MolaBookChapterView({
             subitems="Color Palette & Mood Inspiration · Color Ratio · Color Ratio Usage"
             project={project}
             headingFont={pairing.headingFont}
+            onUpdateChapter={(patch) => updateChapterOverride("02", patch)}
           />
 
           {/* Compact Shuffle & Ratio Presets Bar */}
@@ -1254,6 +1775,7 @@ export function MolaBookChapterView({
             subitems="English Typography Overview · Thai Typography Overview · Developer CSS Tokens"
             project={project}
             headingFont={pairing.headingFont}
+            onUpdateChapter={(patch) => updateChapterOverride("03", patch)}
           />
 
           {/* Compact Font Switcher Strip */}
@@ -1379,6 +1901,7 @@ export function MolaBookChapterView({
             subitems="Graphic Element · Pattern 01 (Grid Tile) · Pattern 02 (Diagonal Wrap)"
             project={project}
             headingFont={pairing.headingFont}
+            onUpdateChapter={(patch) => updateChapterOverride("04", patch)}
           />
 
           {/* Compact Element & Pattern Controls */}
@@ -1522,6 +2045,7 @@ export function MolaBookChapterView({
             subitems="Packaging & Merch · Signage & Stickers · Custom Prompt Mockups (Adaptive per Brand)"
             project={project}
             headingFont={pairing.headingFont}
+            onUpdateChapter={(patch) => updateChapterOverride("05", patch)}
           />
 
           <MockupsGrid
@@ -1542,6 +2066,7 @@ export function MolaBookChapterView({
             subitems="Social Banner Guidelines (IG 3×3 Grid & Profile) · Social Story Guidelines (9:16)"
             project={project}
             headingFont={pairing.headingFont}
+            onUpdateChapter={(patch) => updateChapterOverride("06", patch)}
           />
 
           {/* 06-1: Social Banner & IG Profile */}

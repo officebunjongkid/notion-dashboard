@@ -1,5 +1,6 @@
 import type {
   BrandProject,
+  CustomTemplateConfig,
   IndustryPreset,
   PresentationTemplateId,
 } from "./types";
@@ -278,6 +279,7 @@ export interface PresentationTemplateMeta {
   surfaceBg: string;
   inkColor: string;
   previewSwatches: [string, string, string];
+  defaultConfig: CustomTemplateConfig;
 }
 
 export const PRESENTATION_TEMPLATES: PresentationTemplateMeta[] = [
@@ -286,12 +288,60 @@ export const PRESENTATION_TEMPLATES: PresentationTemplateMeta[] = [
     nameTh: "Warm Editorial",
     nameEn: "Warm Editorial",
     refTag: "Mola Mola",
-    descTh: "โทนกระดาษครีมอุ่น หน้าคั่นบทเต็มจอ คอลัมน์จัดวางแบบนิตยสาร",
+    descTh: "กระดาษครีมอุ่น คั่นบทเต็มจอไล่เฉดสี คอลัมน์จัดวางแบบนิตยสาร",
     descEn: "Warm linen paper, full-bleed textured dividers, classic editorial grid",
     canvasBg: "#FAF9F6",
     surfaceBg: "#F3EEE7",
     inkColor: "#141619",
     previewSwatches: ["#572814", "#EBE1CC", "#FAF9F6"],
+    defaultConfig: {
+      canvasBg: "#FAF9F6",
+      railBg: "#FAF9F6",
+      inkColor: "#141619",
+      layoutMode: "editorial-rail",
+      dividerMode: "gradient",
+      cornerRadius: "rounded",
+    },
+  },
+  {
+    id: "nocturne-luxe",
+    nameTh: "Nocturne Lounge",
+    nameEn: "Nocturne Lounge",
+    refTag: "NOVA",
+    descTh: "แถบซ้ายสีทรายอุ่น คู่พื้นเข้มหรู + คั่นบทโค้งแบ่งครึ่งภาพ & ดาว 4 แฉก",
+    descEn: "Warm sand rail with moody umber/charcoal canvas, curved split dividers & 4-point star motif",
+    canvasBg: "#E6E3DB",
+    surfaceBg: "#CCBFA5",
+    inkColor: "#20201E",
+    previewSwatches: ["#73441F", "#20201E", "#CCBFA5"],
+    defaultConfig: {
+      canvasBg: "#E6E3DB",
+      railBg: "#CCBFA5",
+      inkColor: "#20201E",
+      layoutMode: "nocturne-rail",
+      dividerMode: "curved-split",
+      cornerRadius: "medium",
+    },
+  },
+  {
+    id: "pop-vibrant",
+    nameTh: "Pop Street",
+    nameEn: "Pop Street",
+    refTag: "KorEekChin",
+    descTh: "บล็อกสีสดจัดจ้าน การ์ดขาวมุมมน + แถบริบบิ้นสีแบรนด์ด้านล่างทุกหน้า",
+    descEn: "High-energy bold color blocks, rounded white artboard cards & bottom brand ribbon bar",
+    canvasBg: "#F4E9F1",
+    surfaceBg: "#FFFFFF",
+    inkColor: "#1F1218",
+    previewSwatches: ["#E11979", "#FFBE3B", "#5D0326"],
+    defaultConfig: {
+      canvasBg: "#F4E9F1",
+      railBg: "#F4E9F1",
+      inkColor: "#1F1218",
+      layoutMode: "pop-ribbon",
+      dividerMode: "bold-pop",
+      cornerRadius: "rounded",
+    },
   },
   {
     id: "serene-luxury",
@@ -304,6 +354,14 @@ export const PRESENTATION_TEMPLATES: PresentationTemplateMeta[] = [
     surfaceBg: "#FFFFFF",
     inkColor: "#1E293B",
     previewSwatches: ["#314768", "#F3EFE7", "#CBBCA0"],
+    defaultConfig: {
+      canvasBg: "#F3EFE7",
+      railBg: "#FFFFFF",
+      inkColor: "#1E293B",
+      layoutMode: "serene-split",
+      dividerMode: "organic-wave",
+      cornerRadius: "rounded",
+    },
   },
   {
     id: "heritage-craft",
@@ -316,6 +374,14 @@ export const PRESENTATION_TEMPLATES: PresentationTemplateMeta[] = [
     surfaceBg: "#FAF0DC",
     inkColor: "#241914",
     previewSwatches: ["#912020", "#FDF2DE", "#C99747"],
+    defaultConfig: {
+      canvasBg: "#FDF5E6",
+      railBg: "#FDF5E6",
+      inkColor: "#241914",
+      layoutMode: "heritage-frame",
+      dividerMode: "heritage-frame",
+      cornerRadius: "rounded",
+    },
   },
   {
     id: "architectural-minimal",
@@ -328,8 +394,52 @@ export const PRESENTATION_TEMPLATES: PresentationTemplateMeta[] = [
     surfaceBg: "#F4F4F2",
     inkColor: "#1D1D1D",
     previewSwatches: ["#1D1D1D", "#FFFFFF", "#A29983"],
+    defaultConfig: {
+      canvasBg: "#FFFFFF",
+      railBg: "#FFFFFF",
+      inkColor: "#1D1D1D",
+      layoutMode: "architectural-grid",
+      dividerMode: "dark-studio",
+      cornerRadius: "sharp",
+    },
+  },
+  {
+    id: "custom",
+    nameTh: "Custom Studio",
+    nameEn: "Custom Studio",
+    refTag: "คัสตอมเอง",
+    descTh: "ปรับสีพื้นหลัง แถบข้าง โครงเลย์เอาต์ ความโค้งมุม และหน้าคั่นบทเองได้ทุกจุด",
+    descEn: "Fully customizable canvas, rail color, layout structure, corners & divider style",
+    canvasBg: "#FAF9F6",
+    surfaceBg: "#FFFFFF",
+    inkColor: "#141619",
+    previewSwatches: ["#111316", "#6366F1", "#F8FAFC"],
+    defaultConfig: {
+      canvasBg: "#FAF9F6",
+      railBg: "#F4F4F6",
+      inkColor: "#141619",
+      layoutMode: "editorial-rail",
+      dividerMode: "gradient",
+      cornerRadius: "medium",
+    },
   },
 ];
+
+export function resolveTemplateConfig(
+  project: BrandProject
+): CustomTemplateConfig {
+  const id = project.templateStyle ?? "editorial-warm";
+  const meta =
+    PRESENTATION_TEMPLATES.find((t) => t.id === id) ??
+    PRESENTATION_TEMPLATES[0];
+  if (project.customTemplate) {
+    return {
+      ...meta.defaultConfig,
+      ...project.customTemplate,
+    };
+  }
+  return meta.defaultConfig;
+}
 
 export interface AiMockupPresetItem {
   id: string;

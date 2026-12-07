@@ -37,6 +37,7 @@ import {
 import {
   DEFAULT_COLOR_RATIOS,
   INDUSTRY_PRESETS,
+  PRESENTATION_TEMPLATES,
 } from "@/lib/brand/deck-slides";
 import { getFontPairingById } from "@/lib/brand/typography";
 import {
@@ -46,6 +47,7 @@ import {
   type ExportOptions,
   type IndustryPreset,
   type LogoAsset,
+  type PresentationTemplateId,
 } from "@/lib/brand/types";
 import { ExportPanel } from "./ExportPanel";
 import { LogoCompareView } from "./LogoCompareView";
@@ -110,6 +112,10 @@ export function BrandStudioView({
   const [studioName, setStudioName] = useState("Bunjongkid");
 
   const [project, setProject] = useState<BrandProject | null>(null);
+  const [selectedIndustry, setSelectedIndustry] =
+    useState<IndustryPreset>("fnb");
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<PresentationTemplateId>("editorial-warm");
   const [studioTab, setStudioTab] = useState<StudioTab>("cover");
   const [dragOver, setDragOver] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -251,11 +257,12 @@ export function BrandStudioView({
         logo,
         analysis,
         createdDate: new Date().toISOString().slice(0, 10),
-        industryPreset: "universal",
+        industryPreset: selectedIndustry,
+        templateStyle: selectedTemplate,
         colorRatios: DEFAULT_COLOR_RATIOS,
       });
     },
-    [brandName, description, locale, studioName, tagline]
+    [brandName, description, locale, selectedIndustry, selectedTemplate, studioName, tagline]
   );
 
   async function handleImportJsonFile(file: File) {
@@ -625,29 +632,156 @@ export function BrandStudioView({
     </>
   );
 
-  // --- EMPTY STATE: NATIVE BENTO DROP & PASTE STAGE ---
+  // --- EMPTY STATE: 3-STEP LAUNCHPAD (INDUSTRY + TEMPLATE + LOGO UPLOAD) ---
   if (!project) {
+    const activeIndustryMeta =
+      INDUSTRY_PRESETS.find((p) => p.id === selectedIndustry) ??
+      INDUSTRY_PRESETS[0];
+
     return (
       <section className="flex min-h-[calc(100vh-9rem)] flex-col items-center justify-center px-2 py-6">
         {hiddenFileInput}
 
-        <div className="w-full max-w-2xl space-y-6 text-center">
-          <div className="space-y-2">
+        <div className="w-full max-w-4xl space-y-6">
+          <div className="space-y-2 text-center">
             <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-slate-400 dark:text-[#787D87]">
               BRAND STUDIO
             </p>
             <h2 className="text-2xl font-medium tracking-tight text-slate-900 dark:text-[#F5F6F8] sm:text-3xl">
               {locale === "th"
-                ? "อัปโหลดโลโก้เพื่อสร้าง Brand Kit"
-                : "Drop a logo to build a Brand Kit"}
+                ? "สร้าง Brand Guidelines & ชุด Mockup ในไม่กี่คลิก"
+                : "Build a Brand Kit & AI Mockup Set in Seconds"}
             </h2>
             <p className="text-xs text-slate-500 dark:text-[#8E929B]">
               {locale === "th"
-                ? "ตรวจโลโก้ · เทียบ 3 แบบ · ชุดสี · ฟอนต์ · ม็อคอัพ · สไลด์ 16 หน้า · Export ครบในที่เดียว"
-                : "Review · Compare · Colors · Typography · Mockups · 16-Slide Deck · Export"}
+                ? "เลือกประเภทธุรกิจ · เลือกสไตล์พรีเซนเทชัน (หรือคัสตอมเอง) · อัปโหลดโลโก้ แล้วปรับแก้ทุกหน้าได้อิสระ"
+                : "Pick industry · Choose presentation template (or custom) · Drop logo & edit every slide live"}
             </p>
           </div>
 
+          {/* Step 1: Business Category */}
+          <div className="rounded-2xl bento-card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-900 font-mono text-[10px] font-bold text-white dark:bg-white dark:text-[#111316]">
+                  1
+                </span>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-[#F5F6F8]">
+                  {locale === "th" ? "เลือกประเภทธุรกิจ (สำหรับชุด Mockup)" : "Business Category (Mockup Preset)"}
+                </h3>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                {locale === "th" ? activeIndustryMeta.descTh : activeIndustryMeta.descEn}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {INDUSTRY_PRESETS.map((preset) => {
+                const active = selectedIndustry === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setSelectedIndustry(preset.id)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
+                        : "border-slate-900/10 bg-white/60 text-slate-600 hover:border-slate-900/25 dark:border-white/10 dark:bg-white/[0.03] dark:text-[#B4B8C2] dark:hover:border-white/25"
+                    }`}
+                  >
+                    {locale === "th" ? preset.labelTh : preset.labelEn}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 2: Presentation Template Style (6 Reference PDFs + Custom) */}
+          <div className="rounded-2xl bento-card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-slate-900 font-mono text-[10px] font-bold text-white dark:bg-white dark:text-[#111316]">
+                  2
+                </span>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-[#F5F6F8]">
+                  {locale === "th"
+                    ? "เลือกเทมเพลตพรีเซนเทชัน (ปรับแก้และคัสตอมเพิ่มได้ทุกจุด)"
+                    : "Presentation Template (Fully Editable & Customizable)"}
+                </h3>
+              </div>
+              <span className="font-mono text-[10px] text-slate-400 dark:text-[#787D87]">
+                {PRESENTATION_TEMPLATES.length} STYLES
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+              {PRESENTATION_TEMPLATES.map((tpl) => {
+                const active = selectedTemplate === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setSelectedTemplate(tpl.id)}
+                    className={`group flex flex-col justify-between rounded-xl border p-3 text-left transition ${
+                      active
+                        ? "border-[#111316] bg-slate-900/[0.05] ring-1 ring-[#111316] dark:border-white dark:bg-white/[0.08] dark:ring-white"
+                        : "border-slate-900/10 bg-white/50 hover:border-slate-900/30 dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-white/30"
+                    }`}
+                  >
+                    {/* Mini visual preview bar */}
+                    <div
+                      className="mb-2.5 flex h-12 w-full overflow-hidden rounded-lg border border-black/10"
+                      style={{ backgroundColor: tpl.canvasBg }}
+                    >
+                      <div
+                        className="h-full w-1/3 border-r border-black/10 p-1.5 flex flex-col justify-between"
+                        style={{ backgroundColor: tpl.previewSwatches[0] }}
+                      >
+                        <span className="h-1 w-5 rounded-full bg-white/75" />
+                        <span className="h-1 w-3 rounded-full bg-white/45" />
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between p-1.5">
+                        <div className="flex items-center justify-between">
+                          <span
+                            className="h-1.5 w-8 rounded-full opacity-70"
+                            style={{ backgroundColor: tpl.inkColor }}
+                          />
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: tpl.previewSwatches[1] }}
+                          />
+                        </div>
+                        <div className="flex gap-1">
+                          {tpl.previewSwatches.map((hex, i) => (
+                            <span
+                              key={i}
+                              className="h-2 flex-1 rounded-xs border border-black/10"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                          {locale === "th" ? tpl.nameTh : tpl.nameEn}
+                        </span>
+                        {active && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-slate-900 dark:text-white" />
+                        )}
+                      </div>
+                      <p className="mt-0.5 font-mono text-[10px] text-slate-400 dark:text-[#787D87]">
+                        {tpl.refTag}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 3: Logo Dropzone */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -660,7 +794,7 @@ export function BrandStudioView({
               void handleFileSelect(e.dataTransfer.files?.[0]);
             }}
             onClick={() => fileInputRef.current?.click()}
-            className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed bento-card p-10 sm:p-12 transition ${
+            className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed bento-card p-8 sm:p-10 text-center transition ${
               dragOver
                 ? "border-slate-900 dark:border-white"
                 : "border-slate-900/15 hover:border-slate-900/35 dark:border-white/15 dark:hover:border-white/35"
@@ -673,10 +807,10 @@ export function BrandStudioView({
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-900/10 bg-slate-900/[0.03] text-slate-700 transition group-hover:scale-105 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#F5F6F8]">
                   <Upload className="h-5 w-5" />
                 </div>
-                <p className="mt-4 text-sm font-medium text-slate-800 dark:text-[#F5F6F8]">
+                <p className="mt-3.5 text-sm font-medium text-slate-800 dark:text-[#F5F6F8]">
                   {locale === "th"
-                    ? "ลากไฟล์มาวาง, กด Ctrl+V เพื่อวางรูป หรือคลิกเลือกไฟล์"
-                    : "Drop, paste (Ctrl+V), or click to upload your logo"}
+                    ? "3. ลากไฟล์โลโก้มาวาง, กด Ctrl+V หรือคลิกเลือกไฟล์"
+                    : "3. Drop, paste (Ctrl+V), or click to upload your logo"}
                 </p>
                 <p className="mt-1 font-mono text-[11px] tracking-wider text-slate-400 dark:text-[#787D87]">
                   SVG · PNG · WEBP · JPG · .brandkit.json

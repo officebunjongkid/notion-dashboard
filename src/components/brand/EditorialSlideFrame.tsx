@@ -1,11 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { getEffectiveColorRatios } from "@/lib/brand/deck-slides";
-import type { BrandProject } from "@/lib/brand/types";
+import { getReadableTextColor } from "@/lib/brand/color-engine";
+import {
+  getEffectiveColorRatios,
+  resolveTemplateConfig,
+} from "@/lib/brand/deck-slides";
+import type { BrandProject, SlideContentOverride } from "@/lib/brand/types";
 
 interface EditorialSlideFrameProps {
   project: BrandProject;
+  slideId?: string;
   slideNumber: number;
   chapterLabel: string;
   title: string;
@@ -13,11 +18,13 @@ interface EditorialSlideFrameProps {
   footnote?: string;
   headingFont: string;
   theme?: "light" | "dark";
+  onUpdateSlide?: (patch: Partial<SlideContentOverride>) => void;
   children: ReactNode;
 }
 
 export function EditorialSlideFrame({
   project,
+  slideId,
   slideNumber,
   chapterLabel,
   title,
@@ -25,51 +32,110 @@ export function EditorialSlideFrame({
   footnote,
   headingFont,
   theme = "light",
+  onUpdateSlide,
   children,
 }: EditorialSlideFrameProps) {
-  const isDark = theme === "dark";
-  const templateStyle = project.templateStyle ?? "editorial-warm";
+  const tpl = resolveTemplateConfig(project);
+  const override = slideId ? project.slideOverrides?.[slideId] : undefined;
+
+  const effectiveTitle = override?.title ?? title;
+  const effectiveDesc = override?.description ?? description;
+  const effectiveFootnote = override?.footnote ?? footnote ?? "";
+
   const primary = project.palette[0]?.hex ?? "#4B8BF5";
+  const secondary = project.palette[1]?.hex ?? "#8B5CF6";
   const accent = project.palette[2]?.hex ?? primary;
   const darkHex = project.palette.find((c) => c.role === "dark")?.hex ?? "#141619";
   const topPalette = project.palette.slice(0, 5);
   const ratios = getEffectiveColorRatios(project);
 
-  const templateCanvas =
-    templateStyle === "serene-luxury"
-      ? "#F3EFE7"
-      : templateStyle === "heritage-craft"
-      ? "#FDF5E6"
-      : templateStyle === "architectural-minimal"
+  const effectiveThemeMode = override?.themeOverride ?? "auto";
+  const computedBg =
+    override?.customBg ||
+    (effectiveThemeMode === "dark"
+      ? darkHex
+      : effectiveThemeMode === "brand"
+      ? primary
+      : effectiveThemeMode === "light"
       ? "#FFFFFF"
-      : "#FAF9F6";
+      : theme === "dark"
+      ? darkHex
+      : tpl.canvasBg);
 
-  const bgStyle = isDark
-    ? { backgroundColor: darkHex, color: "#F7F5F0" }
-    : {
-        backgroundColor: templateCanvas,
-        color: templateStyle === "architectural-minimal" ? "#1D1D1D" : "#141619",
-      };
+  const readableInk = getReadableTextColor(computedBg);
+  const isDarkSurface = readableInk === "#FFFFFF";
+  const inkColor =
+    override?.customBg || effectiveThemeMode !== "auto" || theme === "dark"
+      ? isDarkSurface
+        ? "#F7F5F0"
+        : "#141619"
+      : tpl.inkColor;
 
-  const borderClass = isDark
-    ? "border-white/12"
-    : templateStyle === "architectural-minimal"
+  const borderClass = isDarkSurface
+    ? "border-white/15"
+    : tpl.layoutMode === "architectural-grid"
     ? "border-slate-900/25"
-    : templateStyle === "heritage-craft"
+    : tpl.layoutMode === "heritage-frame"
     ? "border-amber-900/15"
     : "border-slate-900/12";
-  const mutedTextClass = isDark ? "text-white/55" : "text-slate-500";
-  const bodyTextClass = isDark ? "text-white/75" : "text-slate-600";
+  const mutedTextClass = isDarkSurface ? "text-white/60" : "text-slate-500";
+  const bodyTextClass = isDarkSurface ? "text-white/80" : "text-slate-600";
 
-  // Serene Split (Sukhara style): crisp white header band above tinted showcase canvas
-  if (templateStyle === "serene-luxury" && !isDark) {
+  const editableTitle = onUpdateSlide ? (
+    <input
+      type="text"
+      value={effectiveTitle}
+      onChange={(e) => onUpdateSlide({ title: e.target.value })}
+      aria-label="Slide title"
+      className={`w-full bg-transparent outline-none rounded px-1 -mx-1 transition hover:bg-black/[0.04] focus:bg-black/[0.06] ${
+        isDarkSurface ? "hover:bg-white/[0.08] focus:bg-white/[0.12]" : ""
+      }`}
+      style={{ fontFamily: `"${headingFont}", "Kanit", sans-serif` }}
+    />
+  ) : (
+    effectiveTitle
+  );
+
+  const editableDesc = onUpdateSlide ? (
+    <textarea
+      value={effectiveDesc}
+      onChange={(e) => onUpdateSlide({ description: e.target.value })}
+      rows={3}
+      aria-label="Slide description"
+      className={`w-full resize-none bg-transparent outline-none rounded px-1 -mx-1 leading-relaxed transition hover:bg-black/[0.04] focus:bg-black/[0.06] ${
+        isDarkSurface ? "hover:bg-white/[0.08] focus:bg-white/[0.12]" : ""
+      }`}
+    />
+  ) : (
+    effectiveDesc
+  );
+
+  const editableFootnote = onUpdateSlide ? (
+    <input
+      type="text"
+      value={effectiveFootnote}
+      onChange={(e) => onUpdateSlide({ footnote: e.target.value })}
+      placeholder="*คลิกเพิ่มหมายเหตุ..."
+      aria-label="Slide footnote"
+      className={`w-full bg-transparent outline-none rounded px-1 -mx-1 transition hover:bg-black/[0.04] focus:bg-black/[0.06] ${
+        isDarkSurface ? "hover:bg-white/[0.08] focus:bg-white/[0.12]" : ""
+      }`}
+    />
+  ) : (
+    effectiveFootnote
+  );
+
+  // 1. SERENE SPLIT (Sukhara style): Crisp white top band over tinted lower canvas
+  if (tpl.layoutMode === "serene-split" && !isDarkSurface) {
     return (
       <div
         className="flex h-full w-full flex-col overflow-hidden"
-        style={bgStyle}
+        style={{ backgroundColor: computedBg, color: inkColor }}
       >
-        {/* Crisp White Editorial Top Band */}
-        <div className="border-b border-slate-900/8 bg-white px-5 py-3.5 sm:px-7 sm:py-4">
+        <div
+          className="border-b border-slate-900/8 px-5 py-3.5 sm:px-7 sm:py-4"
+          style={{ backgroundColor: tpl.railBg || "#FFFFFF" }}
+        >
           <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.2em] text-slate-400">
             <span>
               {(project.brandName || "BRAND").toUpperCase()} · {chapterLabel}
@@ -78,31 +144,30 @@ export function EditorialSlideFrame({
               P.{String(slideNumber).padStart(2, "0")}
             </span>
           </div>
-          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
+          <div className="mt-1.5 grid grid-cols-12 items-start gap-3">
             <h2
-              className="text-sm sm:text-lg font-semibold italic tracking-tight"
+              className="col-span-5 text-sm sm:text-lg font-semibold italic tracking-tight"
               style={{
                 color: primary,
                 fontFamily: `"${headingFont}", "Kanit", sans-serif`,
               }}
             >
-              {title}
+              {editableTitle}
             </h2>
-            <p className="max-w-lg text-[10px] sm:text-[11px] leading-relaxed text-slate-500">
-              {description}
-            </p>
+            <div className="col-span-7 text-[10px] sm:text-[11px] leading-relaxed text-slate-500">
+              {editableDesc}
+            </div>
           </div>
         </div>
 
-        {/* Serene Lower Canvas */}
         <div className="relative flex min-h-0 flex-1 flex-col justify-between p-4 sm:p-6">
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <div className="w-full">{children}</div>
           </div>
 
-          <div className="mt-2 flex items-center justify-between border-t border-slate-900/8 pt-2 text-[9px] text-slate-400">
-            <span className="truncate">{footnote || project.studioName}</span>
-            <div className="flex items-center gap-1.5">
+          <div className="mt-2 flex items-center justify-between gap-3 border-t border-slate-900/8 pt-2 text-[9px] text-slate-400">
+            <div className="min-w-0 flex-1">{editableFootnote}</div>
+            <div className="flex items-center gap-1.5 shrink-0">
               {topPalette.map((color) => (
                 <span
                   key={color.id}
@@ -118,100 +183,185 @@ export function EditorialSlideFrame({
     );
   }
 
+  // 2. POP RIBBON (KorEekChin style): Tinted outer frame + crisp rounded white card + bold bottom brand ribbon
+  if (tpl.layoutMode === "pop-ribbon") {
+    const ribbonInk = getReadableTextColor(primary);
+    return (
+      <div
+        className="flex h-full w-full flex-col overflow-hidden"
+        style={{ backgroundColor: computedBg, color: inkColor }}
+      >
+        <div className="grid min-h-0 flex-1 grid-cols-12 gap-3 p-4 sm:p-5">
+          {/* Left Bold Two-Tone Rail */}
+          <aside className="col-span-3 flex flex-col justify-between pr-1">
+            <div className="space-y-2">
+              <p
+                className="text-base sm:text-xl font-black leading-none tracking-tight"
+                style={{
+                  color: primary,
+                  fontFamily: `"${headingFont}", "Kanit", sans-serif`,
+                }}
+              >
+                {chapterLabel.replace(/\.$/, "")}
+              </p>
+              <div className="text-xs sm:text-sm font-bold leading-snug">
+                <span style={{ color: secondary }}>/ </span>
+                {editableTitle}
+              </div>
+              <div className={`text-[9px] sm:text-[10px] ${bodyTextClass}`}>
+                {editableDesc}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className={`text-[8px] sm:text-[9px] ${mutedTextClass}`}>
+                {editableFootnote}
+              </div>
+              <div className="flex h-2 w-full overflow-hidden rounded-full border border-black/10">
+                {topPalette.map((color, idx) => (
+                  <div
+                    key={color.id}
+                    style={{
+                      width: `${ratios[idx] ?? 20}%`,
+                      backgroundColor: color.hex,
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Rounded White Artboard Card */}
+          <section className="col-span-9 flex min-h-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-4 sm:p-6 shadow-xs border border-black/[0.06] text-slate-900">
+            <div className="w-full">{children}</div>
+          </section>
+        </div>
+
+        {/* Signature Bottom Brand Ribbon (KorEekChin) */}
+        <div
+          className="flex items-center justify-between px-5 py-2 sm:px-7 sm:py-2.5 text-[10px] font-bold tracking-wide"
+          style={{ backgroundColor: primary, color: ribbonInk }}
+        >
+          <span>Brand Guidelines · {(project.brandName || "BRAND").toUpperCase()}</span>
+          <span className="font-mono opacity-85">
+            {String(slideNumber).padStart(2, "0")}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. NOCTURNE RAIL (NOVA), HERITAGE FRAME (Jinling), ARCHITECTURAL GRID (Ginggaanbai), & WARM EDITORIAL (Mola Mola)
+  const isNocturne = tpl.layoutMode === "nocturne-rail";
+  const railBgColor =
+    isNocturne && !isDarkSurface ? tpl.railBg || "#CCBFA5" : undefined;
+
   return (
     <div
       className="relative flex h-full w-full flex-col overflow-hidden"
-      style={bgStyle}
+      style={{ backgroundColor: computedBg, color: inkColor }}
     >
       {/* Heritage Craft (Jinling style): subtle double-line inner frame */}
-      {templateStyle === "heritage-craft" && !isDark && (
+      {tpl.layoutMode === "heritage-frame" && !isDarkSurface && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-2.5 rounded-md border"
-          style={{ borderColor: `${accent}40` }}
+          style={{ borderColor: `${accent}45` }}
         />
       )}
 
       {/* Top Hairline Header */}
       <div
         className={`relative z-10 grid grid-cols-12 items-center border-b px-5 py-2.5 text-[9px] sm:px-7 sm:py-3 sm:text-[10px] tracking-[0.18em] uppercase ${borderClass} ${mutedTextClass}`}
+        style={railBgColor ? { backgroundColor: railBgColor } : undefined}
       >
         <div className="col-span-5 truncate font-medium">
-          {templateStyle === "heritage-craft"
+          {tpl.layoutMode === "heritage-frame"
             ? `BRAND GUIDELINE | ${(project.brandName || "BRAND").toUpperCase()}`
-            : templateStyle === "architectural-minimal"
+            : tpl.layoutMode === "architectural-grid"
             ? `STUDIO // ${(project.brandName || "BRAND").toUpperCase()}`
+            : isNocturne
+            ? `BRAND GUIDELINES · ${(project.brandName || "BRAND").toUpperCase()}`
             : `${(project.brandName || "BRAND").toUpperCase()} / BRAND GUIDELINES`}
         </div>
         <div className="col-span-5 truncate font-semibold">
           {chapterLabel}
         </div>
         <div className="col-span-2 text-right font-mono tabular-nums">
-          {templateStyle === "heritage-craft"
+          {isNocturne
+            ? `PAGE . ${String(slideNumber).padStart(2, "0")}`
+            : tpl.layoutMode === "heritage-frame"
             ? `P.${String(slideNumber).padStart(2, "0")}`
             : `${String(slideNumber).padStart(2, "0")} /`}
         </div>
       </div>
 
-      {/* 2-Column Swiss Editorial Grid */}
+      {/* 2-Column Editorial Grid */}
       <div className="relative z-10 grid min-h-0 flex-1 grid-cols-12">
         {/* Left Metadata Rail (~25%) */}
         <aside
           className={`col-span-3 flex flex-col justify-between border-r p-4 sm:p-6 ${borderClass}`}
+          style={railBgColor ? { backgroundColor: railBgColor } : undefined}
         >
           <div className="space-y-2.5">
             <h2
               className={`text-xs font-bold uppercase sm:text-base leading-tight ${
-                templateStyle === "architectural-minimal"
+                tpl.layoutMode === "architectural-grid"
                   ? "tracking-[0.14em]"
                   : "tracking-[0.08em]"
               }`}
               style={{
                 fontFamily: `"${headingFont}", "Kanit", sans-serif`,
                 color:
-                  templateStyle === "heritage-craft" && !isDark
+                  tpl.layoutMode === "heritage-frame" && !isDarkSurface
                     ? primary
                     : undefined,
               }}
             >
-              {title}
+              {editableTitle}
             </h2>
 
             {/* Subtle Brand Motif Divider */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <span
                 className={`h-0.5 ${
-                  templateStyle === "architectural-minimal" ? "w-10" : "w-6 rounded-full"
+                  tpl.layoutMode === "architectural-grid"
+                    ? "w-10"
+                    : "w-6 rounded-full"
                 }`}
                 style={{
                   backgroundColor:
-                    templateStyle === "architectural-minimal" && !isDark
+                    tpl.layoutMode === "architectural-grid" && !isDarkSurface
                       ? "#1D1D1D"
                       : primary,
                 }}
               />
-              {templateStyle !== "architectural-minimal" && (
-                <span
-                  className="h-0.5 w-2 rounded-full opacity-45"
-                  style={{
-                    backgroundColor:
-                      templateStyle === "heritage-craft" ? accent : primary,
-                  }}
-                />
+              {isNocturne ? (
+                <span className="text-[10px]" style={{ color: primary }}>
+                  ✦
+                </span>
+              ) : (
+                tpl.layoutMode !== "architectural-grid" && (
+                  <span
+                    className="h-0.5 w-2 rounded-full opacity-45"
+                    style={{
+                      backgroundColor:
+                        tpl.layoutMode === "heritage-frame" ? accent : primary,
+                    }}
+                  />
+                )
               )}
             </div>
 
-            <p className={`text-[9px] sm:text-[11px] leading-relaxed ${bodyTextClass}`}>
-              {description}
-            </p>
+            <div className={`text-[9px] sm:text-[11px] leading-relaxed ${bodyTextClass}`}>
+              {editableDesc}
+            </div>
           </div>
 
           <div className="space-y-2.5">
-            {footnote && (
-              <p className={`text-[8px] sm:text-[9px] leading-snug ${mutedTextClass}`}>
-                {footnote}
-              </p>
-            )}
+            <div className={`text-[8px] sm:text-[9px] leading-snug ${mutedTextClass}`}>
+              {editableFootnote}
+            </div>
 
             {/* Persistent Mini Color-Ratio Bar + HEX list */}
             <div className="space-y-1.5 pt-1">
@@ -238,10 +388,10 @@ export function EditorialSlideFrame({
           </div>
         </aside>
 
-        {/* Right Main Visual Stage (~75%) */}
-        <main className="col-span-9 min-h-0 overflow-hidden p-4 sm:p-6 flex flex-col justify-center">
+        {/* Right Showcase Canvas (~75%) */}
+        <section className="col-span-9 flex min-h-0 flex-col justify-center overflow-hidden p-4 sm:p-7">
           {children}
-        </main>
+        </section>
       </div>
     </div>
   );

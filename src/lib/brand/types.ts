@@ -17,9 +17,53 @@ export type IndustryPreset =
 
 export type PresentationTemplateId =
   | "editorial-warm"
+  | "nocturne-luxe"
+  | "pop-vibrant"
   | "serene-luxury"
   | "heritage-craft"
-  | "architectural-minimal";
+  | "architectural-minimal"
+  | "custom";
+
+export type TemplateLayoutMode =
+  | "editorial-rail"
+  | "nocturne-rail"
+  | "pop-ribbon"
+  | "serene-split"
+  | "heritage-frame"
+  | "architectural-grid";
+
+export type TemplateDividerMode =
+  | "gradient"
+  | "curved-split"
+  | "bold-pop"
+  | "organic-wave"
+  | "heritage-frame"
+  | "dark-studio";
+
+export interface CustomTemplateConfig {
+  canvasBg: string;
+  railBg: string;
+  inkColor: string;
+  accentColor?: string;
+  layoutMode: TemplateLayoutMode;
+  dividerMode: TemplateDividerMode;
+  cornerRadius: "sharp" | "medium" | "rounded";
+}
+
+export interface SlideContentOverride {
+  title?: string;
+  description?: string;
+  footnote?: string;
+  themeOverride?: "auto" | "light" | "dark" | "brand";
+  customBg?: string;
+}
+
+export interface ChapterDividerOverride {
+  label?: string;
+  italicWord?: string;
+  subitems?: string;
+  bgPhoto?: string;
+}
 
 export type PatternStyle = "grid" | "diagonal" | "minimal";
 
@@ -152,6 +196,9 @@ export interface BrandProject {
   createdDate: string;
   industryPreset?: IndustryPreset;
   templateStyle?: PresentationTemplateId;
+  customTemplate?: CustomTemplateConfig;
+  slideOverrides?: Record<string, SlideContentOverride>;
+  chapterOverrides?: Record<string, ChapterDividerOverride>;
   colorRatios?: number[];
   minSizeDigitalPx?: number;
   minSizePrintMm?: number;
