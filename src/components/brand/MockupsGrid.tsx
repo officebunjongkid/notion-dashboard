@@ -20,6 +20,7 @@ import type {
   BrandProject,
   CustomGeneratedMockup,
   IndustryPreset,
+  MockupCameraMode,
   MockupDesignVariant,
   MockupItemId,
   MockupSceneKey,
@@ -76,11 +77,21 @@ const MOCKUP_STYLE_VARIANTS: Array<{
   id: MockupDesignVariant;
   label: string;
 }> = [
-  { id: "minimal", label: "Minimal" },
-  { id: "signature", label: "Signature" },
+  { id: "minimal", label: "Swiss Left" },
+  { id: "signature", label: "Crest" },
+  { id: "editorial", label: "Poster" },
   { id: "pattern", label: "Pattern" },
-  { id: "split", label: "Split" },
   { id: "bold", label: "Bold" },
+];
+
+const MOCKUP_CAMERA_MODES: Array<{
+  id: MockupCameraMode;
+  labelTh: string;
+  labelEn: string;
+}> = [
+  { id: "studio", labelTh: "มุมสตูดิโอ", labelEn: "Studio" },
+  { id: "closeup", labelTh: "ซูมดีเทล", labelEn: "Close-Up" },
+  { id: "moody", labelTh: "โทนอุ่น/ค่ำ", labelEn: "Moody" },
 ];
 
 async function compressPhotoToDataUrl(file: File): Promise<string> {
@@ -285,13 +296,16 @@ export function MockupsGrid({
 
   async function handleSwitchMockupVariant(
     item: CustomGeneratedMockup,
-    nextVariant: MockupDesignVariant
+    nextVariant: MockupDesignVariant,
+    nextCamera?: MockupCameraMode
   ) {
     if (!onUpdateProject) return;
     const resolvedScene = item.sceneKey ?? detectPhotoScene(item.prompt);
+    const resolvedCamera = nextCamera ?? item.cameraMode ?? "studio";
     const nextUrl = await renderInstantPromptMockup(project, item.prompt, {
       sceneKey: resolvedScene,
       variant: nextVariant,
+      cameraMode: resolvedCamera,
     });
     onUpdateProject({
       generatedMockups: generatedMockups.map((m) =>
@@ -300,6 +314,7 @@ export function MockupsGrid({
               ...m,
               sceneKey: resolvedScene,
               variant: nextVariant,
+              cameraMode: resolvedCamera,
               imageDataUrl: nextUrl,
               mode: "instant",
             }
@@ -792,27 +807,55 @@ export function MockupsGrid({
                 </div>
               </div>
               {onUpdateProject && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-1 font-mono text-[9px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
-                    {locale === "th" ? "สไตล์:" : "Style:"}
-                  </span>
-                  {MOCKUP_STYLE_VARIANTS.map((v) => {
-                    const isActive = (item.variant ?? "signature") === v.id;
-                    return (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => void handleSwitchMockupVariant(item, v.id)}
-                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
-                          isActive
-                            ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
-                            : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
-                        }`}
-                      >
-                        {v.label}
-                      </button>
-                    );
-                  })}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="mr-0.5 font-mono text-[9px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                      {locale === "th" ? "เลย์เอาต์:" : "Layout:"}
+                    </span>
+                    {MOCKUP_STYLE_VARIANTS.map((v) => {
+                      const isActive = (item.variant ?? "signature") === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => void handleSwitchMockupVariant(item, v.id)}
+                          className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
+                            isActive
+                              ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                              : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
+                          }`}
+                        >
+                          {v.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {MOCKUP_CAMERA_MODES.map((cam) => {
+                      const activeCam = (item.cameraMode ?? "studio") === cam.id;
+                      return (
+                        <button
+                          key={cam.id}
+                          type="button"
+                          onClick={() =>
+                            void handleSwitchMockupVariant(
+                              item,
+                              item.variant ?? "signature",
+                              cam.id
+                            )
+                          }
+                          className={`rounded-md px-2 py-0.5 text-[10px] transition ${
+                            activeCam
+                              ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/35"
+                              : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
+                          }`}
+                        >
+                          {locale === "th" ? cam.labelTh : cam.labelEn}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
               {/* eslint-disable-next-line @next/next/no-img-element */}
