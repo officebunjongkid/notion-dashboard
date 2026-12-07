@@ -1090,27 +1090,13 @@ function createMockupsDesignArt(
 
   // Compact emblem-only mode (for secondary surfaces like upper cup rims or cream jar body)
   if (opts?.markOnly) {
-    if (variant === "bold") {
-      ctx.fillStyle = a.primary;
-      ctx.fillRect(0, 0, w, h);
-      ctx.globalAlpha = 0.95;
-      drawImageContain(
-        ctx,
-        a.pickLogo(a.primary),
-        padX + innerW * 0.14,
-        padY + innerH * 0.12,
-        innerW * 0.72,
-        innerH * 0.76
-      );
-      return c;
-    }
-    ctx.globalAlpha = 0.92;
+    ctx.globalAlpha = 0.94;
     drawImageContain(
       ctx,
       activeLogo,
-      padX + innerW * 0.16,
+      padX + innerW * 0.14,
       padY + innerH * 0.08,
-      innerW * 0.68,
+      innerW * 0.72,
       innerH * 0.58
     );
     ctx.fillStyle = ink;
@@ -1130,7 +1116,7 @@ function createMockupsDesignArt(
   }
 
   if (variant === "minimal") {
-    drawImageContain(ctx, activeLogo, padX, padY, innerW * 0.34, innerH * 0.24);
+    drawImageContain(ctx, activeLogo, padX, padY, innerW * 0.44, innerH * 0.28);
 
     ctx.fillStyle = ink;
     ctx.globalAlpha = 0.55;
@@ -1323,26 +1309,20 @@ function createMockupsDesignArt(
       "left"
     );
 
-    const thumbSize = Math.min(innerW * 0.42, innerH * 0.48);
+    const thumbSize = Math.min(innerW * 0.4, innerH * 0.46);
     const thumbY = padY + innerH * 0.2;
-    const grad = ctx.createLinearGradient(
-      padX,
-      thumbY,
-      padX + thumbSize,
-      thumbY + thumbSize
-    );
-    grad.addColorStop(0, a.primary);
-    grad.addColorStop(1, a.secondary);
-    ctx.globalAlpha = 0.95;
-    ctx.fillStyle = grad;
-    ctx.fillRect(padX, thumbY, thumbSize, thumbSize);
+    ctx.strokeStyle = onDark ? "rgba(255,255,255,0.45)" : a.primary;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(padX, thumbY, thumbSize, thumbSize);
+    ctx.globalAlpha = 0.94;
     drawImageContain(
       ctx,
-      a.pickLogo(a.primary),
-      padX + thumbSize * 0.18,
-      thumbY + thumbSize * 0.18,
-      thumbSize * 0.64,
-      thumbSize * 0.64
+      activeLogo,
+      padX + thumbSize * 0.14,
+      thumbY + thumbSize * 0.14,
+      thumbSize * 0.72,
+      thumbSize * 0.72
     );
 
     const rx = padX + thumbSize + Math.max(10, Math.round(innerW * 0.06));
@@ -1413,69 +1393,56 @@ function createMockupsDesignArt(
       "right"
     );
   } else {
-    // 5. FULL-OBJECT STUDIO DYE
-    ctx.fillStyle = a.primary;
-    ctx.fillRect(0, 0, w, h);
-
-    const revInk = getReadableTextColor(a.primary);
-    const revLogo = a.pickLogo(a.primary);
-
-    ctx.fillStyle = revInk;
-    ctx.globalAlpha = 0.65;
+    // 5. PURE-INK MONOGRAM EMBLEM (Zero solid color blocks — crisp oversized mark + micro footer)
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = 0.52;
     drawFittedText(
       ctx,
       spec,
-      padX,
-      padY + Math.max(9, Math.round(innerH * 0.055)),
-      innerW * 0.5,
+      w / 2,
+      padY + Math.max(9, Math.round(innerH * 0.06)),
+      innerW * 0.8,
       600,
       Math.max(8, Math.round(innerH * 0.044)),
       "monospace",
-      "left"
+      "center"
     );
 
     ctx.globalAlpha = 0.95;
     drawImageContain(
       ctx,
-      revLogo,
-      padX + innerW * 0.18,
-      padY + innerH * 0.2,
-      innerW * 0.64,
-      innerH * 0.36
+      activeLogo,
+      padX + innerW * 0.12,
+      padY + innerH * 0.18,
+      innerW * 0.76,
+      innerH * 0.48
     );
 
-    ctx.strokeStyle = revInk;
-    ctx.globalAlpha = 0.28;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(padX, padY + innerH * 0.68);
-    ctx.lineTo(w - padX, padY + innerH * 0.68);
-    ctx.stroke();
-
-    ctx.fillStyle = revInk;
+    ctx.fillStyle = accentInk;
     ctx.globalAlpha = 0.92;
     drawFittedText(
       ctx,
       a.brandUpper,
-      padX,
+      w / 2,
       padY + innerH * 0.82,
-      innerW * 0.6,
-      700,
-      Math.max(11, Math.round(innerH * 0.072)),
+      innerW * 0.86,
+      800,
+      Math.max(11, Math.round(innerH * 0.08)),
       a.headFont,
-      "left"
+      "center"
     );
-    ctx.globalAlpha = 0.68;
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = 0.56;
     drawFittedText(
       ctx,
       foot,
-      w - padX,
-      padY + innerH * 0.82,
-      innerW * 0.42,
+      w / 2,
+      padY + innerH * 0.94,
+      innerW * 0.86,
       500,
       Math.max(8, Math.round(innerH * 0.042)),
       "monospace",
-      "right"
+      "center"
     );
   }
 
@@ -1966,7 +1933,7 @@ export async function renderInstantPromptMockup(
 
     const surfaceVariant: MockupDesignVariant =
       surface.role === "complementary"
-        ? variant === "bold"
+        ? variant === "signature" || variant === "bold"
           ? "minimal"
           : "bold"
         : variant;

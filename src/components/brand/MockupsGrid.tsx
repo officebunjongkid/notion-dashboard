@@ -82,8 +82,8 @@ const MOCKUP_STYLE_VARIANTS: Array<{
   { id: "minimal", label: "Swiss Clean" },
   { id: "signature", label: "Editorial" },
   { id: "editorial", label: "Bold Type" },
-  { id: "pattern", label: "Mockglow" },
-  { id: "bold", label: "Full Color" },
+  { id: "pattern", label: "Framed Grid" },
+  { id: "bold", label: "Monogram" },
 ];
 
 async function compressPhotoToDataUrl(file: File): Promise<string> {
@@ -764,11 +764,11 @@ export function MockupsGrid({
                 : `AI Generated Brand Assets (${generatedMockups.length})`}
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {generatedMockups.map((item, idx) => (
               <div
                 key={item.id}
-                className="rounded-[24px] bento-card p-4 space-y-3"
+                className="rounded-2xl bento-card p-3 space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -873,7 +873,7 @@ export function MockupsGrid({
                 src={item.imageDataUrl}
                 alt={item.prompt}
                 data-custom-photo="true"
-                className="h-56 w-full rounded-xl object-cover"
+                className="aspect-[3/2] w-full rounded-xl object-contain bg-slate-900/[0.03] dark:bg-white/[0.03]"
               />
             </div>
           ))}
