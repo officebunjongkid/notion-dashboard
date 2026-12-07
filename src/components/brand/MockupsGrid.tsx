@@ -120,6 +120,13 @@ export function MockupsGrid({
       : project.logo.variants.black;
   }
 
+  const iconLogo = project.iconLogo ?? project.logo;
+  function pickIcon(bg: string): string {
+    return getReadableTextColor(bg) === "#FFFFFF"
+      ? iconLogo.variants.white
+      : iconLogo.variants.black;
+  }
+
   function handlePresetChange(preset: IndustryPreset) {
     const defaults = PRESET_DEFAULT_MOCKUPS[preset];
     if (onUpdateProject) {
@@ -747,7 +754,7 @@ export function MockupsGrid({
                   <div key={idx} className="flex items-center justify-center opacity-75">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={project.logo.variants.full}
+                      src={iconLogo.variants.full}
                       alt=""
                       className="h-6 w-6 object-contain"
                     />
@@ -838,7 +845,7 @@ export function MockupsGrid({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={pickLogo(c.hex)}
+                      src={pickIcon(c.hex)}
                       alt={c.name}
                       className="max-h-full max-w-full object-contain"
                     />
@@ -874,7 +881,7 @@ export function MockupsGrid({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={project.logo.variants.white}
+                    src={iconLogo.variants.white}
                     alt="Gradient icon"
                     className="max-h-full max-w-full object-contain"
                   />
@@ -888,7 +895,7 @@ export function MockupsGrid({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={project.logo.variants.full}
+                    src={iconLogo.variants.full}
                     alt="Dark icon"
                     className="max-h-full max-w-full object-contain"
                   />
@@ -899,7 +906,7 @@ export function MockupsGrid({
                 <div className="flex h-16 w-16 items-center justify-center rounded-[18px] bg-white p-3 shadow-lg">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={project.logo.variants.full}
+                    src={iconLogo.variants.full}
                     alt="Light icon"
                     className="max-h-full max-w-full object-contain"
                   />
@@ -932,7 +939,7 @@ export function MockupsGrid({
                 <div className="flex items-center gap-2 rounded-t-lg bg-white px-3 py-1 text-xs font-medium text-slate-800 dark:bg-[#1E2128] dark:text-white">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={project.logo.variants.full}
+                    src={iconLogo.variants.full}
                     alt="Favicon"
                     className="h-3.5 w-3.5 object-contain"
                   />

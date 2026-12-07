@@ -134,6 +134,8 @@ export interface BrandProject {
   customMockupPhotos?: Record<string, string>;
   selectedMockupIds?: MockupItemId[];
   generatedMockups?: CustomGeneratedMockup[];
+  secondaryLogo?: LogoAsset;
+  iconLogo?: LogoAsset;
 }
 
 export interface BrandAnalysisInput {

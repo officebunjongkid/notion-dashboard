@@ -213,6 +213,16 @@ export async function renderEditorialPresentationSlides(
     loadImageElement(project.logo.variants.black),
   ]);
 
+  const [iconFull, iconWhite, iconBlack] = project.iconLogo
+    ? await Promise.all([
+        loadImageElement(project.iconLogo.variants.full),
+        loadImageElement(project.iconLogo.variants.white),
+        loadImageElement(project.iconLogo.variants.black),
+      ])
+    : [imgFull, imgWhite, imgBlack];
+  const pickIconMono = (hex: string) =>
+    getReadableTextColor(hex) === "#FFFFFF" ? iconWhite : iconBlack;
+
   const customPackagingImg = project.customMockupPhotos?.packaging
     ? await loadImageElement(project.customMockupPhotos.packaging).catch(() => null)
     : null;
@@ -799,7 +809,7 @@ export async function renderEditorialPresentationSlides(
     ctx.stroke();
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
-        drawImageContain(ctx, imgFull, stageX + 45 + c * 115, 210 + r * 115, 70, 70);
+        drawImageContain(ctx, iconFull, stageX + 45 + c * 115, 210 + r * 115, 70, 70);
       }
     }
     ctx.fillStyle = "#141619";
@@ -818,7 +828,7 @@ export async function renderEditorialPresentationSlides(
     ctx.rotate((-14 * Math.PI) / 180);
     for (let r = -2; r <= 1; r++) {
       for (let c = -2; c <= 1; c++) {
-        drawImageContain(ctx, imgWhite, c * 125 + 15, r * 125 + 15, 70, 70);
+        drawImageContain(ctx, iconWhite, c * 125 + 15, r * 125 + 15, 70, 70);
       }
     }
     ctx.restore();
@@ -910,7 +920,7 @@ export async function renderEditorialPresentationSlides(
       ctx.beginPath();
       ctx.arc(sx + 127, sy + 130, 75, 0, Math.PI * 2);
       ctx.fill();
-      drawImageContain(ctx, pickMono(c.hex), sx + 82, sy + 85, 90, 90);
+      drawImageContain(ctx, pickIconMono(c.hex), sx + 82, sy + 85, 90, 90);
       ctx.fillStyle = "#475569";
       ctx.font = `600 16px "${bFont}", "Kanit", sans-serif`;
       ctx.textAlign = "center";
@@ -939,7 +949,7 @@ export async function renderEditorialPresentationSlides(
       ctx.fillStyle = gridColors[i];
       ctx.fill();
       if (i % 2 === 0) {
-        drawImageContain(ctx, pickMono(gridColors[i]), gx + 48, gy + 48, 80, 80);
+        drawImageContain(ctx, pickIconMono(gridColors[i]), gx + 48, gy + 48, 80, 80);
       } else {
         ctx.fillStyle = getReadableTextColor(gridColors[i]);
         ctx.font = `700 20px "${hFont}", "Kanit", sans-serif`;
@@ -959,7 +969,7 @@ export async function renderEditorialPresentationSlides(
     ctx.beginPath();
     ctx.arc(stageX + 705, 240, 42, 0, Math.PI * 2);
     ctx.fill();
-    drawImageContain(ctx, imgFull, stageX + 675, 210, 60, 60);
+    drawImageContain(ctx, iconFull, stageX + 675, 210, 60, 60);
 
     ctx.fillStyle = "#141619";
     ctx.font = `700 22px "${hFont}", "Kanit", sans-serif`;
@@ -978,7 +988,7 @@ export async function renderEditorialPresentationSlides(
       ctx.beginPath();
       ctx.arc(hx, 395, 32, 0, Math.PI * 2);
       ctx.fill();
-      drawImageContain(ctx, pickMono(c.hex), hx - 16, 379, 32, 32);
+      drawImageContain(ctx, pickIconMono(c.hex), hx - 16, 379, 32, 32);
     });
     slides.push(canvas.toDataURL("image/jpeg", 0.92));
   }

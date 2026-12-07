@@ -930,6 +930,31 @@ export async function generateBrandKitZip(
     svgFolder?.file(`${slug}-logo-full.svg`, svgFull);
     svgFolder?.file(`${slug}-logo-white.svg`, svgWhite);
     svgFolder?.file(`${slug}-logo-black.svg`, svgBlack);
+
+    const extraLockups: Array<{
+      folder: string;
+      asset: typeof project.logo | undefined;
+    }> = [
+      { folder: "secondary", asset: project.secondaryLogo },
+      { folder: "icon", asset: project.iconLogo },
+    ];
+    for (const lk of extraLockups) {
+      if (!lk.asset) continue;
+      const sub = svgFolder?.folder(lk.folder);
+      const v = lk.asset.variants;
+      sub?.file(
+        `${slug}-${lk.folder}-full.svg`,
+        v.svgFull ?? wrapRasterAsSvg(v.full, lk.asset.width, lk.asset.height)
+      );
+      sub?.file(
+        `${slug}-${lk.folder}-white.svg`,
+        v.svgWhite ?? wrapRasterAsSvg(v.white, lk.asset.width, lk.asset.height)
+      );
+      sub?.file(
+        `${slug}-${lk.folder}-black.svg`,
+        v.svgBlack ?? wrapRasterAsSvg(v.black, lk.asset.width, lk.asset.height)
+      );
+    }
   }
 
   if (options.includePng) {
@@ -946,6 +971,32 @@ export async function generateBrandKitZip(
       for (const s of sizes) {
         const blob = await renderRasterBlob(v.src, s, s, "image/png");
         sub?.file(`${slug}-${v.key}-${s}px.png`, blob);
+      }
+    }
+
+    const extraPngLockups: Array<{
+      folder: string;
+      asset: typeof project.logo | undefined;
+      sizes: number[];
+    }> = [
+      { folder: "secondary", asset: project.secondaryLogo, sizes: [1024] },
+      { folder: "icon", asset: project.iconLogo, sizes: [512, 1024] },
+    ];
+    for (const lk of extraPngLockups) {
+      if (!lk.asset) continue;
+      const sub = pngFolder?.folder(lk.folder);
+      const variantList: Array<{ key: "full" | "white" | "black"; src: string }> = [
+        { key: "full", src: lk.asset.variants.full },
+        { key: "white", src: lk.asset.variants.white },
+        { key: "black", src: lk.asset.variants.black },
+      ];
+      for (const v of variantList) {
+        for (const s of lk.sizes) {
+          sub?.file(
+            `${slug}-${lk.folder}-${v.key}-${s}px.png`,
+            await renderRasterBlob(v.src, s, s, "image/png")
+          );
+        }
       }
     }
   }
@@ -985,9 +1036,10 @@ export async function generateBrandKitZip(
   if (options.includeFaviconSocial) {
     onProgress?.(82, "Rendering Favicons & Social sizes...");
     const socialFolder = zip.folder("05-Favicon-Social");
+    const faviconLogo = project.iconLogo ?? project.logo;
     for (const fSize of [16, 32, 48]) {
       const fBlob = await renderRasterBlob(
-        project.logo.variants.full,
+        faviconLogo.variants.full,
         fSize,
         fSize,
         "image/png",
@@ -1003,7 +1055,7 @@ export async function generateBrandKitZip(
     socialFolder?.file(
       "apple-touch-icon-180.png",
       await renderRasterBlob(
-        project.logo.variants.white,
+        faviconLogo.variants.white,
         180,
         180,
         "image/png",
@@ -1014,7 +1066,7 @@ export async function generateBrandKitZip(
     socialFolder?.file(
       "social-avatar-1080x1080.png",
       await renderRasterBlob(
-        project.logo.variants.full,
+        faviconLogo.variants.full,
         1080,
         1080,
         "image/png",

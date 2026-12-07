@@ -100,6 +100,13 @@ export function PresentationPreview({
       : project.logo.variants.black;
   }
 
+  const iconAsset = project.iconLogo ?? project.logo;
+  function pickIconForBg(hex: string): string {
+    return getReadableTextColor(hex) === "#FFFFFF"
+      ? iconAsset.variants.white
+      : iconAsset.variants.black;
+  }
+
   return (
     <div className="space-y-3">
       {/* Chapter + Slide Toolbar */}
@@ -412,6 +419,33 @@ export function PresentationPreview({
               headingFont={pairing.headingFont}
             >
               <div className="space-y-4">
+                {(project.secondaryLogo || project.iconLogo) && (
+                  <div className="grid grid-cols-3 gap-3 rounded-xl border border-slate-900/10 bg-white p-3">
+                    {[
+                      { label: "Primary", asset: project.logo },
+                      { label: "Secondary", asset: project.secondaryLogo },
+                      { label: "Icon", asset: project.iconLogo },
+                    ].map((lk) => (
+                      <div key={lk.label} className="flex flex-col items-center gap-1.5">
+                        <div className="flex h-12 w-full items-center justify-center">
+                          {lk.asset ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={lk.asset.variants.full}
+                              alt={lk.label}
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <span className="text-[10px] text-slate-300">—</span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[9px] uppercase text-slate-400">
+                          {lk.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="grid grid-cols-3 gap-3 sm:gap-4">
                   <div className="flex flex-col justify-between rounded-xl border border-slate-900/10 bg-white p-4">
                     <div className="flex h-24 sm:h-32 items-center justify-center p-2">
@@ -955,7 +989,7 @@ export function PresentationPreview({
                       <div key={i} className="flex items-center justify-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={project.logo.variants.full}
+                          src={iconAsset.variants.full}
                           alt=""
                           className="h-7 w-7 object-contain"
                         />
@@ -977,7 +1011,7 @@ export function PresentationPreview({
                       <div key={i} className="flex items-center justify-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={project.logo.variants.white}
+                          src={iconAsset.variants.white}
                           alt=""
                           className="h-7 w-7 object-contain"
                         />
@@ -1136,7 +1170,7 @@ export function PresentationPreview({
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={pickLogoForBg(color.hex)}
+                          src={pickIconForBg(color.hex)}
                           alt={color.name}
                           className="max-h-full max-w-full object-contain"
                         />
@@ -1179,7 +1213,7 @@ export function PresentationPreview({
                         {idx % 2 === 0 ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={pickLogoForBg(bg)}
+                            src={pickIconForBg(bg)}
                             alt=""
                             className="h-7 w-7 object-contain"
                           />
@@ -1205,7 +1239,7 @@ export function PresentationPreview({
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={project.logo.variants.full}
+                        src={iconAsset.variants.full}
                         alt="IG Avatar"
                         className="max-h-full max-w-full object-contain"
                       />
@@ -1228,7 +1262,7 @@ export function PresentationPreview({
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={pickLogoForBg(c.hex)}
+                            src={pickIconForBg(c.hex)}
                             alt=""
                             className="max-h-full max-w-full object-contain"
                           />

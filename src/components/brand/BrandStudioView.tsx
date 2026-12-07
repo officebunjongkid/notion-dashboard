@@ -50,6 +50,7 @@ import {
 import { ColorsStudioTab } from "./ColorsStudioTab";
 import { ExportPanel } from "./ExportPanel";
 import { LogoCompareView } from "./LogoCompareView";
+import { LogoLockupsCard } from "./LogoLockupsCard";
 import { LogoStressTests } from "./LogoStressTests";
 import { MockupsGrid } from "./MockupsGrid";
 import { PresentationPreview } from "./PresentationPreview";
@@ -371,6 +372,27 @@ export function BrandStudioView({
     return () => window.removeEventListener("paste", onPaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
+
+  function handleUpdateLockup(
+    slot: "secondaryLogo" | "iconLogo",
+    asset: LogoAsset | undefined
+  ) {
+    setProject((prev) => {
+      if (!prev) return prev;
+      const checklistId = slot === "secondaryLogo" ? "chk-secondary" : "chk-icon";
+      const nextChecklist = (prev.analysis.deliveryChecklist ?? []).map((item) =>
+        item.id === checklistId ? { ...item, ready: Boolean(asset) } : item
+      );
+      return {
+        ...prev,
+        [slot]: asset,
+        analysis: {
+          ...prev.analysis,
+          deliveryChecklist: nextChecklist,
+        },
+      };
+    });
+  }
 
   function handleUpdatePalette(palette: BrandColor[]) {
     setProject((prev) => (prev ? { ...prev, palette } : prev));
@@ -1077,6 +1099,14 @@ export function BrandStudioView({
                   )}
                 </div>
               </div>
+
+              {/* Logo Lockups: Primary / Secondary / Icon */}
+              <LogoLockupsCard
+                project={project}
+                locale={locale}
+                onReplacePrimary={() => fileInputRef.current?.click()}
+                onUpdateLockup={handleUpdateLockup}
+              />
 
               {/* What to Preserve + What to Fix First + Delivery Checklist */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
