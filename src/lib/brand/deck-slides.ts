@@ -1,4 +1,8 @@
-import type { BrandProject, IndustryPreset } from "./types";
+import type {
+  BrandProject,
+  IndustryPreset,
+  PresentationTemplateId,
+} from "./types";
 
 export type DeckChapterId = "00" | "01" | "02" | "03" | "04" | "05" | "06";
 
@@ -263,6 +267,319 @@ export function getEffectiveColorRatios(project: BrandProject): number[] {
   return raw.map((v) => Math.round((Math.max(0, v) / sum) * 100));
 }
 
+export interface PresentationTemplateMeta {
+  id: PresentationTemplateId;
+  nameTh: string;
+  nameEn: string;
+  refTag: string;
+  descTh: string;
+  descEn: string;
+  canvasBg: string;
+  surfaceBg: string;
+  inkColor: string;
+  previewSwatches: [string, string, string];
+}
+
+export const PRESENTATION_TEMPLATES: PresentationTemplateMeta[] = [
+  {
+    id: "editorial-warm",
+    nameTh: "Warm Editorial",
+    nameEn: "Warm Editorial",
+    refTag: "Mola Mola",
+    descTh: "โทนกระดาษครีมอุ่น หน้าคั่นบทเต็มจอ คอลัมน์จัดวางแบบนิตยสาร",
+    descEn: "Warm linen paper, full-bleed textured dividers, classic editorial grid",
+    canvasBg: "#FAF9F6",
+    surfaceBg: "#F3EEE7",
+    inkColor: "#141619",
+    previewSwatches: ["#572814", "#EBE1CC", "#FAF9F6"],
+  },
+  {
+    id: "serene-luxury",
+    nameTh: "Serene Split",
+    nameEn: "Serene Split",
+    refTag: "Sukhara",
+    descTh: "หัวกระดาษขาวสะอาดตัดแถบสีอ่อนละมุน คั่นบททรงคลื่นออร์แกนิก",
+    descEn: "Crisp white top header band over serene tinted canvas with organic wave dividers",
+    canvasBg: "#F3EFE7",
+    surfaceBg: "#FFFFFF",
+    inkColor: "#1E293B",
+    previewSwatches: ["#314768", "#F3EFE7", "#CBBCA0"],
+  },
+  {
+    id: "heritage-craft",
+    nameTh: "Heritage Frame",
+    nameEn: "Heritage Frame",
+    refTag: "Jinling",
+    descTh: "พื้นครีมลินินกรอบเส้นคู่ คลาสสิกอบอุ่น โชว์บล็อกสีเด่นชัดเจน",
+    descEn: "Warm linen canvas with refined double-line frames and bold color-block showcases",
+    canvasBg: "#FDF5E6",
+    surfaceBg: "#FAF0DC",
+    inkColor: "#241914",
+    previewSwatches: ["#912020", "#FDF2DE", "#C99747"],
+  },
+  {
+    id: "architectural-minimal",
+    nameTh: "Architectural Grid",
+    nameEn: "Architectural Grid",
+    refTag: "Ginggaanbai",
+    descTh: "ขาว-ดำคอนทราสต์สูง เส้นกริดสถาปัตย์คมชัด เรียบหรูสไตล์สตูดิโอ",
+    descEn: "High-contrast monochrome studio grid with sharp hairline rules and dark slate dividers",
+    canvasBg: "#FFFFFF",
+    surfaceBg: "#F4F4F2",
+    inkColor: "#1D1D1D",
+    previewSwatches: ["#1D1D1D", "#FFFFFF", "#A29983"],
+  },
+];
+
+export interface AiMockupPresetItem {
+  id: string;
+  titleTh: string;
+  titleEn: string;
+  spec: string;
+  prompt: string;
+}
+
+export const INDUSTRY_AI_MOCKUP_SETS: Record<IndustryPreset, AiMockupPresetItem[]> = {
+  fnb: [
+    {
+      id: "fnb-cup",
+      titleTh: "แก้วกาแฟ 8oz & ที่รองแก้ว",
+      titleEn: "8oz Coffee Cup & Coaster",
+      spec: "8oz / 240ml · 90×90 mm Coaster",
+      prompt:
+        "Takeaway paper coffee cup 8oz with branded sleeve and matching die-cut paper coaster on warm wooden cafe counter, soft morning sunlight",
+    },
+    {
+      id: "fnb-takeaway",
+      titleTh: "กล่องอาหาร Takeaway & สายคาด",
+      titleEn: "Takeaway Box & Belly-Band",
+      spec: "180×130×65 mm · Kraft & Brand Sleeve",
+      prompt:
+        "Artisan restaurant takeaway kraft food box and paper bowl wrapped with branded belly-band and paper chopstick sleeve, warm editorial food styling",
+    },
+    {
+      id: "fnb-menu-qr",
+      titleTh: "เมนูอาหาร & ป้าย QR อะคริลิก",
+      titleEn: "Print Menu & Acrylic QR Standee",
+      spec: "A4 Menu · 100×150 mm Acrylic Standee",
+      prompt:
+        "Textured matte print restaurant menu book next to a minimalist frosted acrylic QR code table standee on stone dining table, natural daylight",
+    },
+    {
+      id: "fnb-apron",
+      titleTh: "ผ้ากันเปื้อน & ถุงกระดาษหน้าร้าน",
+      titleEn: "Staff Apron & Takeaway Bag",
+      spec: "Canvas Apron · 240×310 mm Kraft Bag",
+      prompt:
+        "Heavyweight cotton barista apron with embroidered chest logo next to a flat-bottom takeaway paper bag in warm cafe interior lighting",
+    },
+  ],
+  wellness: [
+    {
+      id: "well-bottles",
+      titleTh: "ขวดน้ำมันหอมแก้วสีชา & เทียนหอม",
+      titleEn: "Amber Dropper Bottle & Aroma Candle",
+      spec: "30ml Dropper · 200g Glass Candle",
+      prompt:
+        "Spa aromatherapy amber glass dropper bottle, pump bottle, and clear glass scented candle with grained matte ivory paper labels on travertine stone, soft natural spa daylight",
+    },
+    {
+      id: "well-giftbox",
+      titleTh: "กล่องกิ๊ฟเซ็ตลิ้นชัก & ถุงริบบิ้น",
+      titleEn: "Drawer Gift Box & Ribbon Bag",
+      spec: "220×160×80 mm Box · Ribbon Handle Bag",
+      prompt:
+        "Luxury spa ivory textured drawer gift box with branded ribbon and matching boutique paper bag with ribbon handles on warm sand surface, serene studio lighting",
+    },
+    {
+      id: "well-uniform",
+      titleTh: "ชุดยูนิฟอร์มลินิน & เซ็ตผ้าขนหนู",
+      titleEn: "Linen Uniform & Welcome Towel Set",
+      spec: "Linen Blend · Embroidered Bathrobe & Towels",
+      prompt:
+        "Folded cream ribbed cotton bathrobe, embroidered spa towels, linen staff tunic, and wooden welcome tray with ceramic teacup in calm sunlit Thai wellness spa",
+    },
+    {
+      id: "well-signage",
+      titleTh: "ป้ายทางเดินอะคริลิก & ป้ายหน้าห้อง",
+      titleEn: "Wayfinding Blade Sign & Room Tag",
+      spec: "Frosted Acrylic · Die-cut Door Tag",
+      prompt:
+        "Frosted acrylic projecting wayfinding blade sign mounted on warm plaster spa wall with dappled sunlight and minimalist architectural shadow",
+    },
+  ],
+  beauty: [
+    {
+      id: "bty-serum",
+      titleTh: "ขวดเซรั่ม 30ml & กล่องสกินแคร์",
+      titleEn: "30ml Serum Bottle & Outer Box",
+      spec: "30ml Frosted Glass · 45×45×115 mm Box",
+      prompt:
+        "Minimalist skincare frosted glass serum dropper bottle standing beside its matte embossed outer packaging box on travertine plinth, crisp editorial studio light",
+    },
+    {
+      id: "bty-bag",
+      titleTh: "ถุงช้อปปิ้งบูติกพร้อมริบบิ้น",
+      titleEn: "Boutique Paper Bag",
+      spec: "220×260×100 mm · Matte Laminated",
+      prompt:
+        "Luxury cosmetics matte paper shopping bag with woven ribbon handles and foil-stamped logo on clean marble studio surface",
+    },
+    {
+      id: "bty-card",
+      titleTh: "การ์ดขอบคุณ & สติกเกอร์ซีล",
+      titleEn: "Thank You Card & Seal Stickers",
+      spec: "105×148 mm Card · 35 mm Round Seal",
+      prompt:
+        "Flat-lay of embossed skincare thank-you card, tissue paper wrapped box sealed with round branded logo sticker on soft neutral linen backdrop",
+    },
+    {
+      id: "bty-plinth",
+      titleTh: "แท่นโชว์สินค้าหน้าร้าน",
+      titleEn: "Retail Display Plinth",
+      spec: "Countertop Display · Cream & Brand Accent",
+      prompt:
+        "Beauty cream jar and cleanser tube arranged on geometric stone podium with branded backdrop card, soft diffused luxury photography",
+    },
+  ],
+  architecture: [
+    {
+      id: "arch-sign",
+      titleTh: "ป้ายออฟฟิศ 3D & ป้ายสแตนเลส",
+      titleEn: "3D Office Sign & Stainless Plaque",
+      spec: "180×48 mm Brushed Steel · Frosted Glass",
+      prompt:
+        "Architectural studio 3D matte metal logo mounted on frosted glass entrance wall and brushed stainless steel site plaque on raw concrete, warm gallery lighting",
+    },
+    {
+      id: "arch-stationery",
+      titleTh: "นามบัตร & แฟ้มใบเสนอราคา",
+      titleEn: "Name Card & Quotation Binder",
+      spec: "90×55 mm Card · A4 Textured Binder",
+      prompt:
+        "Minimalist flat-lay of matte charcoal name cards stacked on curved white stone next to a black textured leatherette A4 quotation binder and embossed letterhead",
+    },
+    {
+      id: "arch-uniform",
+      titleTh: "บัตรพนักงานสายคล้อง & โปโล/หมวก",
+      titleEn: "Lanyard Badge, Polo & Cap",
+      spec: "50×75 mm Badge · Heavyweight Polo",
+      prompt:
+        "Black piqué polo shirt with clean chest logo, matching twill cap, and minimalist matte PVC staff name tag with black lanyard on concrete slab with palm shadows",
+    },
+    {
+      id: "arch-jflag",
+      titleTh: "ธง J-Flag & หน้าจอสไลด์แล็ปท็อป",
+      titleEn: "J-Flags & Laptop Presentation",
+      spec: "800×2000 mm J-Flag · 16:9 Deck",
+      prompt:
+        "Silver laptop resting on rough architectural concrete block displaying sleek dark editorial brand presentation slides, studio daylight",
+    },
+  ],
+  fashion: [
+    {
+      id: "fash-bag",
+      titleTh: "ถุงช้อปปิ้ง & ป้ายแท็ก Hangtag",
+      titleEn: "Shopping Bag & Woven Hangtag",
+      spec: "320×260×110 mm Bag · 50×90 mm Tag",
+      prompt:
+        "Fashion retail heavy matte paper shopping bag beside thick cotton swing hangtag with woven string and embossed logo on concrete studio floor",
+    },
+    {
+      id: "fash-tee",
+      titleTh: "เสื้อยืด Heavyweight Cotton",
+      titleEn: "Heavyweight Cotton T-Shirt",
+      spec: "260gsm Oversized Tee · Chest & Back Print",
+      prompt:
+        "Folded heavyweight oversized cotton t-shirt with crisp screen-printed brand logo on textured slate stone background, editorial fashion flat-lay",
+    },
+    {
+      id: "fash-store",
+      titleTh: "ป้ายหน้าร้านบูติก",
+      titleEn: "Boutique Storefront Signage",
+      spec: "600 mm Circular Lightbox · Facade",
+      prompt:
+        "Minimalist fashion boutique storefront with circular matte projecting lightbox sign and clean glass window display, soft afternoon architectural light",
+    },
+    {
+      id: "fash-mailer",
+      titleTh: "กล่องพัสดุ & สติกเกอร์ไดคัท",
+      titleEn: "E-Commerce Mailer Box & Stickers",
+      spec: "300×220×80 mm Mailer · Die-cut Sheet",
+      prompt:
+        "Custom corrugated fashion e-commerce mailer box printed with brand logo inside lid, tissue wrap, and die-cut brand stickers on clean studio table",
+    },
+  ],
+  digital: [
+    {
+      id: "dig-laptop",
+      titleTh: "หน้าเว็บ Landing Page บนแล็ปท็อป",
+      titleEn: "Laptop Website Hero",
+      spec: "1440×900 Desktop Web · Dark/Light",
+      prompt:
+        "Modern silver laptop on minimalist desk displaying clean SaaS brand website hero screen with bold typography and brand logo, crisp studio lighting",
+    },
+    {
+      id: "dig-mobile",
+      titleTh: "ไอคอนแอป & หน้าจอมือถือ",
+      titleEn: "Mobile App Icon & UI Screen",
+      spec: "1024×1024 App Icon · iOS Screen",
+      prompt:
+        "Hand-held modern smartphone showcasing sleek mobile app splash screen and home screen app icon with brand logo, soft blurred tech studio background",
+    },
+    {
+      id: "dig-merch",
+      titleTh: "เสื้อทีม Merch & สายคล้องคอ",
+      titleEn: "Team Merch Hoodie & Lanyard",
+      spec: "Merch Apparel · Event Lanyard",
+      prompt:
+        "Dark heavyweight tech startup hoodie and woven event lanyard badge featuring crisp white brand logo on minimal concrete backdrop",
+    },
+    {
+      id: "dig-stickers",
+      titleTh: "ชุดสติกเกอร์ติดแล็ปท็อป",
+      titleEn: "Die-cut Laptop Sticker Pack",
+      spec: "60–80 mm Vinyl Die-cut Pack",
+      prompt:
+        "Collection of matte vinyl die-cut brand logo stickers arranged neatly next to an aluminum laptop and notebook on clean light studio desk",
+    },
+  ],
+  universal: [
+    {
+      id: "uni-card",
+      titleTh: "นามบัตร & ชุดเครื่องเขียน",
+      titleEn: "Business Card & Stationery",
+      spec: "90×55 mm · 350gsm Matte + Envelope",
+      prompt:
+        "Premium minimalist business cards, matching letterhead, and envelope arranged in clean isometric flat-lay on warm stone studio surface",
+    },
+    {
+      id: "uni-sign",
+      titleTh: "ป้ายหน้าร้าน Lightbox",
+      titleEn: "Storefront Lightbox Sign",
+      spec: "600×600 mm · Matte Metal Frame",
+      prompt:
+        "Clean circular illuminated storefront lightbox sign with brand logo mounted on minimalist architectural facade wall, soft daylight",
+    },
+    {
+      id: "uni-bag",
+      titleTh: "ถุงผ้าแคนวาส / ถุงกระดาษ",
+      titleEn: "Canvas Tote / Brand Bag",
+      spec: "350×400 mm · 14oz Cotton Canvas",
+      prompt:
+        "Heavyweight natural cotton canvas tote bag with crisp screen-printed brand logo hanging against clean textured plaster wall, studio light",
+    },
+    {
+      id: "uni-stickers",
+      titleTh: "ชุดสติกเกอร์ไดคัท 4 เฉดสี",
+      titleEn: "4-Colorway Die-cut Stickers",
+      spec: "60×60 mm · 3mm White Bleed",
+      prompt:
+        "Set of four die-cut vinyl brand logo stickers in brand colorways arranged cleanly on matte neutral paper, top-down studio photography",
+    },
+  ],
+};
+
 export const INDUSTRY_PRESETS: Array<{
   id: IndustryPreset;
   labelTh: string;
@@ -274,35 +591,49 @@ export const INDUSTRY_PRESETS: Array<{
     id: "universal",
     labelTh: "ทั่วไป (Universal)",
     labelEn: "Universal",
-    descTh: "นามบัตร, ป้ายหน้าร้าน, ถุง, สติกเกอร์, App Icon",
-    descEn: "Business card, signage, bag, stickers, app icon",
+    descTh: "นามบัตร, ป้ายหน้าร้าน, ถุงผ้า, สติกเกอร์, App Icon",
+    descEn: "Business card, signage, tote bag, stickers, app icon",
   },
   {
     id: "fnb",
-    labelTh: "อาหาร & คาเฟ่ (F&B)",
-    labelEn: "F&B / Cafe",
-    descTh: "แก้วร้อน/เย็น, ที่รองแก้ว, กล่องอาหาร, ผ้ากันเปื้อน, กระดาษรอง",
-    descEn: "Cups, coasters, food box, apron, greaseproof pattern",
+    labelTh: "ร้านอาหาร & คาเฟ่ (F&B)",
+    labelEn: "Restaurant & Cafe",
+    descTh: "แก้วกาแฟ 8oz, กล่อง Takeaway, เมนู/QR อะคริลิก, ผ้ากันเปื้อน",
+    descEn: "Coffee cup, takeaway box, menu/QR standee, apron",
+  },
+  {
+    id: "wellness",
+    labelTh: "สปา & เวลเนส (Wellness)",
+    labelEn: "Spa & Wellness",
+    descTh: "ขวดน้ำมันหอมสีชา, กล่องกิ๊ฟเซ็ต, ยูนิฟอร์มลินิน, ป้ายทางเดิน",
+    descEn: "Amber dropper & candle, gift box, linen uniform, wayfinding",
   },
   {
     id: "beauty",
     labelTh: "ความงาม & สกินแคร์ (Beauty)",
-    labelEn: "Beauty / Skincare",
-    descTh: "กล่องเซรั่ม/ขวด, สติกเกอร์ซีล, ถุงกระดาษ, นามบัตร, IG Grid",
-    descEn: "Serum bottle/box, seal stickers, boutique bag, card",
+    labelEn: "Beauty & Skincare",
+    descTh: "ขวดเซรั่ม 30ml, กล่องสกินแคร์, ถุงบูติก, การ์ด & สติกเกอร์ซีล",
+    descEn: "Serum bottle/box, boutique bag, thank-you card, seals",
+  },
+  {
+    id: "architecture",
+    labelTh: "สถาปัตย์ & องค์กร (Studio)",
+    labelEn: "Architecture & Corp",
+    descTh: "ป้ายออฟฟิศ 3D, แฟ้มใบเสนอราคา, สายคล้องบัตร/โปโล, J-Flag",
+    descEn: "3D office sign, quotation binder, lanyard/polo, J-flag",
   },
   {
     id: "fashion",
     labelTh: "แฟชั่น & รีเทล (Fashion)",
-    labelEn: "Fashion / Retail",
-    descTh: "ถุงช้อปปิ้ง, เสื้อ/ป้ายแท็ก, ป้ายหน้าร้าน, สติกเกอร์, นามบัตร",
-    descEn: "Shopping bag, apparel/tag, storefront sign, stickers",
+    labelEn: "Fashion & Retail",
+    descTh: "ถุงช้อปปิ้ง, เสื้อ Heavyweight, ป้ายหน้าร้าน, กล่องพัสดุ",
+    descEn: "Shopping bag, heavyweight tee, storefront sign, mailer box",
   },
   {
     id: "digital",
     labelTh: "ดิจิทัล & เทค (Digital)",
-    labelEn: "Digital / Tech",
-    descTh: "App Icon, Browser Tab, IG Grid/Story, เสื้อ Merch",
-    descEn: "App icon, browser tab, IG grid/story, merch tee",
+    labelEn: "Digital & Tech",
+    descTh: "หน้าเว็บแล็ปท็อป, App Icon มือถือ, เสื้อ Merch, สติกเกอร์",
+    descEn: "Laptop hero, mobile app icon, merch hoodie, stickers",
   },
 ];

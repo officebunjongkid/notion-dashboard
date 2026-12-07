@@ -9,9 +9,17 @@ export type ColorRole =
 export type IndustryPreset =
   | "universal"
   | "fnb"
+  | "wellness"
   | "beauty"
+  | "architecture"
   | "fashion"
   | "digital";
+
+export type PresentationTemplateId =
+  | "editorial-warm"
+  | "serene-luxury"
+  | "heritage-craft"
+  | "architectural-minimal";
 
 export type PatternStyle = "grid" | "diagonal" | "minimal";
 
@@ -33,6 +41,9 @@ export type MockupItemId =
 
 export interface CustomGeneratedMockup {
   id: string;
+  title?: string;
+  spec?: string;
+  category?: IndustryPreset;
   prompt: string;
   imageDataUrl: string;
   mode: "gemini" | "instant";
@@ -140,6 +151,7 @@ export interface BrandProject {
   analysis: BrandAnalysisResult;
   createdDate: string;
   industryPreset?: IndustryPreset;
+  templateStyle?: PresentationTemplateId;
   colorRatios?: number[];
   minSizeDigitalPx?: number;
   minSizePrintMm?: number;

@@ -4,9 +4,16 @@ import { useRef, useState } from "react";
 import { Check, Download, Loader2, RotateCcw, Trash2, Upload, Wand2 } from "lucide-react";
 import type { Locale } from "@/lib/settings";
 import { getReadableTextColor } from "@/lib/brand/color-engine";
-import { INDUSTRY_PRESETS } from "@/lib/brand/deck-slides";
+import {
+  INDUSTRY_AI_MOCKUP_SETS,
+  INDUSTRY_PRESETS,
+  type AiMockupPresetItem,
+} from "@/lib/brand/deck-slides";
 import { triggerDownload } from "@/lib/brand/export-engine";
-import { renderInstantPromptMockup } from "@/lib/brand/mockup-generator";
+import {
+  rasterizeLogoToPngDataUrl,
+  renderInstantPromptMockup,
+} from "@/lib/brand/mockup-generator";
 import { getFontPairingById } from "@/lib/brand/typography";
 import type {
   BrandProject,
@@ -40,7 +47,9 @@ const MOCKUP_CATALOG: Array<{
 const PRESET_DEFAULT_MOCKUPS: Record<IndustryPreset, MockupItemId[]> = {
   universal: ["business-card", "signage", "packaging", "stickers", "app-icon"],
   fnb: ["coffee-cup", "packaging", "signage", "food-paper", "apparel", "stickers"],
+  wellness: ["packaging", "signage", "apparel", "business-card", "stickers"],
   beauty: ["packaging", "coffee-cup", "stickers", "business-card", "app-icon"],
+  architecture: ["signage", "business-card", "apparel", "browser-og", "stickers"],
   fashion: ["packaging", "apparel", "signage", "stickers", "business-card"],
   digital: ["app-icon", "browser-og", "apparel", "business-card"],
 };
@@ -107,6 +116,16 @@ export function MockupsGrid({
 
   const [promptInput, setPromptInput] = useState("");
   const [generatingMockup, setGeneratingMockup] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  const [checkedPresetIds, setCheckedPresetIds] = useState<Record<string, boolean>>({});
+
+  const activeAiPresets = INDUSTRY_AI_MOCKUP_SETS[activePreset] ?? INDUSTRY_AI_MOCKUP_SETS.universal;
+  const isAiPresetChecked = (id: string) => checkedPresetIds[id] !== false;
+  const selectedAiPresets = activeAiPresets.filter((item) => isAiPresetChecked(item.id));
 
   const pairing = getFontPairingById(project.fontPairingId);
   const primary = project.palette[0]?.hex ?? "#4B8BF5";
@@ -151,58 +170,114 @@ export function MockupsGrid({
     }
   }
 
-  async function handleGeneratePromptMockup(rawPrompt?: string) {
+  async function generateSingleMockupItem(opts: {
+    prompt: string;
+    title?: string;
+    spec?: string;
+    category?: IndustryPreset;
+    pngLogoDataUrl?: string;
+  }): Promise<CustomGeneratedMockup> {
+    let imageDataUrl = "";
+    let mode: "gemini" | "instant" = "instant";
+    const logoPayload =
+      opts.pngLogoDataUrl ??
+      (await rasterizeLogoToPngDataUrl(project.logo.variants.full));
+
+    try {
+      const res = await fetch("/api/brand/mockup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: opts.prompt,
+          brandName: project.brandName,
+          category: opts.category ?? activePreset,
+          primaryHex: primary,
+          secondaryHex: secondary,
+          darkHex: dark,
+          logoDataUrl: logoPayload,
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          mode?: "gemini" | "fallback";
+          imageDataUrl?: string;
+        };
+        if (json.mode === "gemini" && json.imageDataUrl) {
+          imageDataUrl = json.imageDataUrl;
+          mode = "gemini";
+        }
+      }
+    } catch {
+      // Fallback to local instant studio canvas
+    }
+
+    if (!imageDataUrl) {
+      imageDataUrl = await renderInstantPromptMockup(project, opts.prompt);
+      mode = "instant";
+    }
+
+    return {
+      id: `mk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: opts.title,
+      spec: opts.spec,
+      category: opts.category ?? activePreset,
+      prompt: opts.prompt,
+      imageDataUrl,
+      mode,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+  }
+
+  async function handleGeneratePromptMockup(
+    rawPrompt?: string,
+    meta?: { title?: string; spec?: string }
+  ) {
     const cleanPrompt = (rawPrompt ?? promptInput).trim();
     if (!cleanPrompt || !onUpdateProject) return;
     setGeneratingMockup(true);
     try {
-      let imageDataUrl = "";
-      let mode: "gemini" | "instant" = "instant";
-
-      try {
-        const res = await fetch("/api/brand/mockup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            prompt: cleanPrompt,
-            brandName: project.brandName,
-            primaryHex: primary,
-            secondaryHex: secondary,
-            darkHex: dark,
-            logoDataUrl: project.logo.variants.full,
-          }),
-        });
-        if (res.ok) {
-          const json = (await res.json()) as {
-            mode?: "gemini" | "fallback";
-            imageDataUrl?: string;
-          };
-          if (json.mode === "gemini" && json.imageDataUrl) {
-            imageDataUrl = json.imageDataUrl;
-            mode = "gemini";
-          }
-        }
-      } catch {
-        // Fallback to local instant studio canvas
-      }
-
-      if (!imageDataUrl) {
-        imageDataUrl = await renderInstantPromptMockup(project, cleanPrompt);
-        mode = "instant";
-      }
-
-      const item: CustomGeneratedMockup = {
-        id: `mk-${Date.now()}`,
+      const item = await generateSingleMockupItem({
         prompt: cleanPrompt,
-        imageDataUrl,
-        mode,
-        createdAt: new Date().toISOString().slice(0, 10),
-      };
+        title: meta?.title,
+        spec: meta?.spec,
+        category: activePreset,
+      });
       onUpdateProject({
         generatedMockups: [item, ...generatedMockups],
       });
       if (!rawPrompt) setPromptInput("");
     } finally {
+      setGeneratingMockup(false);
+    }
+  }
+
+  async function handleGeneratePresetBatch(items: AiMockupPresetItem[]) {
+    if (!onUpdateProject || items.length === 0) return;
+    setGeneratingMockup(true);
+    try {
+      const pngLogo = await rasterizeLogoToPngDataUrl(project.logo.variants.full);
+      const created: CustomGeneratedMockup[] = [];
+      for (let i = 0; i < items.length; i++) {
+        const presetItem = items[i];
+        setBatchProgress({
+          current: i + 1,
+          total: items.length,
+          label: locale === "th" ? presetItem.titleTh : presetItem.titleEn,
+        });
+        const generated = await generateSingleMockupItem({
+          prompt: presetItem.prompt,
+          title: locale === "th" ? presetItem.titleTh : presetItem.titleEn,
+          spec: presetItem.spec,
+          category: activePreset,
+          pngLogoDataUrl: pngLogo,
+        });
+        created.push(generated);
+      }
+      onUpdateProject({
+        generatedMockups: [...created, ...generatedMockups],
+      });
+    } finally {
+      setBatchProgress(null);
       setGeneratingMockup(false);
     }
   }
@@ -344,30 +419,134 @@ export function MockupsGrid({
         }}
       />
 
-      {/* 1. Prompt-to-Mockup Generator Bar */}
+      {/* 1. AI Business Category Preset & Prompt-to-Mockup Studio */}
       {onUpdateProject && (
-        <div className="rounded-2xl bento-card p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-2xl bento-card p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
                 {locale === "th"
-                  ? "พิมพ์สร้าง Mockup ตามต้องการ (Prompt to Mockup)"
-                  : "Generate Custom Mockup from Prompt"}
+                  ? "สั่ง AI สร้างชุด Mockup ตามหมวดธุรกิจ (AI Mockup Presets)"
+                  : "AI Business-Preset Mockup Generator"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-[#8E929B]">
                 {locale === "th"
-                  ? "พิมพ์สินค้าหรือบรรยากาศที่ต้องการ เช่น แก้วกาแฟ ถุงผ้า กล่องเบเกอรี่ ป้ายไฟ (รองรับ Gemini API เมื่อใส่ Key)"
-                  : "Describe any product or scene (supports Gemini Image API when configured + instant studio fallback)"}
+                  ? "เลือกหมวดธุรกิจ ติ๊กชิ้นงานที่ต้องการ แล้วกดปุ่มเดียว ระบบจะนำโลโก้และสีแบรนด์ไปจัดวางสร้างชุด Mockup ให้อัตโนมัติ"
+                  : "Pick an industry, check items, and click once to generate a cohesive mockup set using your logo & brand colors."}
               </p>
             </div>
+            <button
+              type="button"
+              disabled={generatingMockup || selectedAiPresets.length === 0}
+              onClick={() => void handleGeneratePresetBatch(selectedAiPresets)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#111316] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[#111316]"
+            >
+              {generatingMockup ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Wand2 className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {batchProgress
+                  ? `${batchProgress.current}/${batchProgress.total} · ${batchProgress.label}`
+                  : locale === "th"
+                  ? `สั่ง AI สร้างชุด Mockup (${selectedAiPresets.length} ชิ้น)`
+                  : `Generate AI Set (${selectedAiPresets.length} items)`}
+              </span>
+            </button>
           </div>
 
+          {/* 7 Industry Category Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {INDUSTRY_PRESETS.map((preset) => {
+              const isActive = activePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={generatingMockup}
+                  onClick={() => handlePresetChange(preset.id)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                    isActive
+                      ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
+                      : "border-slate-900/10 bg-white/60 text-slate-600 hover:border-slate-900/25 dark:border-white/10 dark:bg-white/[0.03] dark:text-[#B4B8C2] dark:hover:border-white/25"
+                  }`}
+                >
+                  {locale === "th" ? preset.labelTh : preset.labelEn}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Curated 4 Preset Cards for Active Industry */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {activeAiPresets.map((presetItem) => {
+              const checked = isAiPresetChecked(presetItem.id);
+              return (
+                <div
+                  key={presetItem.id}
+                  className={`flex items-start justify-between gap-2 rounded-xl border p-3 transition ${
+                    checked
+                      ? "border-slate-900/20 bg-white/80 dark:border-white/20 dark:bg-white/[0.05]"
+                      : "border-slate-900/8 bg-transparent opacity-55 dark:border-white/8"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCheckedPresetIds((prev) => ({
+                        ...prev,
+                        [presetItem.id]: !checked,
+                      }))
+                    }
+                    className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                  >
+                    <span
+                      className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        checked
+                          ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
+                          : "border-slate-400"
+                      }`}
+                    >
+                      {checked && <Check className="h-3 w-3" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                        {locale === "th" ? presetItem.titleTh : presetItem.titleEn}
+                      </p>
+                      <p className="truncate font-mono text-[10px] text-slate-500 dark:text-[#8E929B]">
+                        {presetItem.spec}
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generatingMockup}
+                    onClick={() =>
+                      void handleGeneratePromptMockup(presetItem.prompt, {
+                        title:
+                          locale === "th"
+                            ? presetItem.titleTh
+                            : presetItem.titleEn,
+                        spec: presetItem.spec,
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-slate-900/12 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-900/[0.05] disabled:opacity-40 dark:border-white/12 dark:text-[#D1D5DB] dark:hover:bg-white/[0.08]"
+                  >
+                    {locale === "th" ? "สร้างชิ้นนี้" : "Gen"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Custom Free-Text Prompt Input */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void handleGeneratePromptMockup();
             }}
-            className="flex flex-col gap-2 sm:flex-row"
+            className="flex flex-col gap-2 border-t border-slate-900/8 pt-3 sm:flex-row dark:border-white/8"
           >
             <input
               type="text"
@@ -375,22 +554,22 @@ export function MockupsGrid({
               onChange={(e) => setPromptInput(e.target.value)}
               placeholder={
                 locale === "th"
-                  ? "เช่น แก้วกาแฟเซรามิกวางบนโต๊ะไม้โทนคาเฟ่ มีโลโก้ตรงกลาง..."
-                  : "e.g., Ceramic coffee cup on warm wooden cafe table with centered logo..."
+                  ? "หรือพิมพ์คำสั่งสร้าง Mockup เอง เช่น แก้วเซรามิกบนโต๊ะไม้โทนคาเฟ่..."
+                  : "Or type a custom mockup prompt, e.g., Ceramic mug on warm wooden cafe table..."
               }
               className="flex-1 rounded-xl border border-slate-900/10 bg-white/70 px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-slate-900/30 dark:border-white/10 dark:bg-white/[0.04] dark:text-[#F5F6F8] dark:focus:border-white/30"
             />
             <button
               type="submit"
               disabled={generatingMockup || !promptInput.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#111316] px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[#111316]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-900/15 bg-white px-4 py-2 text-xs font-medium text-slate-900 transition hover:bg-slate-900/[0.04] disabled:opacity-50 dark:border-white/15 dark:bg-white/[0.06] dark:text-white"
             >
-              {generatingMockup ? (
+              {generatingMockup && !batchProgress ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Wand2 className="h-3.5 w-3.5" />
               )}
-              <span>{locale === "th" ? "สร้าง Mockup" : "Generate"}</span>
+              <span>{locale === "th" ? "สร้างตามคำสั่ง" : "Custom Prompt"}</span>
             </button>
           </form>
 
@@ -400,7 +579,7 @@ export function MockupsGrid({
                 key={q}
                 type="button"
                 disabled={generatingMockup}
-                onClick={() => void handleGeneratePromptMockup(q)}
+                onClick={() => void handleGeneratePromptMockup(q, { title: q })}
                 className="rounded-lg border border-slate-900/[0.08] bg-white/50 px-2.5 py-1 text-[11px] text-slate-600 transition hover:border-slate-900/25 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-[#B4B8C2] dark:hover:border-white/25"
               >
                 + {q}
@@ -410,34 +589,43 @@ export function MockupsGrid({
         </div>
       )}
 
-      {/* Generated Custom Mockups Grid */}
+      {/* Generated Custom Mockups — Editorial 2-Column Brand Asset Showcase */}
       {generatedMockups.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {generatedMockups.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-[24px] bento-card p-4 space-y-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-slate-900 dark:text-[#F5F6F8]">
-                    {item.prompt}
-                  </p>
-                  <span className="font-mono text-[10px] uppercase text-slate-400 dark:text-[#787D87]">
-                    {item.mode === "gemini" ? "Gemini AI" : "Studio Instant"} · {item.createdAt}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await fetch(item.imageDataUrl);
-                      const blob = await res.blob();
-                      triggerDownload(blob, `${item.id}.jpg`);
-                    }}
-                    title="Download"
-                    className="rounded-lg border border-slate-900/10 p-1.5 text-slate-600 hover:text-slate-900 dark:border-white/10 dark:text-[#B4B8C2] dark:hover:text-white"
-                  >
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="font-mono text-[11px] uppercase tracking-widest text-slate-500 dark:text-[#8E929B]">
+              {locale === "th"
+                ? `ชุด Mockup ที่สร้างด้วย AI (${generatedMockups.length} ชิ้น)`
+                : `AI Generated Brand Assets (${generatedMockups.length})`}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {generatedMockups.map((item, idx) => (
+              <div
+                key={item.id}
+                className="rounded-[24px] bento-card p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      {String(idx + 1).padStart(2, "0")} · {item.title || item.prompt}
+                    </p>
+                    <p className="truncate font-mono text-[10px] uppercase text-slate-400 dark:text-[#787D87]">
+                      {item.spec ? `${item.spec} · ` : ""}
+                      {item.mode === "gemini" ? "Gemini AI Photo" : "Studio Instant"} · {item.createdAt}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch(item.imageDataUrl);
+                        const blob = await res.blob();
+                        triggerDownload(blob, `${item.id}.jpg`);
+                      }}
+                      title="Download"
+                      className="rounded-lg border border-slate-900/10 p-1.5 text-slate-600 hover:text-slate-900 dark:border-white/10 dark:text-[#B4B8C2] dark:hover:text-white"
+                    >
                     <Download className="h-3.5 w-3.5" />
                   </button>
                   {onUpdateProject && (
@@ -461,6 +649,7 @@ export function MockupsGrid({
               />
             </div>
           ))}
+          </div>
         </div>
       )}
 

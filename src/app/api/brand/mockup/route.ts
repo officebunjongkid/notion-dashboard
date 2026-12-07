@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 interface MockupApiRequest {
   prompt?: string;
   brandName?: string;
+  category?: string;
   primaryHex?: string;
   secondaryHex?: string;
   darkHex?: string;
@@ -32,10 +33,10 @@ export async function POST(req: NextRequest) {
       process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
 
     const systemPrompt = [
-      `Create a realistic, clean commercial studio brand mockup photograph for the brand "${body.brandName || "Brand"}".`,
+      `Create a realistic, clean commercial studio brand mockup photograph for the brand "${body.brandName || "Brand"}"${body.category ? ` in the ${body.category} industry` : ""}.`,
       `Scene request: ${prompt}.`,
       `Use brand colors: primary ${body.primaryHex || "#111316"}, secondary ${body.secondaryHex || "#64748B"}, dark ${body.darkHex || "#111316"}.`,
-      `Apply the provided brand logo cleanly and naturally onto the physical item in crisp studio lighting, high-end editorial photography style, no random text artifacts.`,
+      `Apply the provided brand logo cleanly and naturally onto the physical item in crisp editorial photography lighting, realistic material texture and shadows, no random gibberish text artifacts.`,
     ].join(" ");
 
     const parts: Array<Record<string, unknown>> = [{ text: systemPrompt }];

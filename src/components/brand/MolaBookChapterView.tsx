@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 import type { Locale } from "@/lib/settings";
 import { getReadableTextColor, updateColorHex } from "@/lib/brand/color-engine";
-import { getEffectiveColorRatios } from "@/lib/brand/deck-slides";
+import {
+  getEffectiveColorRatios,
+  PRESENTATION_TEMPLATES,
+} from "@/lib/brand/deck-slides";
 import {
   ensureGoogleFontLoaded,
   FONT_PAIRINGS,
@@ -114,7 +117,7 @@ async function compressMoodPhoto(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.78);
 }
 
-/** Full-Bleed Textured Section Divider Cover (matches Mola Mola pages 3, 11, 16, 19, 25, 37) */
+/** Adaptive Section Divider Cover — supports 4 Reference Templates (Mola Mola, Sukhara, Jinling, Ginggaanbai) */
 function ChapterDividerBoard({
   num,
   label,
@@ -130,10 +133,210 @@ function ChapterDividerBoard({
   project: BrandProject;
   headingFont: string;
 }) {
+  const templateStyle = project.templateStyle ?? "editorial-warm";
   const primary = project.palette[0]?.hex ?? "#572814";
+  const accent = project.palette[2]?.hex ?? "#C99747";
   const dark = project.palette.find((c) => c.role === "dark")?.hex ?? "#1C1410";
   const iconAsset = project.iconLogo ?? project.logo;
 
+  if (templateStyle === "serene-luxury") {
+    return (
+      <div
+        className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl flex flex-col justify-between p-7 sm:p-12 border border-slate-900/10"
+        style={{ backgroundColor: "#F3EFE7", color: "#1E293B" }}
+      >
+        {/* Organic Carved Wave Curve (Sukhara inspired) */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 675"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
+        >
+          <path
+            d="M0,440 C280,350 480,580 820,430 C1020,340 1120,380 1200,320 L1200,675 L0,675 Z"
+            fill={primary}
+          />
+          <path
+            d="M0,120 C320,210 640,40 1200,190"
+            fill="none"
+            stroke={primary}
+            strokeWidth="2"
+            strokeOpacity="0.45"
+          />
+        </svg>
+
+        <div className="relative z-10 flex items-center justify-between border-b border-slate-900/10 pb-3 text-[10px] uppercase tracking-[0.22em] text-slate-500">
+          <span>{(project.brandName || "BRAND").toUpperCase()} · SERENE GUIDELINES</span>
+          <span className="font-mono">{num} / 06</span>
+        </div>
+
+        <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-4">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full border border-slate-900/12 bg-white/80 p-3 shadow-xs">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={iconAsset.variants.full}
+              alt=""
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
+          <h2
+            className="text-3xl sm:text-5xl font-semibold italic tracking-tight"
+            style={{
+              color: primary,
+              fontFamily: `"${headingFont}", "Kanit", sans-serif`,
+            }}
+          >
+            <span className="font-mono not-italic text-slate-400 mr-3 text-2xl sm:text-3xl">
+              {num}
+            </span>
+            {label} {italicWord}
+          </h2>
+          <p className="max-w-xl text-xs sm:text-sm text-slate-600">
+            {subitems}
+          </p>
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between text-[10px] uppercase tracking-widest text-slate-500">
+          <span>{project.studioName || "Bunjongkid"}</span>
+          <span className="font-mono">{project.createdDate}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (templateStyle === "heritage-craft") {
+    return (
+      <div
+        className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl flex flex-col justify-between p-7 sm:p-12"
+        style={{
+          background: `radial-gradient(circle at 18% 22%, ${accent}38, transparent 48%), #FDF2DE`,
+          color: "#241914",
+        }}
+      >
+        {/* Decorative Double Border Frame (Jinling inspired) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-4 rounded-xl border"
+          style={{ borderColor: `${primary}45` }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-5 rounded-lg border border-dashed"
+          style={{ borderColor: `${accent}60` }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between px-2 text-[10px] uppercase tracking-[0.2em] text-slate-600">
+          <span>BRAND GUIDELINE | {(project.brandName || "BRAND").toUpperCase()}</span>
+          <span className="font-mono">{`{${num}.}`}</span>
+        </div>
+
+        <div className="relative z-10 my-auto flex flex-col items-center text-center space-y-4">
+          <div
+            className="flex h-16 w-16 items-center justify-center rounded-2xl border bg-white/80 p-3 shadow-xs"
+            style={{ borderColor: `${accent}70` }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={iconAsset.variants.full}
+              alt=""
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
+          <h2
+            className="text-3xl sm:text-5xl font-bold tracking-tight uppercase"
+            style={{
+              color: primary,
+              fontFamily: `"${headingFont}", "Kanit", sans-serif`,
+            }}
+          >
+            {label} <span style={{ color: accent }}>{italicWord}.</span>
+          </h2>
+          <p className="max-w-xl text-xs sm:text-sm text-slate-600">
+            {subitems}
+          </p>
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between px-2 text-[10px] uppercase tracking-widest text-slate-500">
+          <span>{project.studioName || "Bunjongkid"}</span>
+          <span className="font-mono">{project.createdDate}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (templateStyle === "architectural-minimal") {
+    return (
+      <div
+        className="relative aspect-[16/9] w-full overflow-hidden rounded-[14px] shadow-2xl flex flex-col justify-between p-7 sm:p-12 text-white"
+        style={{ backgroundColor: "#1D1D1D" }}
+      >
+        {/* Architectural Dashed Sunburst / Gridlines (Ginggaanbai inspired) */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 675"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-15"
+        >
+          <circle
+            cx="960"
+            cy="340"
+            r="240"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1.5"
+            strokeDasharray="6 10"
+          />
+          <circle
+            cx="960"
+            cy="340"
+            r="150"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="1"
+            strokeDasharray="3 8"
+          />
+          <line x1="0" y1="340" x2="1200" y2="340" stroke="#FFFFFF" strokeWidth="0.6" />
+          <line x1="960" y1="0" x2="960" y2="675" stroke="#FFFFFF" strokeWidth="0.6" />
+        </svg>
+
+        <div className="relative z-10 flex items-center justify-between border-b border-white/15 pb-3 font-mono text-[10px] uppercase tracking-[0.22em] text-white/55">
+          <span>{(project.brandName || "BRAND").toUpperCase()} // ARCHITECTURE</span>
+          <span>SECTION {num}</span>
+        </div>
+
+        <div className="relative z-10 my-auto max-w-2xl space-y-4 text-left">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center border border-white/20 bg-white/[0.04] p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={iconAsset.variants.white}
+                alt=""
+                className="max-h-full max-w-full object-contain"
+              />
+            </div>
+            <span className="font-mono text-xs tracking-[0.28em] text-white/50">
+              {num} / 06
+            </span>
+          </div>
+          <h2
+            className="text-3xl sm:text-5xl font-bold uppercase tracking-[0.06em]"
+            style={{ fontFamily: `"${headingFont}", "Kanit", sans-serif` }}
+          >
+            {label} <span className="font-light text-white/70">{italicWord}</span>
+          </h2>
+          <p className="max-w-lg text-xs sm:text-sm tracking-wide text-white/60">
+            {subitems}
+          </p>
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white/40">
+          <span>{project.studioName || "Bunjongkid"}</span>
+          <span>{project.createdDate}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Default: Warm Editorial (Mola Mola)
   return (
     <div
       className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-xl flex flex-col justify-between p-7 sm:p-12 text-white"
@@ -336,23 +539,99 @@ export function MolaBookChapterView({
         }}
       />
 
+      {/* Presentation Template Style Bar (4 Reference Styles) */}
+      <div className="rounded-2xl bento-card p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-slate-500 dark:text-[#8E929B]">
+            {locale === "th" ? "สไตล์เทมเพลตพรีเซนเทชัน" : "Presentation Template"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {PRESENTATION_TEMPLATES.map((tpl) => {
+            const active = (project.templateStyle ?? "editorial-warm") === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                title={locale === "th" ? tpl.descTh : tpl.descEn}
+                onClick={() => onUpdateProject({ templateStyle: tpl.id })}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? "border-[#111316] bg-[#111316] text-white dark:border-white dark:bg-white dark:text-[#111316]"
+                    : "border-slate-900/10 bg-white/60 text-slate-600 hover:border-slate-900/25 dark:border-white/10 dark:bg-white/[0.03] dark:text-[#B4B8C2] dark:hover:border-white/25"
+                }`}
+              >
+                <span className="flex items-center -space-x-1">
+                  {tpl.previewSwatches.map((hex, i) => (
+                    <span
+                      key={i}
+                      className="h-2.5 w-2.5 rounded-full border border-black/15"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+                <span>{locale === "th" ? tpl.nameTh : tpl.nameEn}</span>
+                <span className="hidden sm:inline font-mono text-[9px] opacity-60">
+                  {tpl.refTag}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* ==================== COVER & CONTENTS ==================== */}
       {chapter === "cover" && (
         <>
           <div
-            className="relative aspect-[16/9] w-full overflow-hidden rounded-[22px] shadow-2xl flex flex-col justify-between p-7 sm:p-12 text-white"
+            className={`relative aspect-[16/9] w-full overflow-hidden shadow-2xl flex flex-col justify-between p-7 sm:p-12 ${
+              (project.templateStyle ?? "editorial-warm") === "architectural-minimal"
+                ? "rounded-[14px] text-white"
+                : (project.templateStyle ?? "editorial-warm") === "heritage-craft"
+                ? "rounded-[22px] text-[#241914]"
+                : (project.templateStyle ?? "editorial-warm") === "serene-luxury"
+                ? "rounded-[22px] text-white"
+                : "rounded-[22px] text-white"
+            }`}
             style={{
-              background: `radial-gradient(circle at 82% 20%, ${primary}66, transparent 50%), linear-gradient(135deg, ${dark} 0%, #141923 100%)`,
+              background:
+                (project.templateStyle ?? "editorial-warm") === "architectural-minimal"
+                  ? "#1D1D1D"
+                  : (project.templateStyle ?? "editorial-warm") === "heritage-craft"
+                  ? `radial-gradient(circle at 12% 18%, ${accent}44, transparent 48%), #FDF2DE`
+                  : (project.templateStyle ?? "editorial-warm") === "serene-luxury"
+                  ? `radial-gradient(circle at 50% 85%, ${secondary}55, transparent 55%), linear-gradient(160deg, ${primary} 0%, ${dark} 100%)`
+                  : `radial-gradient(circle at 82% 20%, ${primary}66, transparent 50%), linear-gradient(135deg, ${dark} 0%, #141923 100%)`,
               fontFamily: `"${pairing.bodyFont}", "Kanit", sans-serif`,
             }}
           >
-            <div className="flex items-center justify-between border-b border-white/15 pb-3 text-[10px] uppercase tracking-[0.2em] text-white/60">
+            {(project.templateStyle ?? "editorial-warm") === "heritage-craft" && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-4 rounded-xl border"
+                style={{ borderColor: `${primary}38` }}
+              />
+            )}
+
+            <div
+              className={`relative z-10 flex items-center justify-between border-b pb-3 text-[10px] uppercase tracking-[0.2em] ${
+                (project.templateStyle ?? "editorial-warm") === "heritage-craft"
+                  ? "border-amber-900/15 text-slate-600"
+                  : "border-white/15 text-white/60"
+              }`}
+            >
               <span>{(project.brandName || "BRAND").toUpperCase()} / BRAND GUIDELINES</span>
               <span className="font-mono">COVER</span>
             </div>
 
-            <div className="grid grid-cols-12 items-center gap-6 my-auto">
-              <div className="col-span-4 flex aspect-square max-h-[240px] w-full items-center justify-center rounded-2xl border border-white/15 bg-white/[0.07] p-6 backdrop-blur-md">
+            <div className="relative z-10 grid grid-cols-12 items-center gap-6 my-auto">
+              <div
+                className={`col-span-4 flex aspect-square max-h-[240px] w-full items-center justify-center rounded-2xl border p-6 backdrop-blur-md ${
+                  (project.templateStyle ?? "editorial-warm") === "heritage-craft"
+                    ? "border-amber-900/15 bg-white/80"
+                    : "border-white/15 bg-white/[0.07]"
+                }`}
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={project.logo.variants.full}
@@ -364,7 +643,12 @@ export function MolaBookChapterView({
               <div className="col-span-8 space-y-3">
                 <p
                   className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em]"
-                  style={{ color: primary }}
+                  style={{
+                    color:
+                      (project.templateStyle ?? "editorial-warm") === "serene-luxury"
+                        ? secondary
+                        : primary,
+                  }}
                 >
                   BRAND IDENTITY GUIDELINES
                 </p>
@@ -372,7 +656,11 @@ export function MolaBookChapterView({
                   type="text"
                   value={project.brandName}
                   onChange={(e) => onUpdateProject({ brandName: e.target.value })}
-                  className="w-full rounded-lg bg-transparent px-1 -mx-1 text-3xl sm:text-5xl font-bold tracking-tight text-white outline-none focus:ring-1 focus:ring-white/30"
+                  className={`w-full rounded-lg bg-transparent px-1 -mx-1 text-3xl sm:text-5xl font-bold tracking-tight outline-none ${
+                    (project.templateStyle ?? "editorial-warm") === "heritage-craft"
+                      ? "text-[#241914] focus:ring-1 focus:ring-amber-900/25"
+                      : "text-white focus:ring-1 focus:ring-white/30"
+                  }`}
                   style={{ fontFamily: `"${pairing.headingFont}", "Kanit", sans-serif` }}
                 />
                 <input
@@ -380,7 +668,11 @@ export function MolaBookChapterView({
                   value={project.tagline}
                   onChange={(e) => onUpdateProject({ tagline: e.target.value })}
                   placeholder={locale === "th" ? "คลิกพิมพ์ Tagline ของแบรนด์..." : "Add brand tagline..."}
-                  className="w-full rounded-lg bg-transparent px-1 -mx-1 text-xs sm:text-lg text-white/80 outline-none focus:ring-1 focus:ring-white/30"
+                  className={`w-full rounded-lg bg-transparent px-1 -mx-1 text-xs sm:text-lg outline-none ${
+                    (project.templateStyle ?? "editorial-warm") === "heritage-craft"
+                      ? "text-slate-600 focus:ring-1 focus:ring-amber-900/25"
+                      : "text-white/80 focus:ring-1 focus:ring-white/30"
+                  }`}
                 />
                 <div className="flex items-center gap-2 pt-2">
                   {top5.map((c) => (
