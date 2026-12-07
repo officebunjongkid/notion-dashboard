@@ -44,8 +44,8 @@ export async function POST(req: NextRequest) {
         [
           preferredModel,
           "gemini-2.5-flash-image",
-          "gemini-2.0-flash-exp-image-generation",
-          "gemini-2.0-flash-preview-image-generation",
+          "gemini-3.1-flash-image-preview",
+          "gemini-3-pro-image-preview",
         ].filter((m): m is string => Boolean(m))
       )
     );
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    let lastErrorDetail = "Unknown Gemini image error";
+    const attemptErrors: string[] = [];
 
     for (const model of candidateModels) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ parts }],
+          contents: [{ role: "user", parts }],
           generationConfig: {
             responseModalities: ["TEXT", "IMAGE"],
           },
@@ -95,11 +95,14 @@ export async function POST(req: NextRequest) {
           const errJson = (await res.json()) as {
             error?: { message?: string; status?: string };
           };
-          lastErrorDetail = `${model} (${res.status}): ${
-            errJson.error?.message || res.statusText
-          }`;
+          const msg = errJson.error?.message || res.statusText;
+          attemptErrors.push(`${model} (${res.status}): ${msg}`);
+          // If quota/billing/permission error (429/403/400), stop trying more models and surface it clearly
+          if (res.status === 429 || res.status === 403) {
+            break;
+          }
         } catch {
-          lastErrorDetail = `${model} (${res.status}): ${res.statusText}`;
+          attemptErrors.push(`${model} (${res.status}): ${res.statusText}`);
         }
         continue;
       }
@@ -126,13 +129,13 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      lastErrorDetail = `${model}: response contained no image data`;
+      attemptErrors.push(`${model}: response contained no image data`);
     }
 
     return NextResponse.json({
       mode: "fallback",
       reason: "api_error",
-      detail: lastErrorDetail,
+      detail: attemptErrors[0] || "Unknown Gemini image error",
     });
   } catch (err) {
     return NextResponse.json({
