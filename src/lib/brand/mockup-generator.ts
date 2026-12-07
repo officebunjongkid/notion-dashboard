@@ -56,63 +56,28 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawStarDivider(
+/** Auto-fitted text drawer — guarantees ZERO overflow or cutoff for any Thai/English brand name */
+function drawFittedText(
   ctx: CanvasRenderingContext2D,
-  cx: number,
-  y: number,
-  halfWidth: number,
-  color: string,
-  alpha = 0.65
-) {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.globalAlpha = alpha;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(cx - halfWidth, y);
-  ctx.lineTo(cx - 10, y);
-  ctx.moveTo(cx + 10, y);
-  ctx.lineTo(cx + halfWidth, y);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(cx, y - 5.5);
-  ctx.quadraticCurveTo(cx, y, cx + 5.5, y);
-  ctx.quadraticCurveTo(cx, y, cx, y + 5.5);
-  ctx.quadraticCurveTo(cx, y, cx - 5.5, y);
-  ctx.quadraticCurveTo(cx, y, cx, y - 5.5);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawBrandPatternFill(
-  ctx: CanvasRenderingContext2D,
-  iconImg: HTMLImageElement,
+  text: string,
   x: number,
   y: number,
-  w: number,
-  h: number,
-  tileSize = 44,
-  alpha = 0.11
+  maxWidth: number,
+  weight: number | string,
+  maxPx: number,
+  fontFamily: string,
+  align: CanvasTextAlign = "left"
 ) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.globalAlpha = alpha;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  ctx.translate(cx, cy);
-  ctx.rotate(-0.24);
-  const span = Math.max(w, h) * 1.45;
-  const step = tileSize * 1.6;
-  for (let gx = -span / 2; gx < span / 2; gx += step) {
-    for (let gy = -span / 2; gy < span / 2; gy += step) {
-      drawImageContain(ctx, iconImg, gx, gy, tileSize, tileSize);
-    }
+  const clean = text.trim();
+  if (!clean) return;
+  let size = maxPx;
+  ctx.textAlign = align;
+  while (size > 7) {
+    ctx.font = `${weight} ${size}px ${fontFamily}`;
+    if (ctx.measureText(clean).width <= maxWidth) break;
+    size -= 1;
   }
-  ctx.restore();
+  ctx.fillText(clean, x, y, maxWidth);
 }
 
 function drawQrMatrix(
@@ -157,10 +122,7 @@ function slugHandle(name: string): string {
   return clean || "brandstudio";
 }
 
-/**
- * 48-strip 3D Cylindrical Mesh Warp for curved packaging (Coffee Cups & Serum Bottles).
- * Bends horizontal artwork along a cosine arc with subtle horizontal foreshortening & optional taper.
- */
+/** 56-strip 3D Cylindrical Mesh Warp for curved packaging (Coffee Cups & Serum Bottles) */
 function warpCylindrical(
   srcCanvas: HTMLCanvasElement,
   curvePx: number,
@@ -170,26 +132,22 @@ function warpCylindrical(
   const h = srcCanvas.height;
   const out = document.createElement("canvas");
   out.width = w;
-  out.height = h + Math.ceil(Math.abs(curvePx) * 1.4);
+  out.height = h + Math.ceil(Math.abs(curvePx) * 1.35);
   const ctx = out.getContext("2d");
   if (!ctx) return srcCanvas;
 
   const strips = 56;
+  const normMax = Math.sin(Math.PI * 0.44);
   for (let i = 0; i < strips; i++) {
     const t0 = i / strips;
     const t1 = (i + 1) / strips;
     const tm = (t0 + t1) / 2;
-    // Map uniform angle [-PI/2 .. +PI/2] to cosine-foreshortened screen X
     const angle0 = (t0 - 0.5) * Math.PI * 0.88;
     const angle1 = (t1 - 0.5) * Math.PI * 0.88;
-    const normMax = Math.sin(Math.PI * 0.44);
     const dx0 = w * (0.5 + (0.5 * Math.sin(angle0)) / normMax);
     const dx1 = w * (0.5 + (0.5 * Math.sin(angle1)) / normMax);
     const dw = Math.max(1, dx1 - dx0 + 0.8);
-
-    // Downward cylinder curve (highest at edges, lowest in center)
     const dy = curvePx * Math.cos((tm - 0.5) * Math.PI);
-    // Optional slight taper for tapered coffee cup sleeves
     const taperShift = (dx0 - w / 2) * (1 - taperBottomRatio) * 0.5;
 
     ctx.drawImage(
@@ -198,7 +156,7 @@ function warpCylindrical(
       0,
       Math.max(1, (t1 - t0) * w),
       h,
-      dx0 - taperShift * 0.25,
+      dx0 - taperShift * 0.22,
       Math.max(0, dy),
       dw,
       h
@@ -208,11 +166,11 @@ function warpCylindrical(
 }
 
 /**
- * True Photoshop Smart-Object Pixel-Level Luminance Compositor:
- * Preserves 100% of the underlying photograph's real material grain, shadows, palm leaf shadows,
- * cotton weave, and specular highlights across BOTH colored prints AND white/dark inks.
+ * Photoshop Smart-Object Pixel-Level Luminance Compositor:
+ * - Preserves 100% of real paper grain, cotton weave, palm shadows, and studio highlights.
+ * - Soft 2.5px anti-aliased edge feathering prevents harsh digital cutout borders.
  */
-function compositePhotoshopSmartObject(
+function compositeSmartObject(
   ctx: CanvasRenderingContext2D,
   artCanvas: HTMLCanvasElement,
   opts: {
@@ -243,7 +201,6 @@ function compositePhotoshopSmartObject(
         )
       : artCanvas;
 
-  // Rasterize prepared artwork into exact target bounding box
   const fitCanvas = document.createElement("canvas");
   fitCanvas.width = rw;
   fitCanvas.height = rh;
@@ -276,21 +233,20 @@ function compositePhotoshopSmartObject(
   const bg = bgImg.data;
   const art = artImg.data;
 
-  // Compute 92nd percentile luminance of the underlying blank physical surface
+  // Sample 94th percentile highlight luminance of the physical blank material
   const lumSamples: number[] = [];
-  const stride = Math.max(4, Math.floor((rw * rh) / 2500)) * 4;
+  const stride = Math.max(4, Math.floor((rw * rh) / 2400)) * 4;
   for (let i = 0; i < bg.length; i += stride) {
-    const lum = 0.299 * bg[i] + 0.587 * bg[i + 1] + 0.114 * bg[i + 2];
-    lumSamples.push(lum);
+    lumSamples.push(0.299 * bg[i] + 0.587 * bg[i + 1] + 0.114 * bg[i + 2]);
   }
   lumSamples.sort((a, b) => a - b);
   const lHi = Math.max(
-    140,
-    lumSamples[Math.floor(lumSamples.length * 0.92)] || 225
+    145,
+    lumSamples[Math.floor(lumSamples.length * 0.94)] || 228
   );
 
   const feather = opts.featherPx ?? 2.5;
-  const maxOpacity = opts.inkOpacity ?? 0.94;
+  const maxOpacity = opts.inkOpacity ?? 0.92;
 
   for (let py = 0; py < rh; py++) {
     const edgeY = Math.min(py, rh - 1 - py);
@@ -309,12 +265,9 @@ function compositePhotoshopSmartObject(
       const bgB = bg[idx + 2];
       const lum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
-      // Normalized surface shading factor (preserves palm shadows, cotton weave, cup curvature)
-      const lNorm = Math.max(0.28, Math.min(1.06, lum / lHi));
-      // Subtle real specular highlight recapture on brightest pixels
-      const spec = Math.max(0, lum - lHi * 0.93) * 0.32;
+      const lNorm = Math.max(0.28, Math.min(1.05, lum / lHi));
+      const spec = Math.max(0, lum - lHi * 0.94) * 0.34;
 
-      // Blend artwork color modulated by true surface luminance + micro-grain
       const litR = Math.min(255, art[idx] * lNorm + spec);
       const litG = Math.min(255, art[idx + 1] * lNorm + spec);
       const litB = Math.min(255, art[idx + 2] * lNorm + spec);
@@ -326,70 +279,6 @@ function compositePhotoshopSmartObject(
   }
 
   ctx.putImageData(bgImg, rx, ry);
-}
-
-/**
- * Apply Camera Framing & Mood Post-Processing (`studio` | `closeup` | `moody`)
- */
-function applyCameraAndMood(
-  srcCanvas: HTMLCanvasElement,
-  cameraMode: MockupCameraMode,
-  focusPoint: { cx: number; cy: number }
-): HTMLCanvasElement {
-  const W = srcCanvas.width;
-  const H = srcCanvas.height;
-  if (cameraMode === "studio") return srcCanvas;
-
-  const out = document.createElement("canvas");
-  out.width = W;
-  out.height = H;
-  const ctx = out.getContext("2d");
-  if (!ctx) return srcCanvas;
-
-  if (cameraMode === "closeup") {
-    // Editorial 1.38x macro zoom centered cleanly on the hero printed zone
-    const zoom = 1.38;
-    const cropW = W / zoom;
-    const cropH = H / zoom;
-    const sx = Math.max(0, Math.min(W - cropW, W * focusPoint.cx - cropW / 2));
-    const sy = Math.max(0, Math.min(H - cropH, H * focusPoint.cy - cropH / 2));
-    ctx.drawImage(srcCanvas, sx, sy, cropW, cropH, 0, 0, W, H);
-    // Subtle editorial crisp vignette
-    const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.3, W / 2, H / 2, W * 0.65);
-    vig.addColorStop(0, "rgba(0,0,0,0)");
-    vig.addColorStop(1, "rgba(15,12,10,0.14)");
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, W, H);
-    return out;
-  }
-
-  // "moody" — Warm Espresso / Twilight Bar Aesthetic (inspired by NOVA Night Ratio)
-  ctx.drawImage(srcCanvas, 0, 0);
-  // Warm espresso grade
-  ctx.save();
-  ctx.globalCompositeOperation = "multiply";
-  ctx.fillStyle = "rgba(186, 154, 126, 0.34)";
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
-
-  // Dramatic warm directional spotlight + dark perimeter vignette
-  ctx.save();
-  const vig = ctx.createRadialGradient(
-    W * focusPoint.cx,
-    H * focusPoint.cy,
-    W * 0.14,
-    W * focusPoint.cx,
-    H * focusPoint.cy,
-    W * 0.68
-  );
-  vig.addColorStop(0, "rgba(255, 232, 200, 0.08)");
-  vig.addColorStop(0.55, "rgba(18, 12, 8, 0.18)");
-  vig.addColorStop(1, "rgba(10, 7, 5, 0.62)");
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, W, H);
-  ctx.restore();
-
-  return out;
 }
 
 export async function rasterizeLogoToPngDataUrl(
@@ -491,22 +380,23 @@ interface ArtRenderContext {
 }
 
 /**
- * Generates an offscreen print artwork canvas with 5 RADICALLY DIFFERENT design systems:
- * 1. minimal   -> Asymmetric Swiss Left-Aligned Grid (Ginggaanbai / Kinfolk)
- * 2. signature -> Centered Ornamental Crest & 4-Point Star (NOVA / Sukhara)
- * 3. editorial -> Magazine Poster Typography + Rotated Vertical Label (Mola Mola / Jinling)
- * 4. pattern   -> Full Monogram Wrap + Angled Crisp Stamp Label (KorEekChin / Luxury)
- * 5. bold      -> Full-Color / Diagonal Architectural Slash + High-Contrast Reversed Print
+ * Generates razor-sharp `mockups-design.com` studio artwork with strict 13–15% safe margins,
+ * auto-fitted typography (zero cutoff), and 5 genuinely distinct European-studio layout systems:
+ * - minimal:   Swiss Clean (pure ink, left-aligned 2-tone typography, >60% open negative space)
+ * - signature: Editorial Serif / Studio Ferm (pure ink, generous negative space, crisp hairline)
+ * - editorial: Bold Condensed Display (pure ink, oversized typographic statement + corner mark)
+ * - pattern:   #MOCKGLOW Grid (square color accent thumbnail + vertical rule + clean sans hierarchy)
+ * - bold:      Full-Object Studio Dye (edge-to-edge brand color + crisp reversed Swiss typography)
  */
-function createPackagingArtCanvas(
+function createMockupsDesignArt(
   w: number,
   h: number,
   variant: MockupDesignVariant,
   a: ArtRenderContext,
   opts?: {
-    compact?: boolean;
-    subtitle?: string;
+    specLabel?: string;
     footerText?: string;
+    compact?: boolean;
   }
 ): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -515,204 +405,624 @@ function createPackagingArtCanvas(
   const ctx = c.getContext("2d");
   if (!ctx) return c;
 
-  const pad = Math.round(Math.min(w, h) * (opts?.compact ? 0.08 : 0.1));
-  const sub = opts?.subtitle ?? a.shortTagline;
-  const foot = opts?.footerText ?? `@${a.handle}  ·  www.${a.handle}.com`;
+  const padX = Math.round(w * (opts?.compact ? 0.13 : 0.14));
+  const padY = Math.round(h * (opts?.compact ? 0.12 : 0.13));
+  const innerW = w - padX * 2;
+  const innerH = h - padY * 2;
+  const spec = opts?.specLabel ?? `ESTD. ${a.year}`;
+  const foot = opts?.footerText ?? `www.${a.handle}.com`;
 
   if (variant === "minimal") {
-    // 1. SWISS LEFT-ALIGNED ASYMMETRIC GRID (Zero centered clutter!)
-    // Top-left crisp logo
-    drawImageContain(ctx, a.imgFull, pad, pad, w * 0.34, h * 0.24);
-    // Top-right index number
-    ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.55;
-    ctx.font = `600 ${Math.max(10, Math.round(h * 0.042))}px monospace`;
-    ctx.textAlign = "right";
-    ctx.fillText(`01 / ${a.year}`, w - pad, pad + Math.round(h * 0.055));
+    // 1. SWISS CLEAN (Mockups-Design "Free Mailer Box" / "MONO PARK" DNA)
+    // Pure ink directly on material — zero pasted boxes!
+    drawImageContain(ctx, a.imgFull, padX, padY, innerW * 0.34, innerH * 0.24);
 
-    // Fine Swiss hairline rule across lower third
-    const ruleY = h * 0.68;
+    // Micro corner spec top-right
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.5;
+    drawFittedText(
+      ctx,
+      spec,
+      w - padX,
+      padY + Math.max(10, Math.round(innerH * 0.06)),
+      innerW * 0.42,
+      600,
+      Math.max(9, Math.round(innerH * 0.048)),
+      "monospace",
+      "right"
+    );
+
+    // Crisp 2-tone left-aligned typographic block (Primary Accent + Dark Charcoal)
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = a.primary;
+    drawFittedText(
+      ctx,
+      a.brandName,
+      padX,
+      padY + innerH * 0.62,
+      innerW,
+      800,
+      Math.max(14, Math.round(innerH * 0.12)),
+      a.headFont,
+      "left"
+    );
+
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.82;
+    drawFittedText(
+      ctx,
+      a.shortTagline,
+      padX,
+      padY + innerH * 0.74,
+      innerW,
+      500,
+      Math.max(10, Math.round(innerH * 0.062)),
+      a.bodyFont,
+      "left"
+    );
+
+    // Ultra-fine hairline + micro footer
     ctx.strokeStyle = a.dark;
-    ctx.globalAlpha = 0.22;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(pad, ruleY);
-    ctx.lineTo(w - pad, ruleY);
-    ctx.stroke();
-
-    // Bottom-left crisp brand typography
-    ctx.textAlign = "left";
-    ctx.globalAlpha = 0.92;
-    ctx.fillStyle = a.dark;
-    ctx.font = `700 ${Math.max(12, Math.round(h * 0.068))}px ${a.headFont}`;
-    ctx.fillText(a.brandUpper.slice(0, 18), pad, ruleY + Math.round(h * 0.105));
-
-    ctx.globalAlpha = 0.62;
-    ctx.font = `500 ${Math.max(9, Math.round(h * 0.04))}px ${a.bodyFont}`;
-    ctx.fillText(sub.slice(0, 28), pad, ruleY + Math.round(h * 0.175));
-
-    ctx.globalAlpha = 0.55;
-    ctx.font = `500 ${Math.max(8, Math.round(h * 0.034))}px monospace`;
-    ctx.fillText(foot.slice(0, 32), pad, h - pad * 0.7);
-  } else if (variant === "signature") {
-    // 2. LUXURY CREST & DOUBLE FRAME + 4-POINT STAR (NOVA / Sukhara / Jinling)
-    ctx.strokeStyle = a.primary;
-    ctx.globalAlpha = 0.38;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(pad * 0.65, pad * 0.65, w - pad * 1.3, h - pad * 1.3);
-    ctx.globalAlpha = 0.2;
+    ctx.globalAlpha = 0.18;
     ctx.lineWidth = 1;
-    ctx.strokeRect(pad * 0.85, pad * 0.85, w - pad * 1.7, h - pad * 1.7);
-
-    // Subtle oversized watermark in lower right
-    ctx.save();
-    ctx.globalAlpha = 0.06;
-    drawImageContain(ctx, a.iconFull, w * 0.48, h * 0.38, w * 0.6, h * 0.6);
-    ctx.restore();
-
-    ctx.globalAlpha = 0.72;
-    ctx.fillStyle = a.primary;
-    ctx.font = `600 ${Math.max(9, Math.round(h * 0.038))}px monospace`;
-    ctx.textAlign = "center";
-    ctx.fillText(`ESTD. ${a.year}  ✦  SIGNATURE EDITION`, w / 2, pad + Math.round(h * 0.06));
-
-    ctx.globalAlpha = 0.96;
-    drawImageContain(ctx, a.imgFull, w * 0.22, h * 0.26, w * 0.56, h * 0.34);
-
-    drawStarDivider(ctx, w / 2, h * 0.66, w * 0.24, a.primary, 0.72);
-
-    ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.84;
-    ctx.font = `600 ${Math.max(10, Math.round(h * 0.048))}px ${a.bodyFont}`;
-    ctx.fillText(sub.slice(0, 28), w / 2, h * 0.75);
-
-    ctx.globalAlpha = 0.58;
-    ctx.font = `500 ${Math.max(8, Math.round(h * 0.034))}px monospace`;
-    ctx.fillText(foot.slice(0, 34), w / 2, h - pad * 0.95);
-  } else if (variant === "editorial") {
-    // 3. MAGAZINE POSTER TYPOGRAPHY + VERTICAL ROTATED SIDE-TEXT
-    // Left vertical accent stripe
-    ctx.fillStyle = a.primary;
-    ctx.fillRect(0, 0, Math.max(6, Math.round(w * 0.025)), h);
-
-    // Oversized bold 2-line display typography taking top 58%
-    ctx.textAlign = "left";
-    ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.92;
-    const bigSize = Math.max(20, Math.round(h * 0.145));
-    ctx.font = `900 ${bigSize}px ${a.headFont}`;
-    const words = a.brandUpper.split(/\s+/);
-    const line1 = words[0] || a.brandUpper.slice(0, 10);
-    const line2 = words.slice(1).join(" ") || sub.split(/\s+/).slice(0, 2).join(" ").toUpperCase();
-    ctx.fillText(line1.slice(0, 12), pad * 1.1, pad + bigSize * 0.95);
-    ctx.fillStyle = a.primary;
-    ctx.fillText(line2.slice(0, 14), pad * 1.1, pad + bigSize * 1.98);
-
-    // Rotated vertical side metadata on right edge
-    ctx.save();
-    ctx.translate(w - pad * 0.65, h / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.45;
-    ctx.textAlign = "center";
-    ctx.font = `600 ${Math.max(8, Math.round(h * 0.034))}px monospace`;
-    ctx.fillText(`BRAND IDENTITY  ·  ESTD. ${a.year}  ·  @${a.handle}`, 0, 0);
-    ctx.restore();
-
-    // Bottom bar: tagline left + crisp logo anchored bottom-right
-    ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.72;
-    ctx.textAlign = "left";
-    ctx.font = `500 ${Math.max(9, Math.round(h * 0.042))}px ${a.bodyFont}`;
-    ctx.fillText(sub.slice(0, 26), pad * 1.1, h - pad * 1.05);
-
-    ctx.globalAlpha = 0.96;
-    drawImageContain(ctx, a.imgFull, w - pad * 1.4 - w * 0.28, h - pad - h * 0.24, w * 0.28, h * 0.24);
-  } else if (variant === "pattern") {
-    // 4. FULL-BLEED MONOGRAM PATTERN WRAP + ANGLED DIE-CUT STAMP LABEL
-    drawBrandPatternFill(ctx, a.iconFull, 0, 0, w, h, Math.max(22, Math.round(Math.min(w, h) * 0.14)), 0.13);
-
-    // Crisp framed sticker label in center-bottom
-    const lw = w * 0.66;
-    const lh = h * 0.56;
-    const lx = (w - lw) / 2;
-    const ly = (h - lh) / 2;
-
-    ctx.save();
-    ctx.shadowColor = "rgba(15,23,42,0.16)";
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 6;
-    drawRoundedRect(ctx, lx, ly, lw, lh, 12);
-    ctx.fillStyle = "#FCFBF8";
-    ctx.fill();
-    ctx.restore();
-
-    ctx.strokeStyle = a.primary;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = 1.5;
-    drawRoundedRect(ctx, lx + 7, ly + 7, lw - 14, lh - 14, 8);
+    ctx.beginPath();
+    ctx.moveTo(padX, padY + innerH * 0.85);
+    ctx.lineTo(w - padX, padY + innerH * 0.85);
     ctx.stroke();
 
-    ctx.globalAlpha = 0.96;
-    drawImageContain(ctx, a.imgFull, lx + lw * 0.16, ly + lh * 0.14, lw * 0.68, lh * 0.48);
+    ctx.globalAlpha = 0.52;
+    drawFittedText(
+      ctx,
+      foot,
+      padX,
+      padY + innerH * 0.96,
+      innerW * 0.7,
+      500,
+      Math.max(8, Math.round(innerH * 0.044)),
+      "monospace",
+      "left"
+    );
+    // Tiny brand square badge bottom-right (exact MONO PARK detail)
+    const sq = Math.max(7, Math.round(innerH * 0.042));
+    ctx.fillStyle = a.primary;
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(w - padX - sq, padY + innerH - sq, sq, sq);
+  } else if (variant === "signature") {
+    // 2. EDITORIAL QUIET LUXURY (Mockups-Design "BRANCHIA" / "STUDIO FERM" DNA)
+    // Pure ink, >60% open negative space, centered refined precision
+    ctx.globalAlpha = 0.94;
+    drawImageContain(
+      ctx,
+      a.imgFull,
+      padX + innerW * 0.2,
+      padY + innerH * 0.16,
+      innerW * 0.6,
+      innerH * 0.36
+    );
+
+    // Single whisper-thin horizontal rule
+    ctx.strokeStyle = a.dark;
+    ctx.globalAlpha = 0.24;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - innerW * 0.18, padY + innerH * 0.61);
+    ctx.lineTo(w / 2 + innerW * 0.18, padY + innerH * 0.61);
+    ctx.stroke();
 
     ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.76;
-    ctx.textAlign = "center";
-    ctx.font = `600 ${Math.max(9, Math.round(lh * 0.095))}px ${a.bodyFont}`;
-    ctx.fillText(sub.slice(0, 24), w / 2, ly + lh * 0.76);
+    ctx.globalAlpha = 0.88;
+    drawFittedText(
+      ctx,
+      a.brandUpper,
+      w / 2,
+      padY + innerH * 0.74,
+      innerW * 0.86,
+      700,
+      Math.max(11, Math.round(innerH * 0.075)),
+      a.headFont,
+      "center"
+    );
+
     ctx.globalAlpha = 0.55;
-    ctx.font = `600 ${Math.max(8, Math.round(lh * 0.075))}px monospace`;
-    ctx.fillText(`@${a.handle}  ·  ${a.year}`, w / 2, ly + lh * 0.89);
+    drawFittedText(
+      ctx,
+      `${spec}  ·  ${foot}`,
+      w / 2,
+      padY + innerH * 0.92,
+      innerW * 0.9,
+      500,
+      Math.max(8, Math.round(innerH * 0.042)),
+      "monospace",
+      "center"
+    );
+  } else if (variant === "editorial") {
+    // 3. BOLD CONDENSED DISPLAY (Mockups-Design "Folded T-Shirt" / "Tile Card" DNA)
+    // Pure ink, massive crisp display wordmark + tight leading + anchored corner mark
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.92;
+    const words = a.brandUpper.split(/\s+/);
+    const l1 = words[0] || a.brandUpper;
+    const l2 = words.slice(1).join(" ") || a.shortTagline.toUpperCase();
+
+    drawFittedText(
+      ctx,
+      l1,
+      padX,
+      padY + innerH * 0.3,
+      innerW,
+      900,
+      Math.max(20, Math.round(innerH * 0.24)),
+      a.headFont,
+      "left"
+    );
+    ctx.fillStyle = a.primary;
+    drawFittedText(
+      ctx,
+      l2,
+      padX,
+      padY + innerH * 0.54,
+      innerW,
+      800,
+      Math.max(14, Math.round(innerH * 0.14)),
+      a.headFont,
+      "left"
+    );
+
+    // Bottom row: micro specs left, anchored brand mark right
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.58;
+    drawFittedText(
+      ctx,
+      spec,
+      padX,
+      padY + innerH * 0.86,
+      innerW * 0.52,
+      600,
+      Math.max(8, Math.round(innerH * 0.045)),
+      "monospace",
+      "left"
+    );
+    drawFittedText(
+      ctx,
+      foot,
+      padX,
+      padY + innerH * 0.96,
+      innerW * 0.56,
+      500,
+      Math.max(8, Math.round(innerH * 0.042)),
+      "monospace",
+      "left"
+    );
+
+    ctx.globalAlpha = 0.94;
+    drawImageContain(
+      ctx,
+      a.imgFull,
+      w - padX - innerW * 0.32,
+      padY + innerH * 0.7,
+      innerW * 0.32,
+      innerH * 0.28
+    );
+  } else if (variant === "pattern") {
+    // 4. #MOCKGLOW EDITORIAL GRID (Square Color Thumbnail + Vertical Rule + Sans Hierarchy)
+    // Inspired directly by the #MOCKGLOW set on mockups-design.com!
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.55;
+    drawFittedText(
+      ctx,
+      `#${a.handle.toUpperCase()}`,
+      padX,
+      padY + Math.max(9, Math.round(innerH * 0.055)),
+      innerW * 0.5,
+      700,
+      Math.max(8, Math.round(innerH * 0.045)),
+      "monospace",
+      "left"
+    );
+
+    // Crisp brand-colored editorial thumbnail square on left-middle
+    const thumbSize = Math.min(innerW * 0.42, innerH * 0.48);
+    const thumbY = padY + innerH * 0.2;
+    const grad = ctx.createLinearGradient(padX, thumbY, padX + thumbSize, thumbY + thumbSize);
+    grad.addColorStop(0, a.primary);
+    grad.addColorStop(1, a.secondary);
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = grad;
+    ctx.fillRect(padX, thumbY, thumbSize, thumbSize);
+    drawImageContain(
+      ctx,
+      a.pickLogo(a.primary),
+      padX + thumbSize * 0.18,
+      thumbY + thumbSize * 0.18,
+      thumbSize * 0.64,
+      thumbSize * 0.64
+    );
+
+    // Vertical hairline + structured sans copy on right
+    const rx = padX + thumbSize + Math.max(10, Math.round(innerW * 0.06));
+    const rw = w - padX - rx;
+    ctx.strokeStyle = a.primary;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rx - Math.max(5, Math.round(innerW * 0.03)), thumbY);
+    ctx.lineTo(rx - Math.max(5, Math.round(innerW * 0.03)), thumbY + thumbSize);
+    ctx.stroke();
+
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.92;
+    drawFittedText(
+      ctx,
+      a.brandUpper,
+      rx,
+      thumbY + thumbSize * 0.34,
+      rw,
+      800,
+      Math.max(11, Math.round(innerH * 0.085)),
+      a.headFont,
+      "left"
+    );
+    ctx.globalAlpha = 0.68;
+    drawFittedText(
+      ctx,
+      a.shortTagline,
+      rx,
+      thumbY + thumbSize * 0.6,
+      rw,
+      500,
+      Math.max(9, Math.round(innerH * 0.052)),
+      a.bodyFont,
+      "left"
+    );
+    ctx.globalAlpha = 0.52;
+    drawFittedText(
+      ctx,
+      spec,
+      rx,
+      thumbY + thumbSize * 0.88,
+      rw,
+      600,
+      Math.max(8, Math.round(innerH * 0.042)),
+      "monospace",
+      "left"
+    );
+
+    // Bottom palette bar + URL
+    const barY = padY + innerH * 0.86;
+    a.palette.slice(0, 4).forEach((col, i) => {
+      ctx.fillStyle = col.hex;
+      ctx.globalAlpha = 0.9;
+      ctx.fillRect(padX + i * 16, barY, 12, 4);
+    });
+    ctx.fillStyle = a.dark;
+    ctx.globalAlpha = 0.52;
+    drawFittedText(
+      ctx,
+      foot,
+      w - padX,
+      barY + 5,
+      innerW * 0.55,
+      500,
+      Math.max(8, Math.round(innerH * 0.04)),
+      "monospace",
+      "right"
+    );
   } else {
-    // 5. BOLD ARCHITECTURAL COLOR-BLOCK + DIAGONAL ACCENT SLASH (High-Contrast Reversed)
+    // 5. FULL-OBJECT STUDIO DYE (Mockups-Design Olive Bottle / Cobalt Card / Lime Box)
+    // Edge-to-edge dyed surface + crisp reversed white Swiss layout with generous 14% margins
     ctx.fillStyle = a.primary;
     ctx.fillRect(0, 0, w, h);
-
-    // Subtle diagonal darker/secondary architectural slash
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(w * 0.58, 0);
-    ctx.lineTo(w, 0);
-    ctx.lineTo(w, h);
-    ctx.lineTo(w * 0.34, h);
-    ctx.closePath();
-    ctx.fillStyle = a.dark;
-    ctx.globalAlpha = 0.18;
-    ctx.fill();
-    ctx.restore();
-
-    // Subtle oversized reversed watermark icon
-    ctx.save();
-    ctx.globalAlpha = 0.07;
-    drawImageContain(ctx, a.iconWhite, w * 0.45, h * 0.25, w * 0.65, h * 0.65);
-    ctx.restore();
 
     const ink = getReadableTextColor(a.primary);
     const revLogo = a.pickLogo(a.primary);
 
     ctx.fillStyle = ink;
-    ctx.globalAlpha = 0.74;
-    ctx.textAlign = "center";
-    ctx.font = `600 ${Math.max(9, Math.round(h * 0.038))}px monospace`;
-    ctx.fillText(`ESTD. ${a.year}  ✦  ${a.brandUpper.slice(0, 14)}`, w / 2, pad + Math.round(h * 0.055));
+    ctx.globalAlpha = 0.65;
+    drawFittedText(
+      ctx,
+      spec,
+      padX,
+      padY + Math.max(9, Math.round(innerH * 0.055)),
+      innerW * 0.5,
+      600,
+      Math.max(8, Math.round(innerH * 0.044)),
+      "monospace",
+      "left"
+    );
 
-    ctx.globalAlpha = 0.96;
-    drawImageContain(ctx, revLogo, w * 0.2, h * 0.24, w * 0.6, h * 0.38);
+    ctx.globalAlpha = 0.95;
+    drawImageContain(
+      ctx,
+      revLogo,
+      padX + innerW * 0.18,
+      padY + innerH * 0.2,
+      innerW * 0.64,
+      innerH * 0.36
+    );
 
-    drawStarDivider(ctx, w / 2, h * 0.68, w * 0.24, ink, 0.52);
+    ctx.strokeStyle = ink;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, padY + innerH * 0.68);
+    ctx.lineTo(w - padX, padY + innerH * 0.68);
+    ctx.stroke();
 
     ctx.fillStyle = ink;
-    ctx.globalAlpha = 0.9;
-    ctx.font = `800 ${Math.max(11, Math.round(h * 0.056))}px ${a.headFont}`;
-    ctx.fillText(sub.slice(0, 26).toUpperCase(), w / 2, h * 0.78);
-
-    ctx.globalAlpha = 0.7;
-    ctx.font = `500 ${Math.max(8, Math.round(h * 0.034))}px monospace`;
-    ctx.fillText(foot.slice(0, 32), w / 2, h - pad * 0.8);
+    ctx.globalAlpha = 0.92;
+    drawFittedText(
+      ctx,
+      a.brandUpper,
+      padX,
+      padY + innerH * 0.82,
+      innerW * 0.6,
+      700,
+      Math.max(11, Math.round(innerH * 0.072)),
+      a.headFont,
+      "left"
+    );
+    ctx.globalAlpha = 0.68;
+    drawFittedText(
+      ctx,
+      foot,
+      w - padX,
+      padY + innerH * 0.82,
+      innerW * 0.42,
+      500,
+      Math.max(8, Math.round(innerH * 0.042)),
+      "monospace",
+      "right"
+    );
   }
 
   return c;
+}
+
+/**
+ * Renders `mockups-design.com`-style Seamless Light-Gray Studio Duo / Multi-Item Scenes!
+ * Gives every mockup a genuinely different 2nd photographic studio composition (Front+Back, Duo Cups, 3-Bottle Trio, etc.).
+ */
+function renderSeamlessDuoScene(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sceneKey: MockupSceneKey,
+  variant: MockupDesignVariant,
+  a: ArtRenderContext
+) {
+  // Signature mockups-design.com clean light studio seamless backdrop (#F3F4F6 -> #E3E5E9)
+  const bg = ctx.createRadialGradient(W * 0.42, H * 0.36, 80, W * 0.5, H * 0.5, W * 0.72);
+  bg.addColorStop(0, "#F5F6F8");
+  bg.addColorStop(1, "#DFE2E7");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle floor horizon line
+  const floorGrad = ctx.createLinearGradient(0, H * 0.72, 0, H);
+  floorGrad.addColorStop(0, "rgba(15,23,42,0.03)");
+  floorGrad.addColorStop(1, "rgba(15,23,42,0.08)");
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, H * 0.72, W, H * 0.28);
+
+  if (sceneKey === "business-card") {
+    // Front + Back Angled Pair on Ceramic/Seamless Studio (exact mockups-design.com DNA!)
+    const cw = 460;
+    const ch = 285;
+    const backArt = createMockupsDesignArt(cw, ch, "bold", a, {
+      specLabel: "85 × 55 MM",
+      footerText: `@${a.handle}`,
+    });
+    const frontArt = createMockupsDesignArt(
+      cw,
+      ch,
+      variant === "bold" ? "minimal" : variant,
+      a,
+      {
+        specLabel: `ESTD. ${a.year}`,
+        footerText: `hello@${a.handle}.com`,
+      }
+    );
+
+    // Back Card (angled -9 deg, upper-left)
+    ctx.save();
+    ctx.translate(W * 0.37, H * 0.44);
+    ctx.rotate(-0.15);
+    ctx.shadowColor = "rgba(15,23,42,0.22)";
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetX = -16;
+    ctx.shadowOffsetY = 22;
+    drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, 4);
+    ctx.fillStyle = a.primary;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.drawImage(backArt, -cw / 2, -ch / 2);
+    ctx.restore();
+
+    // Front Card (angled +6 deg, lower-right overlapping)
+    ctx.save();
+    ctx.translate(W * 0.62, H * 0.57);
+    ctx.rotate(0.1);
+    ctx.shadowColor = "rgba(15,23,42,0.24)";
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetX = -18;
+    ctx.shadowOffsetY = 26;
+    drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, 4);
+    ctx.fillStyle = "#FCFBF9";
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.drawImage(frontArt, -cw / 2, -ch / 2);
+    ctx.restore();
+    return;
+  }
+
+  if (sceneKey === "coffee-cup") {
+    // Duo Paper Cups (White Matte + Brand-Colored Cup side-by-side — mockups-design.com style!)
+    const drawStudioCup = (
+      cx: number,
+      baseY: number,
+      cupH: number,
+      topW: number,
+      botW: number,
+      bodyColor: string,
+      artVariant: MockupDesignVariant
+    ) => {
+      // Hard directional studio shadow bottom-left
+      ctx.save();
+      ctx.fillStyle = "rgba(15,23,42,0.16)";
+      ctx.filter = "blur(14px)";
+      ctx.beginPath();
+      ctx.ellipse(cx - 26, baseY + 6, botW * 0.72, 18, -0.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Cup body trapezoid
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx - topW / 2, baseY - cupH);
+      ctx.lineTo(cx + topW / 2, baseY - cupH);
+      ctx.lineTo(cx + botW / 2, baseY);
+      ctx.lineTo(cx - botW / 2, baseY);
+      ctx.closePath();
+      ctx.fillStyle = bodyColor;
+      ctx.fill();
+      ctx.clip();
+
+      // Cylindrical artwork wrapped onto cup
+      const art = createMockupsDesignArt(260, 240, artVariant, a, {
+        compact: true,
+        specLabel: "8OZ · 240ML",
+        footerText: `@${a.handle}`,
+      });
+      const warped = warpCylindrical(art, 12, botW / topW);
+      ctx.drawImage(
+        warped,
+        cx - topW * 0.46,
+        baseY - cupH * 0.78,
+        topW * 0.92,
+        cupH * 0.62
+      );
+
+      // Realistic 3D cylindrical studio lighting overlay
+      const cyl = ctx.createLinearGradient(cx - topW / 2, 0, cx + topW / 2, 0);
+      cyl.addColorStop(0, "rgba(0,0,0,0.2)");
+      cyl.addColorStop(0.26, "rgba(255,255,255,0.22)");
+      cyl.addColorStop(0.65, "rgba(0,0,0,0.03)");
+      cyl.addColorStop(1, "rgba(0,0,0,0.26)");
+      ctx.fillStyle = cyl;
+      ctx.fillRect(cx - topW / 2, baseY - cupH, topW, cupH);
+      ctx.restore();
+
+      // Matte black plastic lid
+      ctx.save();
+      drawRoundedRect(ctx, cx - topW * 0.54, baseY - cupH - 30, topW * 1.08, 32, 8);
+      ctx.fillStyle = "#1D1F23";
+      ctx.fill();
+      drawRoundedRect(ctx, cx - topW * 0.48, baseY - cupH - 52, topW * 0.96, 26, 6);
+      ctx.fillStyle = "#26292E";
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawStudioCup(W * 0.37, H * 0.77, 390, 250, 178, "#FAF9F6", variant === "bold" ? "minimal" : variant);
+    drawStudioCup(W * 0.64, H * 0.79, 410, 260, 184, a.primary, "bold");
+    return;
+  }
+
+  if (sceneKey === "serum-bottle") {
+    // 3-Bottle Cosmetic Stone Trio (exact mockups-design.com screenshot layout!)
+    // Travertine stone slab at bottom
+    ctx.fillStyle = "#D8CEBF";
+    ctx.fillRect(0, H * 0.76, W, H * 0.24);
+    ctx.fillStyle = "rgba(0,0,0,0.08)";
+    ctx.fillRect(0, H * 0.76, W, 6);
+
+    const drawBottle = (
+      cx: number,
+      baseY: number,
+      bw: number,
+      bh: number,
+      bodyHex: string,
+      capH: number,
+      artVar: MockupDesignVariant,
+      vol: string
+    ) => {
+      // Contact shadow
+      ctx.save();
+      ctx.fillStyle = "rgba(15,23,42,0.18)";
+      ctx.filter = "blur(10px)";
+      ctx.beginPath();
+      ctx.ellipse(cx - 10, baseY + 4, bw * 0.6, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Cap
+      drawRoundedRect(ctx, cx - bw * 0.26, baseY - bh - capH, bw * 0.52, capH + 8, 8);
+      ctx.fillStyle = "#1C1E22";
+      ctx.fill();
+
+      // Cylindrical Bottle Body
+      ctx.save();
+      drawRoundedRect(ctx, cx - bw / 2, baseY - bh, bw, bh, 24);
+      ctx.fillStyle = bodyHex;
+      ctx.fill();
+      ctx.clip();
+
+      const art = createMockupsDesignArt(200, 280, artVar, a, {
+        compact: true,
+        specLabel: vol,
+        footerText: `${a.brandUpper.slice(0, 12)}`,
+      });
+      const warped = warpCylindrical(art, 8, 1);
+      ctx.drawImage(warped, cx - bw * 0.44, baseY - bh * 0.84, bw * 0.88, bh * 0.72);
+
+      // Soft-touch cylindrical lighting
+      const cyl = ctx.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0);
+      cyl.addColorStop(0, "rgba(0,0,0,0.16)");
+      cyl.addColorStop(0.28, "rgba(255,255,255,0.24)");
+      cyl.addColorStop(0.7, "rgba(0,0,0,0.02)");
+      cyl.addColorStop(1, "rgba(0,0,0,0.22)");
+      ctx.fillStyle = cyl;
+      ctx.fillRect(cx - bw / 2, baseY - bh, bw, bh);
+      ctx.restore();
+    };
+
+    drawBottle(W * 0.31, H * 0.76, 168, 360, "#F7F6F3", 78, variant === "bold" ? "minimal" : variant, "250 ML");
+    drawBottle(W * 0.5, H * 0.76, 174, 320, a.primary, 62, "bold", "150 ML");
+    drawBottle(W * 0.69, H * 0.76, 168, 370, "#F7F6F3", 86, "signature", "200 ML");
+    return;
+  }
+
+  // Default Clean Studio Duo Pair (Front White/Natural + Brand-Colored Companion)
+  const cw = 390;
+  const ch = 460;
+  const artLeft = createMockupsDesignArt(cw, ch, variant === "bold" ? "minimal" : variant, a);
+  const artRight = createMockupsDesignArt(cw, ch, "bold", a);
+
+  // Left Light Piece
+  ctx.save();
+  ctx.shadowColor = "rgba(15,23,42,0.18)";
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetX = -14;
+  ctx.shadowOffsetY = 22;
+  drawRoundedRect(ctx, W * 0.16, H * 0.2, cw, ch, 10);
+  ctx.fillStyle = "#FCFBF9";
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.drawImage(artLeft, W * 0.16, H * 0.2);
+  ctx.restore();
+
+  // Right Brand-Colored Piece
+  ctx.save();
+  ctx.shadowColor = "rgba(15,23,42,0.22)";
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetX = -14;
+  ctx.shadowOffsetY = 24;
+  drawRoundedRect(ctx, W * 0.53, H * 0.24, cw, ch, 10);
+  ctx.fillStyle = a.primary;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.drawImage(artRight, W * 0.53, H * 0.24);
+  ctx.restore();
 }
 
 export async function renderInstantPromptMockup(
@@ -750,7 +1060,7 @@ export async function renderInstantPromptMockup(
   const iconSource = (project.iconLogo ?? project.logo).variants;
 
   const sceneKey = options?.sceneKey ?? detectPhotoScene(prompt);
-  const variant: MockupDesignVariant = options?.variant ?? "signature";
+  const variant: MockupDesignVariant = options?.variant ?? "minimal";
   const cameraMode: MockupCameraMode = options?.cameraMode ?? "studio";
 
   const [imgFull, imgWhite, imgBlack, iconFull, iconWhite] = await Promise.all([
@@ -787,6 +1097,12 @@ export async function renderInstantPromptMockup(
     palette: project.palette,
   };
 
+  // --- SCENE MODE: "duo" (Clean mockups-design.com Seamless Multi-Item Studio!) ---
+  if (cameraMode === "duo" && sceneKey !== "laptop-desk" && sceneKey !== "smartphone-ui" && sceneKey !== "menu-standee" && sceneKey !== "sticker-sheet") {
+    renderSeamlessDuoScene(ctx, W, H, sceneKey, variant, artCtx);
+    return canvas.toDataURL("image/jpeg", 0.93);
+  }
+
   const photoSrc = PHOTO_SRCS[sceneKey];
   let bgPhoto: HTMLImageElement | null = null;
   if (photoSrc) {
@@ -797,33 +1113,35 @@ export async function renderInstantPromptMockup(
     }
   }
 
-  // ==================== 1. COFFEE CUP (48-Strip 3D Cylindrical Warp + Pixel Luminance) ====================
+  // ==================== 1. COFFEE CUP ====================
   if (sceneKey === "coffee-cup" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = createPackagingArtCanvas(340, 240, variant, artCtx, {
+    const art = createMockupsDesignArt(320, 230, variant, artCtx, {
       compact: true,
-      footerText: `@${handle}  ·  8OZ`,
+      specLabel: "8OZ · 240ML",
+      footerText: `@${handle}`,
     });
-    compositePhotoshopSmartObject(ctx, art, {
+    compositeSmartObject(ctx, art, {
       x: W * 0.394,
       y: H * 0.484,
       w: W * 0.212,
       h: H * 0.238,
-      cylindricalCurve: 14,
+      cylindricalCurve: 13,
       taperBottomRatio: 0.9,
       trapezoidMask: { topInset: 0, bottomInset: 18 },
-      featherPx: 3,
+      featherPx: 2.5,
       inkOpacity: variant === "bold" ? 0.93 : 0.9,
     });
   }
 
-  // ==================== 2. TAKEAWAY BOX (Pixel Luminance Smart Object) ====================
+  // ==================== 2. TAKEAWAY BOX ====================
   else if (sceneKey === "takeaway-box" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = createPackagingArtCanvas(520, 510, variant, artCtx, {
-      footerText: `@${handle}  ·  HANDCRAFTED`,
+    const art = createMockupsDesignArt(520, 510, variant, artCtx, {
+      specLabel: `180 × 130 MM`,
+      footerText: `@${handle}  ·  ESTD. ${year}`,
     });
-    compositePhotoshopSmartObject(ctx, art, {
+    compositeSmartObject(ctx, art, {
       x: W * 0.315,
       y: H * 0.258,
       w: W * 0.37,
@@ -833,13 +1151,14 @@ export async function renderInstantPromptMockup(
     });
   }
 
-  // ==================== 3. BOUTIQUE BAG (Pixel Luminance Smart Object) ====================
+  // ==================== 3. BOUTIQUE BAG ====================
   else if (sceneKey === "tote-bag" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = createPackagingArtCanvas(560, 520, variant, artCtx, {
-      footerText: `@${handle}  ·  www.${handle}.com  ·  ESTD. ${year}`,
+    const art = createMockupsDesignArt(560, 520, variant, artCtx, {
+      specLabel: `ESTD. ${year}`,
+      footerText: `www.${handle}.com`,
     });
-    compositePhotoshopSmartObject(ctx, art, {
+    compositeSmartObject(ctx, art, {
       x: W * 0.287,
       y: H * 0.268,
       w: W * 0.426,
@@ -849,222 +1168,51 @@ export async function renderInstantPromptMockup(
     });
   }
 
-  // ==================== 4. SERUM BOTTLE (3D Cylindrical Warp + Skincare Label Specs) ====================
+  // ==================== 4. SERUM BOTTLE ====================
   else if (sceneKey === "serum-bottle" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = document.createElement("canvas");
-    art.width = 240;
-    art.height = 340;
-    const actx = art.getContext("2d");
-    if (actx) {
-      if (variant === "bold") {
-        actx.fillStyle = dark;
-        actx.fillRect(0, 0, 240, 340);
-        actx.fillStyle = primary;
-        actx.fillRect(0, 0, 240, 12);
-        drawImageContain(actx, imgWhite, 42, 34, 156, 78);
-        drawStarDivider(actx, 120, 134, 72, secondary, 0.75);
-        actx.fillStyle = "#FFFFFF";
-        actx.textAlign = "center";
-        actx.font = `700 16px ${headFont}`;
-        actx.fillText("NOCTURNE ELIXIR", 120, 174);
-        actx.globalAlpha = 0.72;
-        actx.font = `400 11px ${bodyFont}`;
-        actx.fillText("Pure Cold-Pressed Botanical", 120, 200);
-        actx.fillText(shortTagline.slice(0, 22), 120, 220);
-        actx.globalAlpha = 0.85;
-        actx.font = `600 12px monospace`;
-        actx.fillText("30 ml  e  1.0 fl.oz.", 120, 294);
-        actx.globalAlpha = 0.55;
-        actx.font = `500 10px monospace`;
-        actx.fillText(`${brandUpper.slice(0, 14)} · THAILAND`, 120, 318);
-      } else if (variant === "minimal") {
-        // Swiss Left-Aligned Aesop-inspired Botanical Label
-        drawImageContain(actx, imgFull, 22, 24, 96, 54);
-        actx.strokeStyle = dark;
-        actx.globalAlpha = 0.28;
-        actx.beginPath();
-        actx.moveTo(22, 96);
-        actx.lineTo(218, 96);
-        actx.stroke();
-        actx.globalAlpha = 0.92;
-        actx.fillStyle = dark;
-        actx.textAlign = "left";
-        actx.font = `700 17px ${headFont}`;
-        actx.fillText("Botanical", 22, 134);
-        actx.fillText("Essence", 22, 158);
-        actx.globalAlpha = 0.65;
-        actx.font = `400 11px ${bodyFont}`;
-        actx.fillText("Concentrated Serum", 22, 190);
-        actx.fillText("For Daily Ritual", 22, 208);
-        actx.globalAlpha = 0.78;
-        actx.font = `600 11px monospace`;
-        actx.fillText("30 mL   1.0 fl oz", 22, 304);
-      } else if (variant === "editorial") {
-        // Big Vertical Number + Modern Apothecary Layout
-        actx.fillStyle = primary;
-        actx.fillRect(0, 0, 14, 340);
-        actx.fillStyle = primary;
-        actx.textAlign = "left";
-        actx.font = `900 42px ${headFont}`;
-        actx.fillText("01", 28, 64);
-        drawImageContain(actx, imgFull, 110, 24, 108, 56);
-        actx.fillStyle = dark;
-        actx.font = `700 15px ${headFont}`;
-        actx.fillText(brandUpper.slice(0, 14), 28, 132);
-        actx.globalAlpha = 0.68;
-        actx.font = `500 11px ${bodyFont}`;
-        actx.fillText(shortTagline.slice(0, 22), 28, 156);
-        actx.globalAlpha = 0.25;
-        actx.fillRect(28, 178, 184, 1.5);
-        actx.globalAlpha = 0.72;
-        actx.font = `500 10.5px monospace`;
-        actx.fillText("PURE EXTRACT · 100%", 28, 212);
-        actx.fillText("30 ML  /  1.0 FL.OZ.", 28, 304);
-      } else if (variant === "pattern") {
-        drawBrandPatternFill(actx, iconFull, 0, 0, 240, 340, 30, 0.11);
-        drawRoundedRect(actx, 22, 40, 196, 260, 10);
-        actx.fillStyle = "rgba(252,249,244,0.94)";
-        actx.fill();
-        drawImageContain(actx, imgFull, 56, 62, 128, 72);
-        drawStarDivider(actx, 120, 158, 58, primary, 0.7);
-        actx.fillStyle = dark;
-        actx.textAlign = "center";
-        actx.font = `700 14px ${headFont}`;
-        actx.fillText("PURE ESSENCE", 120, 194);
-        actx.font = `600 11px monospace`;
-        actx.fillText("30 ml · 1.0 fl.oz.", 120, 268);
-      } else {
-        // Signature Sukhara Label
-        actx.fillStyle = primary;
-        actx.fillRect(0, 0, 240, 10);
-        drawImageContain(actx, imgFull, 44, 28, 152, 76);
-        drawStarDivider(actx, 120, 126, 70, primary, 0.65);
-        actx.fillStyle = dark;
-        actx.textAlign = "center";
-        actx.font = `700 15px ${headFont}`;
-        actx.fillText("SIGNATURE ESSENCE", 120, 166);
-        actx.globalAlpha = 0.68;
-        actx.font = `400 11px ${bodyFont}`;
-        actx.fillText("Botanical Blend · Pure Extract", 120, 192);
-        actx.fillText(shortTagline.slice(0, 22), 120, 212);
-        actx.globalAlpha = 0.25;
-        actx.fillRect(36, 252, 168, 1);
-        actx.globalAlpha = 0.8;
-        actx.font = `600 12px monospace`;
-        actx.fillText("30 ml  e  1.0 fl.oz.", 120, 286);
-        actx.globalAlpha = 0.55;
-        actx.font = `500 10px monospace`;
-        actx.fillText(`${brandUpper.slice(0, 14)} · THAILAND`, 120, 310);
-      }
-    }
-
-    compositePhotoshopSmartObject(ctx, art, {
+    const art = createMockupsDesignArt(220, 320, variant, artCtx, {
+      compact: true,
+      specLabel: "30 ML · 1.0 FL.OZ.",
+      footerText: `THAILAND`,
+    });
+    compositeSmartObject(ctx, art, {
       x: W * 0.436,
       y: H * 0.525,
       w: W * 0.132,
       h: H * 0.25,
-      cylindricalCurve: 12,
+      cylindricalCurve: 11,
       featherPx: 2.5,
       inkOpacity: 0.92,
     });
   }
 
-  // ==================== 5. APPAREL TEE (Cotton Weave Luminance Compositing) ====================
+  // ==================== 5. APPAREL TEE ====================
   else if (sceneKey === "apparel-tee" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = document.createElement("canvas");
-    art.width = 420;
-    art.height = 420;
-    const actx = art.getContext("2d");
-    if (actx) {
-      if (variant === "minimal") {
-        // Left-chest quiet studio embroidery (Ginggaanbai)
-        drawImageContain(actx, imgFull, 235, 36, 130, 82);
-        actx.fillStyle = dark;
-        actx.globalAlpha = 0.58;
-        actx.font = `600 11px monospace`;
-        actx.textAlign = "center";
-        actx.fillText(`ESTD. ${year}`, 300, 136);
-      } else if (variant === "editorial") {
-        // Giant editorial back/front typography statement
-        actx.fillStyle = dark;
-        actx.textAlign = "left";
-        actx.font = `900 48px ${headFont}`;
-        actx.fillText(brandUpper.slice(0, 10), 28, 92);
-        actx.fillStyle = primary;
-        actx.font = `800 22px ${headFont}`;
-        actx.fillText(shortTagline.slice(0, 24).toUpperCase(), 28, 132);
-        actx.fillStyle = dark;
-        actx.globalAlpha = 0.25;
-        actx.fillRect(28, 152, 364, 1.5);
-        actx.globalAlpha = 0.94;
-        drawImageContain(actx, imgFull, 28, 178, 130, 82);
-        actx.textAlign = "right";
-        actx.globalAlpha = 0.62;
-        actx.font = `600 12px monospace`;
-        actx.fillText(`COLLECTION ${year}`, 392, 212);
-        actx.fillText(`@${handle}`, 392, 236);
-      } else if (variant === "pattern") {
-        // Framed Graphic Box Print on Chest
-        drawRoundedRect(actx, 54, 34, 312, 312, 16);
-        actx.strokeStyle = primary;
-        actx.lineWidth = 2.5;
-        actx.stroke();
-        actx.save();
-        actx.clip();
-        drawBrandPatternFill(actx, iconFull, 54, 34, 312, 312, 42, 0.14);
-        actx.restore();
-        drawImageContain(actx, imgFull, 118, 98, 184, 128);
-        actx.fillStyle = dark;
-        actx.textAlign = "center";
-        actx.font = `700 14px monospace`;
-        actx.fillText(`${brandUpper.slice(0, 14)} · ${year}`, 210, 296);
-      } else if (variant === "bold") {
-        // Full-Width Chest Color Banner Print with Cotton Texture Recapture
-        drawRoundedRect(actx, 22, 68, 376, 204, 12);
-        actx.fillStyle = primary;
-        actx.fill();
-        const ink = getReadableTextColor(primary);
-        drawImageContain(actx, pickLogo(primary), 110, 92, 200, 112);
-        actx.fillStyle = ink;
-        actx.textAlign = "center";
-        actx.font = `700 14px ${headFont}`;
-        actx.fillText(shortTagline.slice(0, 26).toUpperCase(), 210, 240);
-      } else {
-        // Signature NOVA Centered Chest Lockup
-        drawImageContain(actx, imgFull, 100, 32, 220, 136);
-        drawStarDivider(actx, 210, 198, 105, primary, 0.72);
-        actx.fillStyle = dark;
-        actx.textAlign = "center";
-        actx.globalAlpha = 0.8;
-        actx.font = `700 16px ${headFont}`;
-        actx.fillText(shortTagline.toUpperCase(), 210, 236);
-        actx.globalAlpha = 0.56;
-        actx.font = `600 12px monospace`;
-        actx.fillText(`ESTD. ${year}  ·  ${brandUpper} STUDIO`, 210, 266);
-      }
-    }
-
-    compositePhotoshopSmartObject(ctx, art, {
+    const art = createMockupsDesignArt(420, 400, variant, artCtx, {
+      specLabel: `260GSM COTTON`,
+      footerText: `@${handle}`,
+    });
+    compositeSmartObject(ctx, art, {
       x: W * 0.34,
       y: H * 0.28,
       w: W * 0.32,
-      h: H * 0.46,
-      featherPx: 2,
-      inkOpacity: 0.9,
+      h: H * 0.44,
+      featherPx: 2.5,
+      inkOpacity: 0.89,
     });
   }
 
-  // ==================== 6. BARISTA APRON (Canvas Weave Luminance Compositing) ====================
+  // ==================== 6. BARISTA APRON ====================
   else if (sceneKey === "barista-apron" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    // Chest bib artwork
-    const bibArt = createPackagingArtCanvas(300, 220, variant === "bold" ? "signature" : variant, artCtx, {
+    const art = createMockupsDesignArt(300, 220, variant, artCtx, {
       compact: true,
-      footerText: `ESTD. ${year}`,
+      specLabel: `ESTD. ${year}`,
+      footerText: `@${handle}`,
     });
-    compositePhotoshopSmartObject(ctx, bibArt, {
+    compositeSmartObject(ctx, art, {
       x: W * 0.39,
       y: H * 0.33,
       w: W * 0.22,
@@ -1072,45 +1220,18 @@ export async function renderInstantPromptMockup(
       featherPx: 2.5,
       inkOpacity: 0.9,
     });
-
-    // Pocket treatment for Bold / Pattern / Signature
-    if (variant === "bold" || variant === "pattern") {
-      const pocketArt = document.createElement("canvas");
-      pocketArt.width = 280;
-      pocketArt.height = 160;
-      const pctx = pocketArt.getContext("2d");
-      if (pctx) {
-        if (variant === "bold") {
-          pctx.fillStyle = primary;
-          pctx.fillRect(0, 0, 280, 160);
-          pctx.fillStyle = getReadableTextColor(primary);
-          pctx.textAlign = "center";
-          pctx.font = `700 14px monospace`;
-          pctx.fillText(`ESTD. ${year} · @${handle}`, 140, 88);
-        } else {
-          drawBrandPatternFill(pctx, iconFull, 0, 0, 280, 160, 32, 0.16);
-        }
-      }
-      compositePhotoshopSmartObject(ctx, pocketArt, {
-        x: W * 0.39,
-        y: H * 0.602,
-        w: W * 0.224,
-        h: H * 0.184,
-        featherPx: 3,
-        inkOpacity: 0.88,
-      });
-    }
   }
 
-  // ==================== 7. STOREFRONT LIGHTBOX SIGN (Circular Mask + Backlit Glow) ====================
+  // ==================== 7. STOREFRONT LIGHTBOX SIGN ====================
   else if (sceneKey === "storefront-sign" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
     const rad = W * 0.172;
-    const art = createPackagingArtCanvas(460, 460, variant, artCtx, {
+    const art = createMockupsDesignArt(460, 460, variant, artCtx, {
       compact: true,
-      footerText: `ESTD. ${year}`,
+      specLabel: `ESTD. ${year}`,
+      footerText: `@${handle}`,
     });
-    compositePhotoshopSmartObject(ctx, art, {
+    compositeSmartObject(ctx, art, {
       x: W * 0.498 - rad,
       y: H * 0.5 - rad,
       w: rad * 2,
@@ -1121,13 +1242,14 @@ export async function renderInstantPromptMockup(
     });
   }
 
-  // ==================== 8. BUSINESS CARD (Exact Top Card + Cotton & Palm Shadow Recapture) ====================
+  // ==================== 8. BUSINESS CARD ====================
   else if (sceneKey === "business-card" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = createPackagingArtCanvas(560, 350, variant, artCtx, {
-      footerText: `hello@${handle}.com  ·  www.${handle}.com`,
+    const art = createMockupsDesignArt(560, 350, variant, artCtx, {
+      specLabel: "85 × 55 MM",
+      footerText: `hello@${handle}.com`,
     });
-    compositePhotoshopSmartObject(ctx, art, {
+    compositeSmartObject(ctx, art, {
       x: W * 0.308,
       y: H * 0.298,
       w: W * 0.382,
@@ -1137,59 +1259,15 @@ export async function renderInstantPromptMockup(
     });
   }
 
-  // ==================== 9. LANYARD STAFF ID BADGE (PVC Card Luminance Recapture) ====================
+  // ==================== 9. LANYARD STAFF ID BADGE ====================
   else if (sceneKey === "lanyard-badge" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
-    const art = document.createElement("canvas");
-    art.width = 260;
-    art.height = 400;
-    const actx = art.getContext("2d");
-    if (actx) {
-      const isDarkBadge = variant === "bold";
-      if (isDarkBadge) {
-        actx.fillStyle = dark;
-        actx.fillRect(0, 0, 260, 400);
-        actx.fillStyle = primary;
-        actx.fillRect(0, 386, 260, 14);
-      } else if (variant === "pattern") {
-        drawBrandPatternFill(actx, iconFull, 0, 0, 260, 400, 30, 0.1);
-      } else if (variant === "editorial") {
-        actx.fillStyle = primary;
-        actx.fillRect(0, 0, 260, 170);
-      } else if (variant === "signature") {
-        actx.fillStyle = primary;
-        actx.fillRect(0, 56, 260, 7);
-      }
-
-      const topIsDark = isDarkBadge || variant === "editorial";
-      const mainInk = isDarkBadge ? "#FFFFFF" : dark;
-      drawImageContain(
-        actx,
-        topIsDark ? pickLogo(variant === "editorial" ? primary : dark) : imgFull,
-        62,
-        74,
-        136,
-        76
-      );
-
-      actx.fillStyle = mainInk;
-      actx.textAlign = variant === "minimal" ? "left" : "center";
-      const tx = variant === "minimal" ? 26 : 130;
-      actx.font = `700 16px ${headFont}`;
-      actx.fillText("CREATIVE LEAD", tx, 224);
-      actx.globalAlpha = 0.68;
-      actx.font = `500 11.5px ${bodyFont}`;
-      actx.fillText(brandName.slice(0, 18), tx, 248);
-      actx.font = `600 10px monospace`;
-      actx.fillText(`ID: ${year}-001  ·  STUDIO`, tx, 272);
-
-      actx.globalAlpha = 0.78;
-      for (let i = 0; i < 26; i++) {
-        actx.fillRect(28 + i * 7.8, 326, i % 3 === 0 ? 4 : 2, 32);
-      }
-    }
-
-    compositePhotoshopSmartObject(ctx, art, {
+    const art = createMockupsDesignArt(260, 400, variant, artCtx, {
+      compact: true,
+      specLabel: `ID ${year}-001`,
+      footerText: `STUDIO TEAM`,
+    });
+    compositeSmartObject(ctx, art, {
       x: W * 0.408,
       y: H * 0.418,
       w: W * 0.183,
@@ -1200,7 +1278,7 @@ export async function renderInstantPromptMockup(
     });
   }
 
-  // ==================== 10. LAPTOP WEBSITE HERO (5 Distinct Website UIs) ====================
+  // ==================== 10. LAPTOP WEBSITE HERO ====================
   else if (sceneKey === "laptop-desk" && bgPhoto) {
     drawImageCover(ctx, bgPhoto, W, H);
     const sx = W * 0.301;
@@ -1219,10 +1297,6 @@ export async function renderInstantPromptMockup(
 
     ctx.fillStyle = pageBg;
     ctx.fillRect(sx, sy, sw, sh);
-
-    if (variant === "pattern") {
-      drawBrandPatternFill(ctx, iconFull, sx, sy, sw, sh, 36, 0.055);
-    }
 
     const navY = sy + 20;
     const navH = 32;
@@ -1249,147 +1323,73 @@ export async function renderInstantPromptMockup(
     ctx.font = `600 8.5px ${bodyFont}`;
     ctx.fillText("Explore", sx + sw - 46, navY + 19);
 
-    if (variant === "editorial") {
-      // 50/50 Editorial Split Magazine Website
-      const halfW = sw / 2;
-      const bodyY = navY + navH;
-      const bodyH = sh - (navH + 20);
-      ctx.fillStyle = primary;
-      ctx.fillRect(sx + halfW, bodyY, halfW, bodyH);
-      drawImageContain(ctx, pickLogo(primary), sx + halfW + 46, bodyY + bodyH / 2 - 48, halfW - 92, 96);
+    const heroY = navY + navH + 22;
+    const leftX = sx + 22;
+    ctx.fillStyle = isDarkSite ? secondary : primary;
+    drawFittedText(ctx, `ESTD. ${year} · OFFICIAL EXPERIENCE`, leftX, heroY + 10, sw * 0.48, 700, 8.5, "monospace", "left");
+    ctx.fillStyle = pageInk;
+    drawFittedText(ctx, brandName, leftX, heroY + 38, sw * 0.48, 800, 22, headFont, "left");
+    ctx.fillStyle = isDarkSite ? "rgba(255,255,255,0.85)" : "#334155";
+    drawFittedText(ctx, shortTagline, leftX, heroY + 58, sw * 0.48, 600, 11.5, bodyFont, "left");
 
-      const leftX = sx + 24;
-      ctx.fillStyle = primary;
-      ctx.font = `700 8.5px monospace`;
+    const desc = (project.description || "Modern brand identity crafted for timeless clarity.").trim();
+    ctx.fillStyle = mutedInk;
+    drawFittedText(ctx, desc.slice(0, 44), leftX, heroY + 78, sw * 0.48, 400, 9, bodyFont, "left");
+    drawFittedText(ctx, desc.slice(44, 88), leftX, heroY + 91, sw * 0.48, 400, 9, bodyFont, "left");
+
+    drawRoundedRect(ctx, leftX, heroY + 106, 78, 24, 6);
+    ctx.fillStyle = primary;
+    ctx.fill();
+    ctx.fillStyle = getReadableTextColor(primary);
+    ctx.font = `600 9.5px ${bodyFont}`;
+    ctx.textAlign = "center";
+    ctx.fillText("Get Started", leftX + 39, heroY + 121);
+
+    const cardX = sx + sw * 0.56;
+    const cardY = heroY - 4;
+    const cardW = sw * 0.4;
+    const cardH = 148;
+    const cardGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    cardGrad.addColorStop(0, primary);
+    cardGrad.addColorStop(1, isDarkSite ? secondary : dark);
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 12);
+    ctx.fillStyle = cardGrad;
+    ctx.fill();
+    drawImageContain(ctx, imgWhite, cardX + cardW * 0.2, cardY + 26, cardW * 0.6, 72);
+
+    const swBarW = cardW - 28;
+    const swBarY = cardY + cardH - 22;
+    project.palette.slice(0, 5).forEach((c, idx) => {
+      const segW = swBarW / Math.min(5, project.palette.length);
+      ctx.fillStyle = c.hex;
+      ctx.fillRect(cardX + 14 + idx * segW, swBarY, segW, 7);
+    });
+
+    const stripY = sy + sh - 48;
+    ctx.fillStyle = isDarkSite ? "rgba(255,255,255,0.05)" : "#FFFFFF";
+    ctx.fillRect(sx, stripY, sw, 48);
+    [
+      { num: "01", title: "Brand Identity" },
+      { num: "02", title: "Signature Craft" },
+      { num: "03", title: "Experience" },
+    ].forEach((p, idx) => {
+      const px = sx + 22 + idx * (sw / 3);
       ctx.textAlign = "left";
-      ctx.fillText(`ESTD. ${year} · EDITORIAL`, leftX, bodyY + 48);
-      ctx.fillStyle = dark;
-      ctx.font = `800 24px ${headFont}`;
-      ctx.fillText(brandName.slice(0, 15), leftX, bodyY + 80);
-      ctx.fillStyle = "#475569";
-      ctx.font = `500 11px ${bodyFont}`;
-      ctx.fillText(shortTagline.slice(0, 26), leftX, bodyY + 104);
-      drawRoundedRect(ctx, leftX, bodyY + 132, 88, 26, 6);
-      ctx.fillStyle = dark;
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.textAlign = "center";
-      ctx.font = `600 9.5px ${bodyFont}`;
-      ctx.fillText("Explore Now", leftX + 44, bodyY + 148);
-    } else if (variant === "minimal") {
-      // Ultra-Clean Centered SaaS / Studio Hero
-      const bodyY = navY + navH;
-      ctx.fillStyle = primary;
-      ctx.textAlign = "center";
-      ctx.font = `700 8.5px monospace`;
-      ctx.fillText(`ESTD. ${year}  ✦  ${brandUpper}`, sx + sw / 2, bodyY + 48);
-      ctx.fillStyle = dark;
-      ctx.font = `800 28px ${headFont}`;
-      ctx.fillText(shortTagline.slice(0, 26), sx + sw / 2, bodyY + 86);
-      ctx.fillStyle = "#64748B";
-      ctx.font = `400 10px ${bodyFont}`;
-      ctx.fillText((project.description || "Crafted for timeless clarity.").slice(0, 54), sx + sw / 2, bodyY + 112);
-      drawRoundedRect(ctx, sx + sw / 2 - 48, bodyY + 132, 96, 26, 13);
-      ctx.fillStyle = dark;
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = `600 9.5px ${bodyFont}`;
-      ctx.fillText("Start Project", sx + sw / 2, bodyY + 148);
-    } else {
-      const heroY = navY + navH + 22;
-      const leftX = sx + 22;
       ctx.fillStyle = isDarkSite ? secondary : primary;
-      ctx.font = `700 8.5px monospace`;
-      ctx.textAlign = "left";
-      ctx.fillText(`ESTD. ${year}  ·  OFFICIAL EXPERIENCE`, leftX, heroY + 10);
+      ctx.font = `700 8px monospace`;
+      ctx.fillText(p.num, px, stripY + 18);
       ctx.fillStyle = pageInk;
-      ctx.font = `800 22px ${headFont}`;
-      ctx.fillText(brandName.slice(0, 18), leftX, heroY + 38);
-      ctx.fillStyle = isDarkSite ? "rgba(255,255,255,0.85)" : "#334155";
-      ctx.font = `600 11.5px ${bodyFont}`;
-      ctx.fillText(shortTagline.slice(0, 30), leftX, heroY + 58);
-
-      const desc = (
-        project.description ||
-        "Modern brand identity crafted for timeless clarity and memorable customer experience."
-      ).trim();
-      ctx.fillStyle = mutedInk;
-      ctx.font = `400 9px ${bodyFont}`;
-      ctx.fillText(desc.slice(0, 44), leftX, heroY + 78);
-      ctx.fillText(desc.slice(44, 88), leftX, heroY + 91);
-
-      drawRoundedRect(ctx, leftX, heroY + 106, 78, 24, 6);
-      ctx.fillStyle = primary;
-      ctx.fill();
-      ctx.fillStyle = getReadableTextColor(primary);
       ctx.font = `600 9.5px ${bodyFont}`;
-      ctx.textAlign = "center";
-      ctx.fillText("Get Started", leftX + 39, heroY + 121);
-
-      drawRoundedRect(ctx, leftX + 86, heroY + 106, 72, 24, 6);
-      ctx.strokeStyle = isDarkSite ? "rgba(255,255,255,0.28)" : "rgba(15,23,42,0.22)";
-      ctx.stroke();
-      ctx.fillStyle = pageInk;
-      ctx.fillText("Learn More", leftX + 122, heroY + 121);
-
-      const cardX = sx + sw * 0.56;
-      const cardY = heroY - 4;
-      const cardW = sw * 0.4;
-      const cardH = 148;
-      const cardGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
-      cardGrad.addColorStop(0, primary);
-      cardGrad.addColorStop(1, isDarkSite ? secondary : dark);
-      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 12);
-      ctx.fillStyle = cardGrad;
-      ctx.fill();
-      drawImageContain(ctx, imgWhite, cardX + cardW * 0.2, cardY + 26, cardW * 0.6, 72);
-
-      const swBarW = cardW - 28;
-      const swBarY = cardY + cardH - 22;
-      project.palette.slice(0, 5).forEach((c, idx) => {
-        const segW = swBarW / Math.min(5, project.palette.length);
-        ctx.fillStyle = c.hex;
-        ctx.fillRect(cardX + 14 + idx * segW, swBarY, segW, 7);
-      });
-
-      const stripY = sy + sh - 48;
-      ctx.fillStyle = isDarkSite ? "rgba(255,255,255,0.05)" : "#FFFFFF";
-      ctx.fillRect(sx, stripY, sw, 48);
-      ctx.strokeStyle = isDarkSite ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)";
-      ctx.beginPath();
-      ctx.moveTo(sx, stripY);
-      ctx.lineTo(sx + sw, stripY);
-      ctx.stroke();
-
-      [
-        { num: "01", title: "Brand Identity" },
-        { num: "02", title: "Signature Craft" },
-        { num: "03", title: "Experience" },
-      ].forEach((p, idx) => {
-        const px = sx + 22 + idx * (sw / 3);
-        ctx.textAlign = "left";
-        ctx.fillStyle = isDarkSite ? secondary : primary;
-        ctx.font = `700 8px monospace`;
-        ctx.fillText(p.num, px, stripY + 18);
-        ctx.fillStyle = pageInk;
-        ctx.font = `600 9.5px ${bodyFont}`;
-        ctx.fillText(p.title, px, stripY + 33);
-      });
-    }
-
-    const glare = ctx.createLinearGradient(sx, sy, sx + sw * 0.6, sy + sh);
-    glare.addColorStop(0, "rgba(255,255,255,0.09)");
-    glare.addColorStop(0.5, "rgba(255,255,255,0)");
-    ctx.fillStyle = glare;
-    ctx.fillRect(sx, sy, sw, sh);
+      ctx.fillText(p.title, px, stripY + 33);
+    });
     ctx.restore();
   }
 
   // ==================== 11. MENU A4 & ACRYLIC QR STANDEE ====================
   else if (sceneKey === "menu-standee") {
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, "#E7DFD3");
-    bgGrad.addColorStop(1, "#D4C8B8");
+    const bgGrad = ctx.createRadialGradient(W * 0.45, H * 0.4, 80, W * 0.5, H * 0.5, W * 0.72);
+    bgGrad.addColorStop(0, "#F3F1ED");
+    bgGrad.addColorStop(1, "#DED9D0");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
@@ -1397,55 +1397,29 @@ export async function renderInstantPromptMockup(
     const my = 72;
     const mw = 520;
     const mh = 704;
-    const menuBg =
-      variant === "bold" ? primary : variant === "minimal" ? "#FAF8F4" : "#F6EFE4";
-    const menuInk =
-      variant === "bold" ? getReadableTextColor(primary) : dark;
+    const menuBg = variant === "bold" ? primary : "#FAF8F4";
+    const menuInk = variant === "bold" ? getReadableTextColor(primary) : dark;
 
     ctx.save();
-    ctx.shadowColor = "rgba(20,16,12,0.22)";
-    ctx.shadowBlur = 36;
-    ctx.shadowOffsetX = 14;
+    ctx.shadowColor = "rgba(15,23,42,0.18)";
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetX = -12;
     ctx.shadowOffsetY = 20;
-    drawRoundedRect(ctx, mx, my, mw, mh, 10);
+    drawRoundedRect(ctx, mx, my, mw, mh, 6);
     ctx.fillStyle = menuBg;
     ctx.fill();
     ctx.restore();
 
-    ctx.save();
-    drawRoundedRect(ctx, mx, my, mw, mh, 10);
-    ctx.clip();
-
-    if (variant === "pattern") {
-      drawBrandPatternFill(ctx, iconFull, mx, my, mw, mh, 40, 0.055);
-    }
-    if (variant === "editorial") {
-      ctx.fillStyle = primary;
-      ctx.fillRect(mx, my, mw, 168);
-    }
-
-    ctx.strokeStyle = variant === "bold" ? menuInk : primary;
-    ctx.globalAlpha = 0.3;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(mx + 22, my + 22, mw - 44, mh - 44);
-    ctx.globalAlpha = 1;
-
-    const headerIsBrand = variant === "bold" || variant === "editorial";
-    const headerInk = headerIsBrand ? getReadableTextColor(primary) : menuInk;
-
     drawImageContain(
       ctx,
-      headerIsBrand ? pickLogo(primary) : imgFull,
-      mx + mw / 2 - 68,
-      my + 42,
-      136,
-      72
+      variant === "bold" ? pickLogo(primary) : imgFull,
+      mx + mw / 2 - 64,
+      my + 44,
+      128,
+      68
     );
-    ctx.fillStyle = headerInk;
-    ctx.textAlign = "center";
-    ctx.font = `700 18px ${headFont}`;
-    ctx.fillText("SIGNATURE MENU", mx + mw / 2, my + 144);
-    drawStarDivider(ctx, mx + mw / 2, my + 162, 110, headerIsBrand ? headerInk : primary, 0.65);
+    ctx.fillStyle = menuInk;
+    drawFittedText(ctx, "SIGNATURE MENU", mx + mw / 2, my + 146, mw - 100, 700, 17, headFont, "center");
 
     const menuCols = [
       {
@@ -1472,17 +1446,16 @@ export async function renderInstantPromptMockup(
 
     menuCols.forEach((col, cIdx) => {
       const colX = mx + 44 + cIdx * 228;
-      let curY = my + 210;
+      let curY = my + 206;
       ctx.textAlign = "left";
       ctx.fillStyle = variant === "bold" ? menuInk : primary;
       ctx.font = `700 11px monospace`;
       ctx.fillText(col.heading, colX, curY);
-      curY += 26;
-
+      curY += 28;
       col.items.forEach(([item, price]) => {
         ctx.fillStyle = menuInk;
         ctx.globalAlpha = 0.88;
-        ctx.font = `600 12px ${bodyFont}`;
+        ctx.font = `500 12px ${bodyFont}`;
         ctx.textAlign = "left";
         ctx.fillText(item, colX, curY);
         ctx.textAlign = "right";
@@ -1491,61 +1464,38 @@ export async function renderInstantPromptMockup(
         curY += 38;
       });
     });
+    ctx.globalAlpha = 1;
 
-    ctx.globalAlpha = 0.65;
-    ctx.fillStyle = menuInk;
-    ctx.textAlign = "center";
-    ctx.font = `500 10px monospace`;
-    ctx.fillText(`OPEN DAILY 08:00 – 20:00  ·  @${handle}`, mx + mw / 2, my + mh - 46);
-    ctx.restore();
-
-    // Right: Frosted Acrylic QR Standee
+    // Right: Minimalist Acrylic QR Standee
     const qx = 760;
     const qy = 178;
     const qw = 350;
     const qh = 490;
-
     ctx.save();
-    ctx.shadowColor = "rgba(20,16,12,0.28)";
+    ctx.shadowColor = "rgba(15,23,42,0.22)";
     ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 14;
-    drawRoundedRect(ctx, qx - 24, qy + qh - 14, qw + 48, 52, 10);
-    ctx.fillStyle = "#3A281E";
+    drawRoundedRect(ctx, qx - 20, qy + qh - 14, qw + 40, 48, 8);
+    ctx.fillStyle = "#262320";
+    ctx.fill();
+    drawRoundedRect(ctx, qx, qy, qw, qh, 14);
+    ctx.fillStyle = "#FFFFFF";
     ctx.fill();
     ctx.restore();
 
-    ctx.save();
-    ctx.shadowColor = "rgba(20,16,12,0.16)";
-    ctx.shadowBlur = 26;
-    ctx.shadowOffsetX = 10;
-    ctx.shadowOffsetY = 12;
-    drawRoundedRect(ctx, qx, qy, qw, qh, 18);
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.98)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
-
-    drawRoundedRect(ctx, qx + 18, qy + 18, qw - 36, 10, 5);
+    drawImageContain(ctx, imgFull, qx + qw / 2 - 60, qy + 42, 120, 64);
+    drawQrMatrix(ctx, qx + qw / 2 - 90, qy + 138, 180, dark);
     ctx.fillStyle = primary;
-    ctx.fill();
-    drawImageContain(ctx, imgFull, qx + qw / 2 - 64, qy + 44, 128, 68);
-    drawQrMatrix(ctx, qx + qw / 2 - 92, qy + 142, 184, dark);
-    ctx.fillStyle = primary;
-    ctx.textAlign = "center";
-    ctx.font = `700 15px ${headFont}`;
-    ctx.fillText("SCAN FOR E-MENU", qx + qw / 2, qy + 372);
+    drawFittedText(ctx, "SCAN FOR E-MENU", qx + qw / 2, qy + 368, qw - 48, 700, 14, headFont, "center");
     ctx.fillStyle = "#64748B";
-    ctx.font = `500 11px monospace`;
-    ctx.fillText(`@${handle} · FREE WI-FI`, qx + qw / 2, qy + 402);
+    drawFittedText(ctx, `@${handle}`, qx + qw / 2, qy + 396, qw - 48, 500, 11, "monospace", "center");
   }
 
-  // ==================== 12. SMARTPHONE MOBILE APP / IG PROFILE ====================
+  // ==================== 12. SMARTPHONE MOBILE UI ====================
   else if (sceneKey === "smartphone-ui") {
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, "#E5E3DF");
-    bgGrad.addColorStop(1, "#CFCBC4");
+    const bgGrad = ctx.createRadialGradient(W * 0.45, H * 0.4, 80, W * 0.5, H * 0.5, W * 0.72);
+    bgGrad.addColorStop(0, "#F3F4F6");
+    bgGrad.addColorStop(1, "#DFE2E7");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
@@ -1555,16 +1505,13 @@ export async function renderInstantPromptMockup(
     const py = (H - ph) / 2;
 
     ctx.save();
-    ctx.shadowColor = "rgba(15,23,42,0.35)";
-    ctx.shadowBlur = 45;
-    ctx.shadowOffsetX = 18;
+    ctx.shadowColor = "rgba(15,23,42,0.28)";
+    ctx.shadowBlur = 42;
+    ctx.shadowOffsetX = -16;
     ctx.shadowOffsetY = 24;
     drawRoundedRect(ctx, px, py, pw, ph, 52);
     ctx.fillStyle = "#18191D";
     ctx.fill();
-    ctx.strokeStyle = "#4B4E57";
-    ctx.lineWidth = 3;
-    ctx.stroke();
     ctx.restore();
 
     const sx = px + 14;
@@ -1575,70 +1522,24 @@ export async function renderInstantPromptMockup(
     drawRoundedRect(ctx, sx, sy, sw, sh, 40);
     ctx.clip();
 
-    if (variant === "bold" || variant === "editorial") {
-      const g = ctx.createLinearGradient(sx, sy, sx, sy + sh);
-      g.addColorStop(0, primary);
-      g.addColorStop(1, variant === "editorial" ? secondary : dark);
-      ctx.fillStyle = g;
+    if (variant === "bold") {
+      ctx.fillStyle = primary;
       ctx.fillRect(sx, sy, sw, sh);
-
-      if (variant === "editorial") {
-        drawRoundedRect(ctx, sx, sy + sh * 0.56, sw, sh * 0.48, 32);
-        ctx.fillStyle = light;
-        ctx.fill();
-        drawImageContain(ctx, pickLogo(primary), sx + sw / 2 - 80, sy + 145, 160, 120);
-        ctx.fillStyle = dark;
-        ctx.textAlign = "center";
-        ctx.font = `800 22px ${headFont}`;
-        ctx.fillText(brandUpper.slice(0, 14), sx + sw / 2, sy + sh * 0.65);
-        ctx.fillStyle = "#475569";
-        ctx.font = `500 12px ${bodyFont}`;
-        ctx.fillText(shortTagline.slice(0, 28), sx + sw / 2, sy + sh * 0.7);
-        drawRoundedRect(ctx, sx + 48, sy + sh - 110, sw - 96, 46, 23);
-        ctx.fillStyle = primary;
-        ctx.fill();
-        ctx.fillStyle = getReadableTextColor(primary);
-        ctx.font = `700 13px ${bodyFont}`;
-        ctx.fillText("Explore Brand", sx + sw / 2, sy + sh - 82);
-      } else {
-        const ink = getReadableTextColor(primary);
-        ctx.fillStyle = ink;
-        ctx.textAlign = "center";
-        ctx.font = `600 11px monospace`;
-        ctx.globalAlpha = 0.72;
-        ctx.fillText(`ESTD. ${year}  ✦  MOBILE APP`, sx + sw / 2, sy + 110);
-        ctx.globalAlpha = 0.96;
-        drawImageContain(ctx, pickLogo(primary), sx + sw / 2 - 90, sy + 180, 180, 130);
-        ctx.font = `800 28px ${headFont}`;
-        ctx.fillText(brandUpper.slice(0, 14), sx + sw / 2, sy + 380);
-        ctx.globalAlpha = 0.82;
-        ctx.font = `500 13px ${bodyFont}`;
-        ctx.fillText(shortTagline.slice(0, 28), sx + sw / 2, sy + 414);
-        drawRoundedRect(ctx, sx + 48, sy + sh - 125, sw - 96, 48, 24);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.globalAlpha = 0.96;
-        ctx.fill();
-        ctx.fillStyle = dark;
-        ctx.font = `700 14px ${bodyFont}`;
-        ctx.fillText("Get Started", sx + sw / 2, sy + sh - 96);
-      }
+      const ink = getReadableTextColor(primary);
+      ctx.fillStyle = ink;
+      drawImageContain(ctx, pickLogo(primary), sx + sw / 2 - 84, sy + 185, 168, 120);
+      drawFittedText(ctx, brandUpper, sx + sw / 2, sy + 375, sw - 48, 800, 24, headFont, "center");
+      drawFittedText(ctx, shortTagline, sx + sw / 2, sy + 410, sw - 48, 500, 12, bodyFont, "center");
     } else {
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(sx, sy, sw, sh);
       ctx.fillStyle = "#0F172A";
-      ctx.font = `700 12px ${bodyFont}`;
-      ctx.textAlign = "left";
-      ctx.fillText("9:41", sx + 26, sy + 32);
-      ctx.textAlign = "center";
-      ctx.font = `700 14px ${bodyFont}`;
-      ctx.fillText(`@${handle}`, sx + sw / 2, sy + 64);
-
+      drawFittedText(ctx, `@${handle}`, sx + sw / 2, sy + 64, sw - 60, 700, 14, bodyFont, "center");
       ctx.beginPath();
       ctx.arc(sx + 58, sy + 118, 34, 0, Math.PI * 2);
       ctx.fillStyle = primary;
       ctx.fill();
       drawImageContain(ctx, iconWhite, sx + 34, sy + 94, 48, 48);
-
       [
         ["50", "Posts"],
         ["24.8K", "Followers"],
@@ -1653,61 +1554,14 @@ export async function renderInstantPromptMockup(
         ctx.font = `400 10px ${bodyFont}`;
         ctx.fillText(lbl, tx, sy + 130);
       });
-
-      ctx.textAlign = "left";
       ctx.fillStyle = "#0F172A";
-      ctx.font = `700 13px ${headFont}`;
-      ctx.fillText(brandName, sx + 22, sy + 178);
+      drawFittedText(ctx, brandName, sx + 22, sy + 178, sw - 44, 700, 13, headFont, "left");
       ctx.fillStyle = "#475569";
-      ctx.font = `400 11px ${bodyFont}`;
-      ctx.fillText(shortTagline.slice(0, 32), sx + 22, sy + 196);
-      ctx.fillStyle = primary;
-      ctx.font = `500 10.5px monospace`;
-      ctx.fillText(`www.${handle}.com`, sx + 22, sy + 214);
+      drawFittedText(ctx, shortTagline, sx + 22, sy + 196, sw - 44, 400, 11, bodyFont, "left");
 
-      drawRoundedRect(ctx, sx + 22, sy + 228, 144, 30, 8);
-      ctx.fillStyle = primary;
-      ctx.fill();
-      ctx.fillStyle = getReadableTextColor(primary);
-      ctx.textAlign = "center";
-      ctx.font = `600 11px ${bodyFont}`;
-      ctx.fillText("Follow", sx + 94, sy + 247);
-
-      drawRoundedRect(ctx, sx + 174, sy + 228, 144, 30, 8);
-      ctx.fillStyle = "#F1F5F9";
-      ctx.fill();
-      ctx.fillStyle = "#0F172A";
-      ctx.fillText("Message", sx + 246, sy + 247);
-
-      const hlColors = [primary, dark, secondary, accent];
-      const hlLabels = ["Story", "Menu", "Review", "Store"];
-      hlColors.forEach((hex, idx) => {
-        const hx = sx + 48 + idx * 80;
-        const hy = sy + 296;
-        ctx.beginPath();
-        ctx.arc(hx, hy, 22, 0, Math.PI * 2);
-        ctx.fillStyle = hex;
-        ctx.fill();
-        drawImageContain(
-          ctx,
-          getReadableTextColor(hex) === "#FFFFFF" ? iconWhite : iconFull,
-          hx - 12,
-          hy - 12,
-          24,
-          24
-        );
-        ctx.fillStyle = "#475569";
-        ctx.font = `500 9.5px ${bodyFont}`;
-        ctx.textAlign = "center";
-        ctx.fillText(hlLabels[idx], hx, hy + 34);
-      });
-
-      const gridY = sy + 350;
+      const gridY = sy + 240;
       const cell = (sw - 4) / 3;
-      const tones =
-        variant === "minimal"
-          ? [light, "#FFFFFF", light, "#FFFFFF", primary, "#FFFFFF", light, "#FFFFFF", light]
-          : [primary, light, dark, secondary, primary, light, dark, accent, primary];
+      const tones = [primary, light, dark, secondary, primary, light, dark, accent, primary];
       tones.forEach((tone, idx) => {
         const r = Math.floor(idx / 3);
         const c = idx % 3;
@@ -1715,14 +1569,7 @@ export async function renderInstantPromptMockup(
         const gy = gridY + r * (cell + 2);
         ctx.fillStyle = tone;
         ctx.fillRect(gx, gy, cell, cell);
-        if (idx % 2 === 0) {
-          drawImageContain(ctx, pickLogo(tone), gx + 18, gy + 18, cell - 36, cell - 36);
-        } else {
-          ctx.fillStyle = getReadableTextColor(tone);
-          ctx.textAlign = "center";
-          ctx.font = `700 11px ${headFont}`;
-          ctx.fillText(brandUpper.slice(0, 10), gx + cell / 2, gy + cell / 2 + 4);
-        }
+        drawImageContain(ctx, pickLogo(tone), gx + 20, gy + 20, cell - 40, cell - 40);
       });
     }
 
@@ -1734,9 +1581,9 @@ export async function renderInstantPromptMockup(
 
   // ==================== 13. DIE-CUT STICKER SHEET ====================
   else if (sceneKey === "sticker-sheet") {
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, variant === "bold" ? dark : "#F2ECE3");
-    bgGrad.addColorStop(1, variant === "bold" ? "#111216" : "#E4DBCE");
+    const bgGrad = ctx.createRadialGradient(W * 0.45, H * 0.4, 80, W * 0.5, H * 0.5, W * 0.72);
+    bgGrad.addColorStop(0, variant === "bold" ? dark : "#F4F3F0");
+    bgGrad.addColorStop(1, variant === "bold" ? "#111216" : "#E3E1DC");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
@@ -1749,79 +1596,64 @@ export async function renderInstantPromptMockup(
 
     stickers.forEach((st) => {
       ctx.save();
-      ctx.shadowColor = "rgba(15,23,42,0.22)";
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetX = 6;
-      ctx.shadowOffsetY = 12;
-      if (variant === "editorial") {
-        drawRoundedRect(ctx, st.cx - st.r - 14, st.cy - st.r - 14, (st.r + 14) * 2, (st.r + 14) * 2, 42);
-      } else {
-        ctx.beginPath();
-        ctx.arc(st.cx, st.cy, st.r + 14, 0, Math.PI * 2);
-      }
+      ctx.shadowColor = "rgba(15,23,42,0.18)";
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetX = -8;
+      ctx.shadowOffsetY = 14;
+      ctx.beginPath();
+      ctx.arc(st.cx, st.cy, st.r + 14, 0, Math.PI * 2);
       ctx.fillStyle = "#FFFFFF";
       ctx.fill();
       ctx.restore();
 
       ctx.save();
-      if (variant === "editorial") {
-        drawRoundedRect(ctx, st.cx - st.r, st.cy - st.r, st.r * 2, st.r * 2, 32);
-      } else {
-        ctx.beginPath();
-        ctx.arc(st.cx, st.cy, st.r, 0, Math.PI * 2);
-      }
+      ctx.beginPath();
+      ctx.arc(st.cx, st.cy, st.r, 0, Math.PI * 2);
       ctx.fillStyle = st.bg;
       ctx.fill();
       ctx.clip();
 
-      if (variant === "pattern") {
-        drawBrandPatternFill(ctx, iconFull, st.cx - st.r, st.cy - st.r, st.r * 2, st.r * 2, 32, 0.08);
-      }
-
       const ink = getReadableTextColor(st.bg);
       if (st.kind === "logo") {
-        drawImageContain(ctx, pickLogo(st.bg), st.cx - 88, st.cy - 68, 176, 136);
+        drawImageContain(ctx, pickLogo(st.bg), st.cx - 84, st.cy - 64, 168, 128);
       } else if (st.kind === "seal") {
-        ctx.strokeStyle = ink;
-        ctx.globalAlpha = 0.35;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(st.cx, st.cy, st.r - 16, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 0.95;
-        drawImageContain(ctx, pickLogo(st.bg), st.cx - 72, st.cy - 64, 144, 92);
+        drawImageContain(ctx, pickLogo(st.bg), st.cx - 68, st.cy - 64, 136, 86);
         ctx.fillStyle = ink;
-        ctx.textAlign = "center";
-        ctx.font = `600 11px monospace`;
-        ctx.fillText(`ESTD. ${year} · OFFICIAL`, st.cx, st.cy + 62);
+        drawFittedText(ctx, `ESTD. ${year}`, st.cx, st.cy + 58, 180, 600, 11, "monospace", "center");
       } else if (st.kind === "tagline") {
         ctx.fillStyle = ink;
-        ctx.textAlign = "center";
-        ctx.font = `800 20px ${headFont}`;
-        ctx.fillText(brandUpper.slice(0, 12), st.cx, st.cy - 12);
-        drawStarDivider(ctx, st.cx, st.cy + 14, 64, ink, 0.65);
-        ctx.font = `600 12px ${bodyFont}`;
-        ctx.fillText(shortTagline.slice(0, 22), st.cx, st.cy + 46);
+        drawFittedText(ctx, brandUpper, st.cx, st.cy - 6, 210, 800, 19, headFont, "center");
+        drawFittedText(ctx, shortTagline, st.cx, st.cy + 32, 200, 500, 11, bodyFont, "center");
       } else {
-        drawImageContain(ctx, iconFull, st.cx - 64, st.cy - 72, 128, 100);
+        drawImageContain(ctx, iconFull, st.cx - 60, st.cy - 68, 120, 96);
         ctx.fillStyle = ink;
-        ctx.textAlign = "center";
-        ctx.font = `600 12px monospace`;
-        ctx.fillText(`@${handle}`, st.cx, st.cy + 64);
+        drawFittedText(ctx, `@${handle}`, st.cx, st.cy + 58, 180, 600, 11, "monospace", "center");
       }
       ctx.restore();
     });
   } else {
-    ctx.fillStyle = "#EAE6DF";
+    ctx.fillStyle = "#ECEEF0";
     ctx.fillRect(0, 0, W, H);
     drawImageContain(ctx, imgFull, W / 2 - 140, H / 2 - 140, 280, 280);
   }
 
-  // Apply Camera Framing / Mood Grade (Studio / Macro Close-Up / Moody Night)
-  const finalCanvas = applyCameraAndMood(
-    canvas,
-    cameraMode,
-    SCENE_FOCUS[sceneKey] ?? { cx: 0.5, cy: 0.5 }
-  );
-  return finalCanvas.toDataURL("image/jpeg", 0.93);
+  // Apply Macro Close-Up Crop if requested
+  if (cameraMode === "closeup") {
+    const focus = SCENE_FOCUS[sceneKey] ?? { cx: 0.5, cy: 0.5 };
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = H;
+    const octx = out.getContext("2d");
+    if (octx) {
+      const zoom = 1.38;
+      const cropW = W / zoom;
+      const cropH = H / zoom;
+      const sx = Math.max(0, Math.min(W - cropW, W * focus.cx - cropW / 2));
+      const sy = Math.max(0, Math.min(H - cropH, H * focus.cy - cropH / 2));
+      octx.drawImage(canvas, sx, sy, cropW, cropH, 0, 0, W, H);
+      return out.toDataURL("image/jpeg", 0.93);
+    }
+  }
+
+  return canvas.toDataURL("image/jpeg", 0.93);
 }

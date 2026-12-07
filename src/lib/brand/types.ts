@@ -105,7 +105,7 @@ export type MockupDesignVariant =
   | "pattern"
   | "bold";
 
-export type MockupCameraMode = "studio" | "closeup" | "moody";
+export type MockupCameraMode = "studio" | "duo" | "closeup";
 
 export interface CustomGeneratedMockup {
   id: string;

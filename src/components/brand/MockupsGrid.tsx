@@ -77,11 +77,11 @@ const MOCKUP_STYLE_VARIANTS: Array<{
   id: MockupDesignVariant;
   label: string;
 }> = [
-  { id: "minimal", label: "Swiss Left" },
-  { id: "signature", label: "Crest" },
-  { id: "editorial", label: "Poster" },
-  { id: "pattern", label: "Pattern" },
-  { id: "bold", label: "Bold" },
+  { id: "minimal", label: "Swiss Clean" },
+  { id: "signature", label: "Editorial" },
+  { id: "editorial", label: "Bold Type" },
+  { id: "pattern", label: "Mockglow" },
+  { id: "bold", label: "Full Color" },
 ];
 
 const MOCKUP_CAMERA_MODES: Array<{
@@ -89,9 +89,9 @@ const MOCKUP_CAMERA_MODES: Array<{
   labelTh: string;
   labelEn: string;
 }> = [
-  { id: "studio", labelTh: "มุมสตูดิโอ", labelEn: "Studio" },
+  { id: "studio", labelTh: "ภาพถ่ายจริง", labelEn: "Real Photo" },
+  { id: "duo", labelTh: "สตูดิโอคู่ / ชุด", labelEn: "Studio Duo" },
   { id: "closeup", labelTh: "ซูมดีเทล", labelEn: "Close-Up" },
-  { id: "moody", labelTh: "โทนอุ่น/ค่ำ", labelEn: "Moody" },
 ];
 
 async function compressPhotoToDataUrl(file: File): Promise<string> {
@@ -224,7 +224,7 @@ export function MockupsGrid({
     let imageDataUrl = "";
     let mode: "gemini" | "instant" = "instant";
     const resolvedScene = opts.sceneKey ?? detectPhotoScene(opts.prompt);
-    const resolvedVariant: MockupDesignVariant = opts.variant ?? "signature";
+    const resolvedVariant: MockupDesignVariant = opts.variant ?? "minimal";
     const logoPayload =
       opts.pngLogoDataUrl ??
       (await rasterizeLogoToPngDataUrl(project.logo.variants.full));
@@ -813,7 +813,7 @@ export function MockupsGrid({
                       {locale === "th" ? "เลย์เอาต์:" : "Layout:"}
                     </span>
                     {MOCKUP_STYLE_VARIANTS.map((v) => {
-                      const isActive = (item.variant ?? "signature") === v.id;
+                      const isActive = (item.variant ?? "minimal") === v.id;
                       return (
                         <button
                           key={v.id}
@@ -841,7 +841,7 @@ export function MockupsGrid({
                           onClick={() =>
                             void handleSwitchMockupVariant(
                               item,
-                              item.variant ?? "signature",
+                              item.variant ?? "minimal",
                               cam.id
                             )
                           }
