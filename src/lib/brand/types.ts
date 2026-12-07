@@ -98,7 +98,12 @@ export type MockupSceneKey =
   | "laptop-desk"
   | "smartphone-ui";
 
-export type MockupDesignVariant = "minimal" | "signature" | "bold";
+export type MockupDesignVariant =
+  | "minimal"
+  | "signature"
+  | "pattern"
+  | "split"
+  | "bold";
 
 export interface CustomGeneratedMockup {
   id: string;

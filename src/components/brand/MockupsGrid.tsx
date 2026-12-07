@@ -57,12 +57,30 @@ const PRESET_DEFAULT_MOCKUPS: Record<IndustryPreset, MockupItemId[]> = {
   digital: ["app-icon", "browser-og", "apparel", "business-card"],
 };
 
-const QUICK_PROMPTS_TH = [
-  "แก้วกาแฟ 8oz โทนคาเฟ่อบอุ่น",
-  "ถุงผ้าแคนวาสพร้อมโลโก้",
-  "กล่องเบเกอรี่สีแบรนด์",
-  "ป้ายไฟหน้าร้านมินิมอล",
-  "เสื้อยืดทีมสีดำ",
+const QUICK_PROMPTS_TH: Array<{ label: string; sceneKey: MockupSceneKey }> = [
+  { label: "แก้วกาแฟ 8oz โทนคาเฟ่อบอุ่น", sceneKey: "coffee-cup" },
+  { label: "ถุงกระดาษบูติกพร้อมริบบิ้น", sceneKey: "tote-bag" },
+  { label: "กล่อง Takeaway คาดสายสีแบรนด์", sceneKey: "takeaway-box" },
+  { label: "เมนูอาหาร A4 & ป้าย QR อะคริลิก", sceneKey: "menu-standee" },
+  { label: "ผ้ากันเปื้อนบาริสต้าแคนวาส", sceneKey: "barista-apron" },
+  { label: "ขวดเซรั่มแก้วสีชา 30ml", sceneKey: "serum-bottle" },
+  { label: "ป้ายไฟกลมหน้าร้านมินิมอล", sceneKey: "storefront-sign" },
+  { label: "เสื้อยืด Heavyweight Cotton", sceneKey: "apparel-tee" },
+  { label: "บัตรพนักงานพร้อมสายคล้องคอ", sceneKey: "lanyard-badge" },
+  { label: "หน้าเว็บไซต์บนแล็ปท็อป", sceneKey: "laptop-desk" },
+  { label: "หน้าแอป & โปรไฟล์มือถือ", sceneKey: "smartphone-ui" },
+  { label: "ชุดสติกเกอร์ไดคัท 4 เฉดสี", sceneKey: "sticker-sheet" },
+];
+
+const MOCKUP_STYLE_VARIANTS: Array<{
+  id: MockupDesignVariant;
+  label: string;
+}> = [
+  { id: "minimal", label: "Minimal" },
+  { id: "signature", label: "Signature" },
+  { id: "pattern", label: "Pattern" },
+  { id: "split", label: "Split" },
+  { id: "bold", label: "Bold" },
 ];
 
 async function compressPhotoToDataUrl(file: File): Promise<string> {
@@ -704,13 +722,18 @@ export function MockupsGrid({
           <div className="flex flex-wrap items-center gap-1.5">
             {QUICK_PROMPTS_TH.map((q) => (
               <button
-                key={q}
+                key={q.label}
                 type="button"
                 disabled={generatingMockup}
-                onClick={() => void handleGeneratePromptMockup(q, { title: q })}
+                onClick={() =>
+                  void handleGeneratePromptMockup(q.label, {
+                    title: q.label,
+                    sceneKey: q.sceneKey,
+                  })
+                }
                 className="rounded-lg border border-slate-900/[0.08] bg-white/50 px-2.5 py-1 text-[11px] text-slate-600 transition hover:border-slate-900/25 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-[#B4B8C2] dark:hover:border-white/25"
               >
-                + {q}
+                + {q.label}
               </button>
             ))}
           </div>
@@ -744,33 +767,6 @@ export function MockupsGrid({
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {onUpdateProject && (
-                      <div className="hidden sm:flex items-center gap-0.5 rounded-lg border border-slate-900/10 p-0.5 dark:border-white/10">
-                        {(
-                          [
-                            { id: "minimal", label: "Minimal" },
-                            { id: "signature", label: "Signature" },
-                            { id: "bold", label: "Bold" },
-                          ] as const
-                        ).map((v) => {
-                          const isActive = (item.variant ?? "signature") === v.id;
-                          return (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={() => void handleSwitchMockupVariant(item, v.id)}
-                              className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
-                                isActive
-                                  ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
-                                  : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
-                              }`}
-                            >
-                              {v.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
                     <button
                       type="button"
                       onClick={async () => {
@@ -795,6 +791,30 @@ export function MockupsGrid({
                   )}
                 </div>
               </div>
+              {onUpdateProject && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-1 font-mono text-[9px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                    {locale === "th" ? "สไตล์:" : "Style:"}
+                  </span>
+                  {MOCKUP_STYLE_VARIANTS.map((v) => {
+                    const isActive = (item.variant ?? "signature") === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => void handleSwitchMockupVariant(item, v.id)}
+                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
+                          isActive
+                            ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                            : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
+                        }`}
+                      >
+                        {v.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={item.imageDataUrl}
