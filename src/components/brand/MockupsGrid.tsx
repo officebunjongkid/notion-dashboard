@@ -12,6 +12,8 @@ import {
 import { triggerDownload } from "@/lib/brand/export-engine";
 import {
   detectPhotoScene,
+  getDefaultSceneVariantIndex,
+  getSceneVariantsForKey,
   rasterizeLogoToPngDataUrl,
   renderInstantPromptMockup,
 } from "@/lib/brand/mockup-generator";
@@ -20,10 +22,10 @@ import type {
   BrandProject,
   CustomGeneratedMockup,
   IndustryPreset,
-  MockupCameraMode,
   MockupDesignVariant,
   MockupItemId,
   MockupSceneKey,
+  MockupSceneVariantIndex,
 } from "@/lib/brand/types";
 
 interface MockupsGridProps {
@@ -82,16 +84,6 @@ const MOCKUP_STYLE_VARIANTS: Array<{
   { id: "editorial", label: "Bold Type" },
   { id: "pattern", label: "Mockglow" },
   { id: "bold", label: "Full Color" },
-];
-
-const MOCKUP_CAMERA_MODES: Array<{
-  id: MockupCameraMode;
-  labelTh: string;
-  labelEn: string;
-}> = [
-  { id: "studio", labelTh: "ภาพถ่ายจริง", labelEn: "Real Photo" },
-  { id: "duo", labelTh: "สตูดิโอคู่ / ชุด", labelEn: "Studio Duo" },
-  { id: "closeup", labelTh: "ซูมดีเทล", labelEn: "Close-Up" },
 ];
 
 async function compressPhotoToDataUrl(file: File): Promise<string> {
@@ -225,6 +217,8 @@ export function MockupsGrid({
     let mode: "gemini" | "instant" = "instant";
     const resolvedScene = opts.sceneKey ?? detectPhotoScene(opts.prompt);
     const resolvedVariant: MockupDesignVariant = opts.variant ?? "minimal";
+    const resolvedSceneIndex: MockupSceneVariantIndex =
+      getDefaultSceneVariantIndex(resolvedScene);
     const logoPayload =
       opts.pngLogoDataUrl ??
       (await rasterizeLogoToPngDataUrl(project.logo.variants.full));
@@ -276,6 +270,7 @@ export function MockupsGrid({
       imageDataUrl = await renderInstantPromptMockup(project, opts.prompt, {
         sceneKey: resolvedScene,
         variant: resolvedVariant,
+        sceneVariantIndex: resolvedSceneIndex,
       });
       mode = "instant";
     }
@@ -287,6 +282,7 @@ export function MockupsGrid({
       category: opts.category ?? activePreset,
       sceneKey: resolvedScene,
       variant: resolvedVariant,
+      sceneVariantIndex: resolvedSceneIndex,
       prompt: opts.prompt,
       imageDataUrl,
       mode,
@@ -297,15 +293,18 @@ export function MockupsGrid({
   async function handleSwitchMockupVariant(
     item: CustomGeneratedMockup,
     nextVariant: MockupDesignVariant,
-    nextCamera?: MockupCameraMode
+    nextSceneVariantIndex?: MockupSceneVariantIndex
   ) {
     if (!onUpdateProject) return;
     const resolvedScene = item.sceneKey ?? detectPhotoScene(item.prompt);
-    const resolvedCamera = nextCamera ?? item.cameraMode ?? "studio";
+    const resolvedIndex: MockupSceneVariantIndex =
+      nextSceneVariantIndex ??
+      item.sceneVariantIndex ??
+      getDefaultSceneVariantIndex(resolvedScene);
     const nextUrl = await renderInstantPromptMockup(project, item.prompt, {
       sceneKey: resolvedScene,
       variant: nextVariant,
-      cameraMode: resolvedCamera,
+      sceneVariantIndex: resolvedIndex,
     });
     onUpdateProject({
       generatedMockups: generatedMockups.map((m) =>
@@ -314,7 +313,7 @@ export function MockupsGrid({
               ...m,
               sceneKey: resolvedScene,
               variant: nextVariant,
-              cameraMode: resolvedCamera,
+              sceneVariantIndex: resolvedIndex,
               imageDataUrl: nextUrl,
               mode: "instant",
             }
@@ -831,30 +830,41 @@ export function MockupsGrid({
                     })}
                   </div>
 
-                  <div className="flex items-center gap-1">
-                    {MOCKUP_CAMERA_MODES.map((cam) => {
-                      const activeCam = (item.cameraMode ?? "studio") === cam.id;
-                      return (
-                        <button
-                          key={cam.id}
-                          type="button"
-                          onClick={() =>
-                            void handleSwitchMockupVariant(
-                              item,
-                              item.variant ?? "minimal",
-                              cam.id
-                            )
-                          }
-                          className={`rounded-md px-2 py-0.5 text-[10px] transition ${
-                            activeCam
-                              ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/35"
-                              : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
-                          }`}
-                        >
-                          {locale === "th" ? cam.labelTh : cam.labelEn}
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="mr-0.5 font-mono text-[9px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+                      {locale === "th" ? "ซีน:" : "Scene:"}
+                    </span>
+                    {(() => {
+                      const resolvedScene =
+                        item.sceneKey ?? detectPhotoScene(item.prompt);
+                      const sceneOptions = getSceneVariantsForKey(resolvedScene);
+                      const activeSceneIdx =
+                        item.sceneVariantIndex ??
+                        getDefaultSceneVariantIndex(resolvedScene);
+                      return sceneOptions.map((sc) => {
+                        const isActiveScene = activeSceneIdx === sc.index;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() =>
+                              void handleSwitchMockupVariant(
+                                item,
+                                item.variant ?? "minimal",
+                                sc.index
+                              )
+                            }
+                            className={`rounded-md px-2 py-0.5 text-[10px] transition ${
+                              isActiveScene
+                                ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/35 font-medium"
+                                : "border border-slate-900/10 text-slate-500 hover:text-slate-900 dark:border-white/10 dark:text-[#8E929B] dark:hover:text-white"
+                            }`}
+                          >
+                            {locale === "th" ? sc.labelTh : sc.labelEn}
+                          </button>
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               )}

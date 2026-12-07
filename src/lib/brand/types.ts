@@ -105,7 +105,7 @@ export type MockupDesignVariant =
   | "pattern"
   | "bold";
 
-export type MockupCameraMode = "studio" | "duo" | "closeup";
+export type MockupSceneVariantIndex = 0 | 1 | 2;
 
 export interface CustomGeneratedMockup {
   id: string;
@@ -114,7 +114,7 @@ export interface CustomGeneratedMockup {
   category?: IndustryPreset;
   sceneKey?: MockupSceneKey;
   variant?: MockupDesignVariant;
-  cameraMode?: MockupCameraMode;
+  sceneVariantIndex?: MockupSceneVariantIndex;
   prompt: string;
   imageDataUrl: string;
   mode: "gemini" | "instant";
