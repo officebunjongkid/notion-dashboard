@@ -8,6 +8,7 @@ interface MockupApiRequest {
   secondaryHex?: string;
   darkHex?: string;
   logoDataUrl?: string;
+  apiKey?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -21,22 +22,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (
+      body.apiKey?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.GOOGLE_API_KEY?.trim() ||
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+      ""
+    );
+
     if (!apiKey) {
       return NextResponse.json({
         mode: "fallback",
         reason: "no_api_key",
+        detail: "GEMINI_API_KEY is not set in Production environment variables.",
       });
     }
 
-    const model =
-      process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
+    const preferredModel = process.env.GEMINI_IMAGE_MODEL?.trim();
+    const candidateModels = Array.from(
+      new Set(
+        [
+          preferredModel,
+          "gemini-2.5-flash-image",
+          "gemini-2.0-flash-exp-image-generation",
+          "gemini-2.0-flash-preview-image-generation",
+        ].filter((m): m is string => Boolean(m))
+      )
+    );
 
     const systemPrompt = [
-      `Create a realistic, clean commercial studio brand mockup photograph for the brand "${body.brandName || "Brand"}"${body.category ? ` in the ${body.category} industry` : ""}.`,
+      `Create a realistic, high-end commercial studio brand mockup photograph for the brand "${body.brandName || "Brand"}"${body.category ? ` in the ${body.category} industry` : ""}.`,
       `Scene request: ${prompt}.`,
-      `Use brand colors: primary ${body.primaryHex || "#111316"}, secondary ${body.secondaryHex || "#64748B"}, dark ${body.darkHex || "#111316"}.`,
-      `Apply the provided brand logo cleanly and naturally onto the physical item in crisp editorial photography lighting, realistic material texture and shadows, no random gibberish text artifacts.`,
+      `Use brand colors harmoniously: primary ${body.primaryHex || "#111316"}, secondary ${body.secondaryHex || "#64748B"}, dark ${body.darkHex || "#111316"}.`,
+      `Apply the provided brand logo cleanly, accurately, and naturally onto the physical item with realistic printing/embossing texture, soft natural shadows, shallow depth of field, and editorial photography lighting. No random gibberish text artifacts.`,
     ].join(" ");
 
     const parts: Array<Record<string, unknown>> = [{ text: systemPrompt }];
@@ -54,57 +72,73 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    let lastErrorDetail = "Unknown Gemini image error";
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          responseModalities: ["IMAGE"],
-        },
-      }),
-    });
+    for (const model of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    if (!res.ok) {
-      return NextResponse.json({
-        mode: "fallback",
-        reason: "api_error",
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            responseModalities: ["TEXT", "IMAGE"],
+          },
+        }),
       });
+
+      if (!res.ok) {
+        try {
+          const errJson = (await res.json()) as {
+            error?: { message?: string; status?: string };
+          };
+          lastErrorDetail = `${model} (${res.status}): ${
+            errJson.error?.message || res.statusText
+          }`;
+        } catch {
+          lastErrorDetail = `${model} (${res.status}): ${res.statusText}`;
+        }
+        continue;
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{
+              inlineData?: { mimeType?: string; data?: string };
+            }>;
+          };
+        }>;
+      };
+
+      const imagePart = data.candidates?.[0]?.content?.parts?.find(
+        (p) => p.inlineData?.data
+      );
+      if (imagePart?.inlineData?.data) {
+        const mimeType = imagePart.inlineData.mimeType || "image/png";
+        return NextResponse.json({
+          mode: "gemini",
+          model,
+          imageDataUrl: `data:${mimeType};base64,${imagePart.inlineData.data}`,
+        });
+      }
+
+      lastErrorDetail = `${model}: response contained no image data`;
     }
 
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{
-            inlineData?: { mimeType?: string; data?: string };
-          }>;
-        };
-      }>;
-    };
-
-    const imagePart = data.candidates?.[0]?.content?.parts?.find(
-      (p) => p.inlineData?.data
-    );
-    if (!imagePart?.inlineData?.data) {
-      return NextResponse.json({
-        mode: "fallback",
-        reason: "api_error",
-      });
-    }
-
-    const mimeType = imagePart.inlineData.mimeType || "image/png";
-    return NextResponse.json({
-      mode: "gemini",
-      imageDataUrl: `data:${mimeType};base64,${imagePart.inlineData.data}`,
-    });
-  } catch {
     return NextResponse.json({
       mode: "fallback",
       reason: "api_error",
+      detail: lastErrorDetail,
+    });
+  } catch (err) {
+    return NextResponse.json({
+      mode: "fallback",
+      reason: "api_error",
+      detail: err instanceof Error ? err.message : "Unexpected server error",
     });
   }
 }

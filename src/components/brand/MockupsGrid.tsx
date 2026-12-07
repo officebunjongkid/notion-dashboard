@@ -116,6 +116,16 @@ export function MockupsGrid({
 
   const [promptInput, setPromptInput] = useState("");
   const [generatingMockup, setGeneratingMockup] = useState(false);
+  const [aiStatusNotice, setAiStatusNotice] = useState<string | null>(null);
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [localGeminiKey, setLocalGeminiKey] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("bunjongkid_gemini_key") || "";
+    } catch {
+      return "";
+    }
+  });
   const [batchProgress, setBatchProgress] = useState<{
     current: number;
     total: number;
@@ -195,16 +205,28 @@ export function MockupsGrid({
           secondaryHex: secondary,
           darkHex: dark,
           logoDataUrl: logoPayload,
+          apiKey: localGeminiKey.trim() || undefined,
         }),
       });
       if (res.ok) {
         const json = (await res.json()) as {
           mode?: "gemini" | "fallback";
+          reason?: string;
+          detail?: string;
           imageDataUrl?: string;
         };
         if (json.mode === "gemini" && json.imageDataUrl) {
           imageDataUrl = json.imageDataUrl;
           mode = "gemini";
+          setAiStatusNotice(null);
+        } else if (json.reason === "no_api_key") {
+          setAiStatusNotice(
+            locale === "th"
+              ? "ยังไม่พบ GEMINI_API_KEY บน Vercel Production (หรือใส่คีย์ด้านล่างเพื่อทดสอบภาพถ่าย AI ทันที)"
+              : "GEMINI_API_KEY not found on server. Add it in Vercel Production or paste a key below."
+          );
+        } else if (json.detail) {
+          setAiStatusNotice(`Gemini API: ${json.detail}`);
         }
       }
     } catch {
@@ -435,26 +457,89 @@ export function MockupsGrid({
                   : "Pick an industry, check items, and click once to generate a cohesive mockup set using your logo & brand colors."}
               </p>
             </div>
-            <button
-              type="button"
-              disabled={generatingMockup || selectedAiPresets.length === 0}
-              onClick={() => void handleGeneratePresetBatch(selectedAiPresets)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#111316] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[#111316]"
-            >
-              {generatingMockup ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Wand2 className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {batchProgress
-                  ? `${batchProgress.current}/${batchProgress.total} · ${batchProgress.label}`
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowKeyInput((v) => !v)}
+                className="rounded-xl border border-slate-900/12 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-900/[0.04] dark:border-white/12 dark:text-[#B4B8C2] dark:hover:bg-white/[0.06]"
+              >
+                {localGeminiKey.trim()
+                  ? locale === "th"
+                    ? "API Key พร้อมใช้"
+                    : "API Key Set"
                   : locale === "th"
-                  ? `สั่ง AI สร้างชุด Mockup (${selectedAiPresets.length} ชิ้น)`
-                  : `Generate AI Set (${selectedAiPresets.length} items)`}
-              </span>
-            </button>
+                  ? "ตั้งค่า Gemini Key"
+                  : "Set Gemini Key"}
+              </button>
+              <button
+                type="button"
+                disabled={generatingMockup || selectedAiPresets.length === 0}
+                onClick={() => void handleGeneratePresetBatch(selectedAiPresets)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#111316] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-[#111316]"
+              >
+                {generatingMockup ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {batchProgress
+                    ? `${batchProgress.current}/${batchProgress.total} · ${batchProgress.label}`
+                    : locale === "th"
+                    ? `สั่ง AI สร้างชุด Mockup (${selectedAiPresets.length} ชิ้น)`
+                    : `Generate AI Set (${selectedAiPresets.length} items)`}
+                </span>
+              </button>
+            </div>
           </div>
+
+          {(showKeyInput || aiStatusNotice) && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.07] p-3 space-y-2">
+              {aiStatusNotice && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  {aiStatusNotice}
+                </p>
+              )}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="password"
+                  value={localGeminiKey}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setLocalGeminiKey(v);
+                    try {
+                      if (v.trim()) {
+                        window.localStorage.setItem("bunjongkid_gemini_key", v.trim());
+                      } else {
+                        window.localStorage.removeItem("bunjongkid_gemini_key");
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  placeholder="วาง Gemini API Key (AIza...) เพื่อสร้างภาพถ่าย AI สมจริงทันที"
+                  className="flex-1 rounded-lg border border-slate-900/15 bg-white/80 px-3 py-1.5 font-mono text-xs text-slate-900 outline-none dark:border-white/15 dark:bg-black/30 dark:text-white"
+                />
+                {localGeminiKey.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalGeminiKey("");
+                      setAiStatusNotice(null);
+                      try {
+                        window.localStorage.removeItem("bunjongkid_gemini_key");
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="rounded-lg border border-slate-900/15 px-3 py-1.5 text-xs text-slate-600 dark:border-white/15 dark:text-[#B4B8C2]"
+                  >
+                    {locale === "th" ? "ล้างคีย์" : "Clear"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* 7 Industry Category Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
