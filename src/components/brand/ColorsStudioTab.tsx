@@ -8,6 +8,7 @@ import {
   getReadableTextColor,
   updateColorHex,
 } from "@/lib/brand/color-engine";
+import { getEffectiveColorRatios } from "@/lib/brand/deck-slides";
 import type { BrandColor, BrandProject } from "@/lib/brand/types";
 
 interface ColorsStudioTabProps {
@@ -15,6 +16,7 @@ interface ColorsStudioTabProps {
   locale: Locale;
   onUpdateColor: (colorId: string, hex: string) => void;
   onUpdatePalette: (palette: BrandColor[]) => void;
+  onUpdateProject: (patch: Partial<BrandProject>) => void;
 }
 
 function mixHex(hex1: string, hex2: string, weight: number): string {
@@ -57,6 +59,7 @@ export function ColorsStudioTab({
   locale,
   onUpdateColor,
   onUpdatePalette,
+  onUpdateProject,
 }: ColorsStudioTabProps) {
   const [lockedIds, setLockedIds] = useState<Record<string, boolean>>({});
   const [selectedColorId, setSelectedColorId] = useState<string>(
@@ -231,8 +234,21 @@ export function ColorsStudioTab({
 
               <div className="space-y-1 p-3 text-slate-900 dark:text-[#F5F6F8]">
                 <div className="flex items-center justify-between gap-1">
-                  <p className="truncate text-xs font-semibold">{color.name}</p>
-                  <span className="rounded bg-slate-900/[0.06] px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-500 dark:bg-white/[0.08] dark:text-[#8E929B]">
+                  <input
+                    type="text"
+                    value={color.name}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      onUpdatePalette(
+                        project.palette.map((c) =>
+                          c.id === color.id ? { ...c, name: e.target.value } : c
+                        )
+                      )
+                    }
+                    aria-label="Color Name"
+                    className="w-full min-w-0 bg-transparent text-xs font-semibold outline-none focus:rounded focus:ring-1 focus:ring-slate-900/20 dark:focus:ring-white/25"
+                  />
+                  <span className="shrink-0 rounded bg-slate-900/[0.06] px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-500 dark:bg-white/[0.08] dark:text-[#8E929B]">
                     {color.role}
                   </span>
                 </div>
@@ -246,6 +262,97 @@ export function ColorsStudioTab({
             </div>
           );
         })}
+      </div>
+
+      {/* Color Ratio Editor (Syncs to Editorial Deck & PDF) */}
+      <div className="rounded-2xl bento-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+              {locale === "th"
+                ? "สัดส่วนการใช้สี (Color Ratio — แสดงทุกหน้าใน Brand Deck)"
+                : "Brand Color Ratio (Synced to Brand Deck & PDF)"}
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+              {locale === "th"
+                ? "เลือก Preset หรือปรับสัดส่วนสีหลัก-สีรองให้เหมาะกับบุคลิกแบรนด์"
+                : "Pick a preset or fine-tune proportions across your brand palette"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { label: "40/30/15/10/5", vals: [40, 30, 15, 10, 5] },
+              { label: "60/30/10", vals: [60, 30, 10, 0, 0] },
+              { label: "50/25/15/5/5", vals: [50, 25, 15, 5, 5] },
+            ].map((pr) => (
+              <button
+                key={pr.label}
+                type="button"
+                onClick={() => onUpdateProject({ colorRatios: pr.vals })}
+                className="rounded-lg border border-slate-900/10 px-2.5 py-1 font-mono text-[10px] text-slate-600 transition hover:bg-slate-900/[0.04] dark:border-white/10 dark:text-[#B4B8C2] dark:hover:bg-white/[0.06]"
+              >
+                {pr.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Live Proportional Ratio Bar */}
+        <div className="flex h-10 w-full overflow-hidden rounded-xl border border-black/10 dark:border-white/10">
+          {visiblePalette.map((color, idx) => {
+            const pct = getEffectiveColorRatios(project)[idx] ?? 0;
+            if (pct <= 0) return null;
+            return (
+              <div
+                key={color.id}
+                className="flex items-center justify-center font-mono text-[11px] font-bold transition-all"
+                style={{
+                  width: `${pct}%`,
+                  backgroundColor: color.hex,
+                  color: getReadableTextColor(color.hex),
+                }}
+              >
+                {pct >= 8 ? `${pct}%` : ""}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Sliders */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {visiblePalette.map((color, idx) => {
+            const rawRatios =
+              project.colorRatios && project.colorRatios.length >= 5
+                ? project.colorRatios
+                : [40, 30, 15, 10, 5];
+            const eff = getEffectiveColorRatios(project)[idx] ?? 0;
+            return (
+              <label key={color.id} className="space-y-1 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="truncate text-slate-600 dark:text-[#B4B8C2]">
+                    {color.name}
+                  </span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                    {eff}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={70}
+                  step={5}
+                  value={rawRatios[idx] ?? 10}
+                  onChange={(e) => {
+                    const next = [...rawRatios];
+                    next[idx] = Number(e.target.value);
+                    onUpdateProject({ colorRatios: next });
+                  }}
+                  className="w-full accent-[#111316] dark:accent-white"
+                />
+              </label>
+            );
+          })}
+        </div>
       </div>
 
       {/* 5-Step Tints & Shades */}

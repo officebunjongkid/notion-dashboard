@@ -223,11 +223,17 @@ export async function renderEditorialPresentationSlides(
   const pickIconMono = (hex: string) =>
     getReadableTextColor(hex) === "#FFFFFF" ? iconWhite : iconBlack;
 
-  const customPackagingImg = project.customMockupPhotos?.packaging
-    ? await loadImageElement(project.customMockupPhotos.packaging).catch(() => null)
+  const customPackagingSrc =
+    project.customMockupPhotos?.packaging ??
+    project.generatedMockups?.[0]?.imageDataUrl;
+  const customPackagingImg = customPackagingSrc
+    ? await loadImageElement(customPackagingSrc).catch(() => null)
     : null;
   const customSignageImg = project.customMockupPhotos?.signage
     ? await loadImageElement(project.customMockupPhotos.signage).catch(() => null)
+    : null;
+  const brandElementImg = project.brandElementDataUrl
+    ? await loadImageElement(project.brandElementDataUrl).catch(() => null)
     : null;
 
   const primary = project.palette[0]?.hex ?? "#4B8BF5";
@@ -239,6 +245,13 @@ export async function renderEditorialPresentationSlides(
   const ratios = getEffectiveColorRatios(project);
   const minPx = project.minSizeDigitalPx ?? 100;
   const minMm = project.minSizePrintMm ?? 35;
+  const clearSpace = project.clearSpaceUnit ?? "1X";
+  const patternAlpha = Math.max(0.2, Math.min(1, (project.patternOpacity ?? 85) / 100));
+  const hiddenSet = new Set(project.hiddenSlideIds ?? []);
+  const shouldInclude = (slideIndex: number) => {
+    const id = DECK_SLIDES[slideIndex]?.id;
+    return slideIndex === 0 || !id || !hiddenSet.has(id);
+  };
 
   const pickLogo = (hex: string) =>
     getReadableTextColor(hex) === "#FFFFFF" ? imgWhite : imgFull;
@@ -386,23 +399,27 @@ export async function renderEditorialPresentationSlides(
   }
 
   // Helper to apply editorial chrome for slides 3..16
-  const startEditorial = (slideIndex: number) => {
+  const startEditorial = (
+    slideIndex: number,
+    overrideTitle?: string,
+    overrideFootnote?: string
+  ) => {
     const meta = DECK_SLIDES[slideIndex];
     drawEditorialChrome(
       ctx,
       project,
       meta.chapterLabel,
-      slideIndex + 1,
-      meta.titleEn,
+      slides.length + 1,
+      overrideTitle || meta.titleEn,
       locale === "th" ? meta.descTh : meta.descEn,
-      locale === "th" ? meta.footnoteTh : meta.footnoteEn,
+      overrideFootnote || (locale === "th" ? meta.footnoteTh : meta.footnoteEn),
       bFont,
       hFont
     );
   };
 
   // --- 03: LOGO CLEAR SPACE ---
-  {
+  if (shouldInclude(2)) {
     startEditorial(2);
     const boxX = stageX + 200;
     const boxY = 200;
@@ -431,10 +448,10 @@ export async function renderEditorialPresentationSlides(
     ctx.fillStyle = "#475569";
     ctx.font = `600 18px "${bFont}", "Kanit", sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText("1X", boxX + boxW / 2, boxY + 58);
-    ctx.fillText("1X", boxX + boxW / 2, boxY + boxH - 42);
-    ctx.fillText("1X", boxX + 55, boxY + boxH / 2);
-    ctx.fillText("1X", boxX + boxW - 55, boxY + boxH / 2);
+    ctx.fillText(clearSpace, boxX + boxW / 2, boxY + 58);
+    ctx.fillText(clearSpace, boxX + boxW / 2, boxY + boxH - 42);
+    ctx.fillText(clearSpace, boxX + 55, boxY + boxH / 2);
+    ctx.fillText(clearSpace, boxX + boxW - 55, boxY + boxH / 2);
     ctx.fillStyle = primary;
     ctx.textAlign = "right";
     ctx.fillText("5X × 3X", innerX + innerW, innerY - 14);
@@ -443,7 +460,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 04: LOGO USAGE & MIN SIZE ---
-  {
+  if (shouldInclude(3)) {
     startEditorial(3);
     const cards = [
       { title: "Full Color", sub: "Light background", bg: "#FFFFFF", fg: "#141619", img: imgFull },
@@ -482,7 +499,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 05: LOGO PLACEMENT (6-GRID) ---
-  {
+  if (shouldInclude(4)) {
     startEditorial(4);
     const placements = [
       { code: "01 Top-Left", ax: 0, ay: 0 },
@@ -524,7 +541,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 06: LOGO COLOR & 0-100% TINT ---
-  {
+  if (shouldInclude(5)) {
     startEditorial(5);
     ctx.fillStyle = "#64748B";
     ctx.font = `600 15px "${bFont}", "Kanit", sans-serif`;
@@ -565,7 +582,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 07: LOGO DON'T (6 RULES) ---
-  {
+  if (shouldInclude(6)) {
     startEditorial(6);
     const rules = [
       { label: locale === "th" ? "ห้ามหมุนเอียง" : "Don't Rotate", mode: "rotate" },
@@ -638,7 +655,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 08: COLOR PALETTE (5 PILLARS) ---
-  {
+  if (shouldInclude(7)) {
     startEditorial(7);
     top5.forEach((c, i) => {
       const cx = stageX + i * 224;
@@ -673,7 +690,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 09: COLOR RATIO & USAGE ---
-  {
+  if (shouldInclude(8)) {
     startEditorial(8);
     let rx = stageX;
     top5.forEach((c, idx) => {
@@ -711,7 +728,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 10: ENGLISH TYPOGRAPHY ---
-  {
+  if (shouldInclude(9)) {
     startEditorial(9);
     drawRoundedRect(ctx, stageX, 160, 440, 600, 18);
     ctx.fillStyle = "#FFFFFF";
@@ -752,7 +769,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 11: THAI TYPOGRAPHY ---
-  {
+  if (shouldInclude(10)) {
     startEditorial(10);
     drawRoundedRect(ctx, stageX, 160, 440, 600, 18);
     ctx.fillStyle = "#FFFFFF";
@@ -799,19 +816,24 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 12: BRAND PATTERN SYSTEM ---
-  {
+  if (shouldInclude(11)) {
     startEditorial(11);
+    const tileLight = brandElementImg ?? iconFull;
+    const tileDark = brandElementImg ?? iconWhite;
     // Pattern 1: Grid Tile
     drawRoundedRect(ctx, stageX, 160, 530, 600, 18);
     ctx.fillStyle = light;
     ctx.fill();
     ctx.strokeStyle = "rgba(20,22,25,0.1)";
     ctx.stroke();
+    ctx.save();
+    ctx.globalAlpha = patternAlpha;
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
-        drawImageContain(ctx, iconFull, stageX + 45 + c * 115, 210 + r * 115, 70, 70);
+        drawImageContain(ctx, tileLight, stageX + 45 + c * 115, 210 + r * 115, 70, 70);
       }
     }
+    ctx.restore();
     ctx.fillStyle = "#141619";
     ctx.font = `600 17px "${bFont}", "Kanit", sans-serif`;
     ctx.fillText("Pattern 01 · Grid Tile", stageX + 28, 730);
@@ -824,11 +846,12 @@ export async function renderEditorialPresentationSlides(
     ctx.beginPath();
     ctx.rect(stageX + 570, 160, 530, 600);
     ctx.clip();
+    ctx.globalAlpha = patternAlpha;
     ctx.translate(stageX + 835, 460);
     ctx.rotate((-14 * Math.PI) / 180);
     for (let r = -2; r <= 1; r++) {
       for (let c = -2; c <= 1; c++) {
-        drawImageContain(ctx, iconWhite, c * 125 + 15, r * 125 + 15, 70, 70);
+        drawImageContain(ctx, tileDark, c * 125 + 15, r * 125 + 15, 70, 70);
       }
     }
     ctx.restore();
@@ -839,8 +862,12 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 13: ASSET PACKAGING & MERCH ---
-  {
-    startEditorial(12);
+  if (shouldInclude(12)) {
+    startEditorial(
+      12,
+      project.mockupOverrides?.packaging?.title?.toUpperCase(),
+      project.mockupOverrides?.packaging?.spec
+    );
     drawRoundedRect(ctx, stageX, 160, 530, 600, 18);
     ctx.fillStyle = "#FFFFFF";
     ctx.fill();
@@ -888,7 +915,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 14: ASSET SIGNAGE & STICKERS ---
-  {
+  if (shouldInclude(13)) {
     startEditorial(13);
     drawRoundedRect(ctx, stageX, 160, 530, 600, 18);
     ctx.fillStyle = "#0F172A";
@@ -931,7 +958,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 15: SOCIAL BANNER & IG PROFILE ---
-  {
+  if (shouldInclude(14)) {
     startEditorial(14);
     drawRoundedRect(ctx, stageX, 160, 600, 600, 18);
     ctx.fillStyle = "#FFFFFF";
@@ -994,7 +1021,7 @@ export async function renderEditorialPresentationSlides(
   }
 
   // --- 16: SOCIAL STORY 9:16 ---
-  {
+  if (shouldInclude(15)) {
     startEditorial(15);
     const stories = [
       { title: "01 Solid Brand", bg: primary, fg: getReadableTextColor(primary) },

@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Check, Trash2, Upload } from "lucide-react";
 import type { Locale } from "@/lib/settings";
 import {
   ensureGoogleFontLoaded,
   FONT_PAIRINGS,
   getFontPairingById,
 } from "@/lib/brand/typography";
-import type { BrandProject } from "@/lib/brand/types";
+import type { BrandProject, PatternStyle } from "@/lib/brand/types";
 import { TypographySpecCard } from "./TypographySpecCard";
 
 interface TypographyStudioTabProps {
@@ -23,6 +23,28 @@ export function TypographyStudioTab({
   onUpdateProject,
 }: TypographyStudioTabProps) {
   const activePairing = getFontPairingById(project.fontPairingId);
+  const elementInputRef = useRef<HTMLInputElement | null>(null);
+  const dark = project.palette.find((c) => c.role === "dark")?.hex ?? "#141619";
+  const light = project.palette.find((c) => c.role === "light")?.hex ?? "#FAF9F6";
+  const patternStyle = project.patternStyle ?? "grid";
+  const patternOpacity = project.patternOpacity ?? 85;
+  const tileSrc =
+    project.brandElementDataUrl ??
+    (project.iconLogo ?? project.logo).variants.full;
+  const tileDarkSrc =
+    project.brandElementDataUrl ??
+    (project.iconLogo ?? project.logo).variants.white;
+
+  async function handleElementUpload(file: File | undefined) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onUpdateProject({ brandElementDataUrl: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   useEffect(() => {
     void Promise.all(FONT_PAIRINGS.map((fp) => ensureGoogleFontLoaded(fp)));
@@ -124,6 +146,155 @@ export function TypographyStudioTab({
           >
             ก ข ฃ ค ฅ ฆ ง จ ฉ ช ซ ฌ ญ ฎ ฏ ฐ ฑ ฒ ณ ด ต ถ ท ธ น บ ป ผ ฝ พ ฟ ภ ม ย ร ล ว ศ ษ ส ห ฬ อ ฮ
           </p>
+        </div>
+      </div>
+
+      {/* Brand Element & Pattern Studio (Chapter 04) */}
+      <div className="rounded-2xl bento-card p-5 space-y-4">
+        <input
+          ref={elementInputRef}
+          type="file"
+          accept=".svg,.png,.webp,image/svg+xml,image/png,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            void handleElementUpload(e.target.files?.[0]);
+            if (elementInputRef.current) elementInputRef.current.value = "";
+          }}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
+              {locale === "th"
+                ? "องค์ประกอบกราฟิก & แพทเทิร์นแบรนด์ (Brand Element & Pattern)"
+                : "Brand Graphic Element & Pattern Studio"}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-[#8E929B]">
+              {locale === "th"
+                ? "อัปไอคอน/เส้นตกแต่งเสริมของแบรนด์ และปรับสไตล์ Pattern สำหรับสไลด์ 04 Brand Element"
+                : "Upload an optional brand motif (SVG/PNG) and customize Pattern style for Slide 12"}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => elementInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-900/10 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/[0.04] dark:border-white/10 dark:text-[#E2E4E9] dark:hover:bg-white/[0.06]"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>
+                {project.brandElementDataUrl
+                  ? locale === "th"
+                    ? "เปลี่ยน Element"
+                    : "Replace Element"
+                  : locale === "th"
+                  ? "อัป Graphic Element"
+                  : "Upload Element"}
+              </span>
+            </button>
+            {project.brandElementDataUrl && (
+              <button
+                type="button"
+                onClick={() => onUpdateProject({ brandElementDataUrl: undefined })}
+                className="rounded-xl border border-slate-900/10 p-1.5 text-slate-400 hover:text-rose-500 dark:border-white/10"
+                title="Reset to Logo Icon"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1 rounded-xl border border-slate-900/10 p-0.5 dark:border-white/10">
+            {(
+              [
+                { id: "grid", label: "Grid Tile" },
+                { id: "diagonal", label: "Diagonal Wrap" },
+                { id: "minimal", label: "Minimal Sparse" },
+              ] as Array<{ id: PatternStyle; label: string }>
+            ).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => onUpdateProject({ patternStyle: st.id })}
+                className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                  patternStyle === st.id
+                    ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                    : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-[#B4B8C2]">
+            <span className="font-mono text-[11px]">Opacity {patternOpacity}%</span>
+            <input
+              type="range"
+              min={20}
+              max={100}
+              step={5}
+              value={patternOpacity}
+              onChange={(e) =>
+                onUpdateProject({ patternOpacity: Number(e.target.value) })
+              }
+              className="w-24 accent-[#111316] dark:accent-white"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div
+            className="overflow-hidden rounded-xl border border-slate-900/10 p-5"
+            style={{ backgroundColor: light }}
+          >
+            <div
+              className={`grid ${
+                patternStyle === "minimal" ? "grid-cols-3 gap-8" : "grid-cols-4 gap-4"
+              } ${patternStyle === "diagonal" ? "-rotate-12 scale-110" : ""}`}
+              style={{ opacity: patternOpacity / 100 }}
+            >
+              {Array.from({ length: patternStyle === "minimal" ? 6 : 12 }).map(
+                (_, idx) => (
+                  <div key={idx} className="flex items-center justify-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={tileSrc}
+                      alt=""
+                      className="h-7 w-7 object-contain"
+                    />
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+
+          <div
+            className="overflow-hidden rounded-xl p-5"
+            style={{ backgroundColor: dark }}
+          >
+            <div
+              className={`grid ${
+                patternStyle === "minimal" ? "grid-cols-3 gap-8" : "grid-cols-4 gap-4"
+              } ${patternStyle === "diagonal" ? "-rotate-12 scale-110" : ""}`}
+              style={{ opacity: patternOpacity / 100 }}
+            >
+              {Array.from({ length: patternStyle === "minimal" ? 6 : 12 }).map(
+                (_, idx) => (
+                  <div key={idx} className="flex items-center justify-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={tileDarkSrc}
+                      alt=""
+                      className="h-7 w-7 object-contain"
+                    />
+                  </div>
+                )
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

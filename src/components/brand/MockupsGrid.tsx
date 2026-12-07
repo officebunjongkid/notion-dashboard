@@ -40,6 +40,8 @@ const MOCKUP_CATALOG: Array<{
 const PRESET_DEFAULT_MOCKUPS: Record<IndustryPreset, MockupItemId[]> = {
   universal: ["business-card", "signage", "packaging", "stickers", "app-icon"],
   fnb: ["coffee-cup", "packaging", "signage", "food-paper", "apparel", "stickers"],
+  beauty: ["packaging", "coffee-cup", "stickers", "business-card", "app-icon"],
+  fashion: ["packaging", "apparel", "signage", "stickers", "business-card"],
   digital: ["app-icon", "browser-og", "apparel", "business-card"],
 };
 
@@ -265,6 +267,69 @@ export function MockupsGrid({
   }
 
   const show = (id: MockupItemId) => selectedIds.includes(id);
+
+  const overrides = project.mockupOverrides ?? {};
+
+  function updateMockupSpec(
+    id: MockupItemId,
+    field: "title" | "spec",
+    value: string
+  ) {
+    if (!onUpdateProject) return;
+    onUpdateProject({
+      mockupOverrides: {
+        ...overrides,
+        [id]: {
+          ...(overrides[id] ?? {}),
+          [field]: value,
+        },
+      },
+    });
+  }
+
+  function renderCardHeader(
+    id: MockupItemId,
+    defaultTitle: string,
+    defaultSpec: string,
+    slotKey?: string
+  ) {
+    const titleVal = overrides[id]?.title ?? defaultTitle;
+    const specVal = overrides[id]?.spec ?? defaultSpec;
+    return (
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          {onUpdateProject ? (
+            <>
+              <input
+                type="text"
+                value={titleVal}
+                onChange={(e) => updateMockupSpec(id, "title", e.target.value)}
+                aria-label="Mockup title"
+                className="w-full bg-transparent text-sm font-medium text-slate-900 outline-none focus:rounded focus:ring-1 focus:ring-slate-900/20 dark:text-[#F5F6F8] dark:focus:ring-white/25"
+              />
+              <input
+                type="text"
+                value={specVal}
+                onChange={(e) => updateMockupSpec(id, "spec", e.target.value)}
+                aria-label="Mockup dimensions"
+                className="w-full bg-transparent font-mono text-[11px] text-slate-500 outline-none focus:rounded focus:ring-1 focus:ring-slate-900/20 dark:text-[#8E929B] dark:focus:ring-white/25"
+              />
+            </>
+          ) : (
+            <>
+              <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
+                {titleVal}
+              </h3>
+              <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
+                {specVal}
+              </p>
+            </>
+          )}
+        </div>
+        {slotKey ? renderPhotoActions(slotKey) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -506,14 +571,11 @@ export function MockupsGrid({
         {/* 1. Business Card */}
         {show("business-card") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div>
-              <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                {locale === "th" ? "นามบัตร (Front & Back Spec)" : "Business Card"}
-              </h3>
-              <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                90 × 55 mm · Matte 350gsm
-              </p>
-            </div>
+            {renderCardHeader(
+              "business-card",
+              locale === "th" ? "นามบัตร (Front & Back Spec)" : "Business Card",
+              "90 × 55 mm · Matte 350gsm"
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="flex aspect-[1.75/1] flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 text-[#111316] shadow-sm">
@@ -552,17 +614,12 @@ export function MockupsGrid({
         {/* 2. Storefront Signage */}
         {show("signage") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  {locale === "th" ? "ป้ายหน้าร้าน (Lightbox Signage)" : "Storefront Signage"}
-                </h3>
-                <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                  600 × 600 mm · Acrylic LED
-                </p>
-              </div>
-              {renderPhotoActions("signage")}
-            </div>
+            {renderCardHeader(
+              "signage",
+              locale === "th" ? "ป้ายหน้าร้าน (Lightbox Signage)" : "Storefront Signage",
+              "600 × 600 mm · Acrylic LED",
+              "signage"
+            )}
 
             {photos.signage ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -590,19 +647,26 @@ export function MockupsGrid({
         {/* 3. Bag & Packaging */}
         {show("packaging") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  {locale === "th"
-                    ? "ถุง & กล่องบรรจุภัณฑ์ (Carry Bag / Box)"
-                    : "Packaging Bag & Box"}
-                </h3>
-                <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                  260 × 320 × 100 mm · Box 220×170×65 mm
-                </p>
-              </div>
-              {renderPhotoActions("packaging")}
-            </div>
+            {renderCardHeader(
+              "packaging",
+              activePreset === "beauty"
+                ? locale === "th"
+                  ? "กล่องสกินแคร์ & ถุงบูติก"
+                  : "Skincare Box & Boutique Bag"
+                : activePreset === "fashion"
+                ? locale === "th"
+                  ? "ถุงช้อปปิ้ง & ป้ายแท็ก (Shopping Bag)"
+                  : "Shopping Bag & Hangtag"
+                : locale === "th"
+                ? "ถุง & กล่องบรรจุภัณฑ์ (Carry Bag / Box)"
+                : "Packaging Bag & Box",
+              activePreset === "beauty"
+                ? "Box 45×45×115 mm · Foil Stamp"
+                : activePreset === "fashion"
+                ? "Bag 300×400×120 mm · Hangtag 50×90 mm"
+                : "260 × 320 × 100 mm · Box 220×170×65 mm",
+              "packaging"
+            )}
 
             <div className="grid grid-cols-12 gap-3">
               <div className="col-span-6 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-3 dark:border-white/10 dark:bg-[#14161B]">
@@ -656,22 +720,23 @@ export function MockupsGrid({
           </div>
         )}
 
-        {/* 4. Coffee Cup 8oz */}
+        {/* 4. Coffee Cup 8oz / Bottle */}
         {show("coffee-cup") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  {locale === "th"
-                    ? "แก้วกาแฟร้อน/เย็น (8oz & 12oz)"
-                    : "Beverage Cups (8oz & 12oz)"}
-                </h3>
-                <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                  Hot 8oz (90×80 mm) · Ice 12oz Clear
-                </p>
-              </div>
-              {renderPhotoActions("cup")}
-            </div>
+            {renderCardHeader(
+              "coffee-cup",
+              activePreset === "beauty"
+                ? locale === "th"
+                  ? "ขวดเซรั่ม / บรรจุภัณฑ์ทรงกระบอก"
+                  : "Serum Bottle / Vessel"
+                : locale === "th"
+                ? "แก้วกาแฟร้อน/เย็น (8oz & 12oz)"
+                : "Beverage Cups (8oz & 12oz)",
+              activePreset === "beauty"
+                ? "30 ml / 50 ml · Frosted Glass"
+                : "Hot 8oz (90×80 mm) · Ice 12oz Clear",
+              "cup"
+            )}
 
             {photos.cup ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -723,19 +788,14 @@ export function MockupsGrid({
         {/* 5. Greaseproof Food Paper & Coasters */}
         {show("food-paper") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  {locale === "th"
-                    ? "กระดาษรองอาหาร & ที่รองแก้ว"
-                    : "Greaseproof Paper & Coasters"}
-                </h3>
-                <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                  Sheet 300×300 mm · Coaster 90 mm Ø
-                </p>
-              </div>
-              {renderPhotoActions("pattern")}
-            </div>
+            {renderCardHeader(
+              "food-paper",
+              locale === "th"
+                ? "กระดาษรองอาหาร & ที่รองแก้ว"
+                : "Greaseproof Paper & Coasters",
+              "Sheet 300×300 mm · Coaster 90 mm Ø",
+              "pattern"
+            )}
 
             {photos.pattern ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -768,19 +828,14 @@ export function MockupsGrid({
         {/* 6. Staff Apron / Merch T-Shirt */}
         {show("apparel") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  {locale === "th"
-                    ? "เสื้อทีม & ผ้ากันเปื้อน (Front / Back)"
-                    : "Apparel & Apron (Front / Back)"}
-                </h3>
-                <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                  Chest 70 mm · Back Print 260 mm
-                </p>
-              </div>
-              {renderPhotoActions("apparel")}
-            </div>
+            {renderCardHeader(
+              "apparel",
+              locale === "th"
+                ? "เสื้อทีม & ผ้ากันเปื้อน (Front / Back)"
+                : "Apparel & Apron (Front / Back)",
+              "Chest 70 mm · Back Print 260 mm",
+              "apparel"
+            )}
 
             {photos.apparel ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -825,14 +880,11 @@ export function MockupsGrid({
         {/* 7. Die-cut Stickers */}
         {show("stickers") && (
           <div className="rounded-[24px] bento-card p-5 space-y-4">
-            <div>
-              <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-                {locale === "th" ? "สติกเกอร์ไดคัท (4 เฉดสี)" : "Die-Cut Sticker Sheet"}
-              </h3>
-              <p className="font-mono text-[11px] text-slate-500 dark:text-[#8E929B]">
-                45 × 45 mm · 2 mm White Bleed
-              </p>
-            </div>
+            {renderCardHeader(
+              "stickers",
+              locale === "th" ? "สติกเกอร์ไดคัท (4 เฉดสี)" : "Die-Cut Sticker Sheet",
+              "45 × 45 mm · 2 mm White Bleed"
+            )}
             <div className="grid grid-cols-4 gap-2.5">
               {project.palette.slice(0, 4).map((c) => (
                 <div

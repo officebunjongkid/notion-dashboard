@@ -1105,6 +1105,7 @@ export function BrandStudioView({
                 project={project}
                 locale={locale}
                 onReplacePrimary={() => fileInputRef.current?.click()}
+                onUpdateProject={handleUpdateProject}
                 onUpdateLockup={handleUpdateLockup}
               />
 
@@ -1252,6 +1253,7 @@ export function BrandStudioView({
               locale={locale}
               onUpdateColor={handleUpdateColor}
               onUpdatePalette={handleUpdatePalette}
+              onUpdateProject={handleUpdateProject}
             />
           )}
 

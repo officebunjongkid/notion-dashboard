@@ -6,7 +6,19 @@ export type ColorRole =
   | "light"
   | "neutral";
 
-export type IndustryPreset = "universal" | "fnb" | "digital";
+export type IndustryPreset =
+  | "universal"
+  | "fnb"
+  | "beauty"
+  | "fashion"
+  | "digital";
+
+export type PatternStyle = "grid" | "diagonal" | "minimal";
+
+export interface MockupSpecOverride {
+  title?: string;
+  spec?: string;
+}
 
 export type MockupItemId =
   | "business-card"
@@ -136,6 +148,12 @@ export interface BrandProject {
   generatedMockups?: CustomGeneratedMockup[];
   secondaryLogo?: LogoAsset;
   iconLogo?: LogoAsset;
+  clearSpaceUnit?: "0.5X" | "1X" | "1.5X";
+  patternStyle?: PatternStyle;
+  patternOpacity?: number;
+  brandElementDataUrl?: string;
+  mockupOverrides?: Partial<Record<MockupItemId, MockupSpecOverride>>;
+  hiddenSlideIds?: string[];
 }
 
 export interface BrandAnalysisInput {

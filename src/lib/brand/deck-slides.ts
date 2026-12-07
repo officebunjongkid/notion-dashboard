@@ -285,6 +285,20 @@ export const INDUSTRY_PRESETS: Array<{
     descEn: "Cups, coasters, food box, apron, greaseproof pattern",
   },
   {
+    id: "beauty",
+    labelTh: "ความงาม & สกินแคร์ (Beauty)",
+    labelEn: "Beauty / Skincare",
+    descTh: "กล่องเซรั่ม/ขวด, สติกเกอร์ซีล, ถุงกระดาษ, นามบัตร, IG Grid",
+    descEn: "Serum bottle/box, seal stickers, boutique bag, card",
+  },
+  {
+    id: "fashion",
+    labelTh: "แฟชั่น & รีเทล (Fashion)",
+    labelEn: "Fashion / Retail",
+    descTh: "ถุงช้อปปิ้ง, เสื้อ/ป้ายแท็ก, ป้ายหน้าร้าน, สติกเกอร์, นามบัตร",
+    descEn: "Shopping bag, apparel/tag, storefront sign, stickers",
+  },
+  {
     id: "digital",
     labelTh: "ดิจิทัล & เทค (Digital)",
     labelEn: "Digital / Tech",

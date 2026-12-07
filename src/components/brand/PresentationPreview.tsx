@@ -5,6 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Eye,
+  EyeOff,
   Loader2,
   X,
 } from "lucide-react";
@@ -88,7 +90,20 @@ export function PresentationPreview({
   const ratios = getEffectiveColorRatios(project);
   const minPx = project.minSizeDigitalPx ?? 100;
   const minMm = project.minSizePrintMm ?? 35;
+  const clearSpace = project.clearSpaceUnit ?? "1X";
   const preset = project.industryPreset ?? "universal";
+  const hiddenSlideIds = project.hiddenSlideIds ?? [];
+  const isCurrentHidden =
+    currentSlide.index > 0 && hiddenSlideIds.includes(currentSlide.id);
+  const patternOpacity = (project.patternOpacity ?? 85) / 100;
+
+  function toggleSlideHidden() {
+    if (currentSlide.index === 0) return;
+    const next = hiddenSlideIds.includes(currentSlide.id)
+      ? hiddenSlideIds.filter((id) => id !== currentSlide.id)
+      : [...hiddenSlideIds, currentSlide.id];
+    onUpdateProject({ hiddenSlideIds: next });
+  }
 
   const chapterSlides = DECK_SLIDES.filter(
     (s) => s.chapterId === currentSlide.chapterId
@@ -161,6 +176,42 @@ export function PresentationPreview({
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
+
+            {currentSlide.index > 0 && (
+              <button
+                type="button"
+                onClick={toggleSlideHidden}
+                title={
+                  isCurrentHidden
+                    ? locale === "th"
+                      ? "แสดงสไลด์นี้ใน PDF"
+                      : "Include slide in PDF"
+                    : locale === "th"
+                    ? "ซ่อนสไลด์นี้จาก PDF"
+                    : "Exclude slide from PDF"
+                }
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  isCurrentHidden
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                    : "border-slate-900/10 text-slate-600 hover:bg-slate-900/[0.04] dark:border-white/10 dark:text-[#B4B8C2] dark:hover:bg-white/[0.06]"
+                }`}
+              >
+                {isCurrentHidden ? (
+                  <EyeOff className="h-3.5 w-3.5" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {isCurrentHidden
+                    ? locale === "th"
+                      ? "ซ่อนใน PDF"
+                      : "Hidden"
+                    : locale === "th"
+                    ? "แสดงใน PDF"
+                    : "Visible"}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -370,18 +421,18 @@ export function PresentationPreview({
             >
               <div className="flex h-full items-center justify-center">
                 <div className="relative flex items-center justify-center border border-dashed border-slate-400 bg-white p-8 sm:p-12 shadow-sm">
-                  {/* 1X markers */}
+                  {/* Clear Space markers */}
                   <span className="absolute top-2 left-1/2 -translate-x-1/2 font-mono text-[10px] text-slate-500">
-                    1X
+                    {clearSpace}
                   </span>
                   <span className="absolute bottom-2 left-1/2 -translate-x-1/2 font-mono text-[10px] text-slate-500">
-                    1X
+                    {clearSpace}
                   </span>
                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-slate-500">
-                    1X
+                    {clearSpace}
                   </span>
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-slate-500">
-                    1X
+                    {clearSpace}
                   </span>
 
                   {/* 5X x 3X Inner Logo Box */}
@@ -984,12 +1035,15 @@ export function PresentationPreview({
                   className="relative flex flex-col justify-between overflow-hidden rounded-xl border border-slate-900/10 p-4"
                   style={{ backgroundColor: light }}
                 >
-                  <div className="grid grid-cols-4 gap-4 opacity-80">
+                  <div
+                    className="grid grid-cols-4 gap-4"
+                    style={{ opacity: patternOpacity }}
+                  >
                     {Array.from({ length: 12 }).map((_, i) => (
                       <div key={i} className="flex items-center justify-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={iconAsset.variants.full}
+                          src={project.brandElementDataUrl ?? iconAsset.variants.full}
                           alt=""
                           className="h-7 w-7 object-contain"
                         />
@@ -1006,12 +1060,15 @@ export function PresentationPreview({
                   className="relative flex flex-col justify-between overflow-hidden rounded-xl p-4 text-white"
                   style={{ backgroundColor: dark }}
                 >
-                  <div className="grid grid-cols-4 gap-4 -rotate-12 scale-110 opacity-85">
+                  <div
+                    className="grid grid-cols-4 gap-4 -rotate-12 scale-110"
+                    style={{ opacity: patternOpacity }}
+                  >
                     {Array.from({ length: 12 }).map((_, i) => (
                       <div key={i} className="flex items-center justify-center">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={iconAsset.variants.white}
+                          src={project.brandElementDataUrl ?? iconAsset.variants.white}
                           alt=""
                           className="h-7 w-7 object-contain"
                         />
@@ -1033,27 +1090,41 @@ export function PresentationPreview({
               slideNumber={13}
               chapterLabel={currentSlide.chapterLabel}
               title={
-                preset === "fnb"
+                project.mockupOverrides?.packaging?.title?.toUpperCase() ||
+                (preset === "fnb"
                   ? "CUP & PACKAGING SPEC"
+                  : preset === "beauty"
+                  ? "SKINCARE & BOX SPEC"
+                  : preset === "fashion"
+                  ? "SHOPPING BAG & TAG SPEC"
                   : preset === "digital"
                   ? "APP & MERCH SPEC"
-                  : "PACKAGING & STATIONERY"
+                  : "PACKAGING & STATIONERY")
               }
               description={locale === "th" ? currentSlide.descTh : currentSlide.descEn}
               footnote={
-                preset === "fnb"
+                project.mockupOverrides?.packaging?.spec ||
+                (preset === "fnb"
                   ? "Hot Cup 8oz · Box 220×170×65 mm"
-                  : "Card 90×55 mm · Tote 380×420 mm"
+                  : preset === "beauty"
+                  ? "Serum 30 ml · Box 45×45×115 mm"
+                  : preset === "fashion"
+                  ? "Bag 300×400 mm · Hangtag 50×90 mm"
+                  : "Card 90×55 mm · Tote 380×420 mm")
               }
               headingFont={pairing.headingFont}
             >
               <div className="grid grid-cols-12 gap-4 items-stretch">
                 {/* Left: Lifestyle / Uploaded Photo or Studio Visual */}
                 <div className="col-span-6 overflow-hidden rounded-xl border border-slate-900/10 bg-white flex items-center justify-center p-4">
-                  {project.customMockupPhotos?.packaging ? (
+                  {project.customMockupPhotos?.packaging ||
+                  project.generatedMockups?.[0]?.imageDataUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={project.customMockupPhotos.packaging}
+                      src={
+                        project.customMockupPhotos?.packaging ??
+                        project.generatedMockups?.[0]?.imageDataUrl
+                      }
                       alt="Custom Packaging"
                       className="h-56 w-full rounded-lg object-cover"
                     />

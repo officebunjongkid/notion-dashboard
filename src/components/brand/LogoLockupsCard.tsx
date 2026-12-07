@@ -10,6 +10,7 @@ interface LogoLockupsCardProps {
   project: BrandProject;
   locale: Locale;
   onReplacePrimary: () => void;
+  onUpdateProject: (patch: Partial<BrandProject>) => void;
   onUpdateLockup: (
     slot: "secondaryLogo" | "iconLogo",
     asset: LogoAsset | undefined
@@ -20,6 +21,7 @@ export function LogoLockupsCard({
   project,
   locale,
   onReplacePrimary,
+  onUpdateProject,
   onUpdateLockup,
 }: LogoLockupsCardProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -211,6 +213,72 @@ export function LogoLockupsCard({
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Per-Brand Logo Rules (Clear Space & Min Size) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-900/[0.06] pt-3.5 dark:border-white/[0.08]">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-[#787D87]">
+            Clear Space:
+          </span>
+          <div className="flex items-center gap-1 rounded-lg border border-slate-900/10 p-0.5 dark:border-white/10">
+            {(["0.5X", "1X", "1.5X"] as const).map((u) => {
+              const active = (project.clearSpaceUnit ?? "1X") === u;
+              return (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => onUpdateProject({ clearSpaceUnit: u })}
+                  className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium transition ${
+                    active
+                      ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                      : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                  }`}
+                >
+                  {u}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-[#B4B8C2]">
+            <span className="font-mono text-[10px] uppercase text-slate-400">
+              Online Min (px)
+            </span>
+            <input
+              type="number"
+              min={16}
+              max={400}
+              value={project.minSizeDigitalPx ?? 100}
+              onChange={(e) =>
+                onUpdateProject({
+                  minSizeDigitalPx: Math.max(16, Number(e.target.value) || 100),
+                })
+              }
+              className="w-16 rounded-lg border border-slate-900/10 bg-white/60 px-2 py-1 font-mono text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-[#F5F6F8]"
+            />
+          </label>
+
+          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-[#B4B8C2]">
+            <span className="font-mono text-[10px] uppercase text-slate-400">
+              Print Min (mm)
+            </span>
+            <input
+              type="number"
+              min={5}
+              max={150}
+              value={project.minSizePrintMm ?? 35}
+              onChange={(e) =>
+                onUpdateProject({
+                  minSizePrintMm: Math.max(5, Number(e.target.value) || 35),
+                })
+              }
+              className="w-16 rounded-lg border border-slate-900/10 bg-white/60 px-2 py-1 font-mono text-xs text-slate-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-[#F5F6F8]"
+            />
+          </label>
+        </div>
       </div>
     </div>
   );
