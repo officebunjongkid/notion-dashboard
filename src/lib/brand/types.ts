@@ -83,11 +83,30 @@ export type MockupItemId =
   | "app-icon"
   | "browser-og";
 
+export type MockupSceneKey =
+  | "coffee-cup"
+  | "takeaway-box"
+  | "tote-bag"
+  | "serum-bottle"
+  | "apparel-tee"
+  | "barista-apron"
+  | "storefront-sign"
+  | "business-card"
+  | "menu-standee"
+  | "lanyard-badge"
+  | "sticker-sheet"
+  | "laptop-desk"
+  | "smartphone-ui";
+
+export type MockupDesignVariant = "minimal" | "signature" | "bold";
+
 export interface CustomGeneratedMockup {
   id: string;
   title?: string;
   spec?: string;
   category?: IndustryPreset;
+  sceneKey?: MockupSceneKey;
+  variant?: MockupDesignVariant;
   prompt: string;
   imageDataUrl: string;
   mode: "gemini" | "instant";

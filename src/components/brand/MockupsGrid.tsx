@@ -11,6 +11,7 @@ import {
 } from "@/lib/brand/deck-slides";
 import { triggerDownload } from "@/lib/brand/export-engine";
 import {
+  detectPhotoScene,
   rasterizeLogoToPngDataUrl,
   renderInstantPromptMockup,
 } from "@/lib/brand/mockup-generator";
@@ -19,7 +20,9 @@ import type {
   BrandProject,
   CustomGeneratedMockup,
   IndustryPreset,
+  MockupDesignVariant,
   MockupItemId,
+  MockupSceneKey,
 } from "@/lib/brand/types";
 
 interface MockupsGridProps {
@@ -185,10 +188,14 @@ export function MockupsGrid({
     title?: string;
     spec?: string;
     category?: IndustryPreset;
+    sceneKey?: MockupSceneKey;
+    variant?: MockupDesignVariant;
     pngLogoDataUrl?: string;
   }): Promise<CustomGeneratedMockup> {
     let imageDataUrl = "";
     let mode: "gemini" | "instant" = "instant";
+    const resolvedScene = opts.sceneKey ?? detectPhotoScene(opts.prompt);
+    const resolvedVariant: MockupDesignVariant = opts.variant ?? "signature";
     const logoPayload =
       opts.pngLogoDataUrl ??
       (await rasterizeLogoToPngDataUrl(project.logo.variants.full));
@@ -237,7 +244,10 @@ export function MockupsGrid({
     }
 
     if (!imageDataUrl) {
-      imageDataUrl = await renderInstantPromptMockup(project, opts.prompt);
+      imageDataUrl = await renderInstantPromptMockup(project, opts.prompt, {
+        sceneKey: resolvedScene,
+        variant: resolvedVariant,
+      });
       mode = "instant";
     }
 
@@ -246,6 +256,8 @@ export function MockupsGrid({
       title: opts.title,
       spec: opts.spec,
       category: opts.category ?? activePreset,
+      sceneKey: resolvedScene,
+      variant: resolvedVariant,
       prompt: opts.prompt,
       imageDataUrl,
       mode,
@@ -253,9 +265,34 @@ export function MockupsGrid({
     };
   }
 
+  async function handleSwitchMockupVariant(
+    item: CustomGeneratedMockup,
+    nextVariant: MockupDesignVariant
+  ) {
+    if (!onUpdateProject) return;
+    const resolvedScene = item.sceneKey ?? detectPhotoScene(item.prompt);
+    const nextUrl = await renderInstantPromptMockup(project, item.prompt, {
+      sceneKey: resolvedScene,
+      variant: nextVariant,
+    });
+    onUpdateProject({
+      generatedMockups: generatedMockups.map((m) =>
+        m.id === item.id
+          ? {
+              ...m,
+              sceneKey: resolvedScene,
+              variant: nextVariant,
+              imageDataUrl: nextUrl,
+              mode: "instant",
+            }
+          : m
+      ),
+    });
+  }
+
   async function handleGeneratePromptMockup(
     rawPrompt?: string,
-    meta?: { title?: string; spec?: string }
+    meta?: { title?: string; spec?: string; sceneKey?: MockupSceneKey }
   ) {
     const cleanPrompt = (rawPrompt ?? promptInput).trim();
     if (!cleanPrompt || !onUpdateProject) return;
@@ -265,6 +302,7 @@ export function MockupsGrid({
         prompt: cleanPrompt,
         title: meta?.title,
         spec: meta?.spec,
+        sceneKey: meta?.sceneKey,
         category: activePreset,
       });
       onUpdateProject({
@@ -293,6 +331,7 @@ export function MockupsGrid({
           prompt: presetItem.prompt,
           title: locale === "th" ? presetItem.titleTh : presetItem.titleEn,
           spec: presetItem.spec,
+          sceneKey: presetItem.sceneKey,
           category: activePreset,
           pngLogoDataUrl: pngLogo,
         });
@@ -617,6 +656,7 @@ export function MockupsGrid({
                             ? presetItem.titleTh
                             : presetItem.titleEn,
                         spec: presetItem.spec,
+                        sceneKey: presetItem.sceneKey,
                       })
                     }
                     className="shrink-0 rounded-lg border border-slate-900/12 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-900/[0.05] disabled:opacity-40 dark:border-white/12 dark:text-[#D1D5DB] dark:hover:bg-white/[0.08]"
@@ -704,6 +744,33 @@ export function MockupsGrid({
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {onUpdateProject && (
+                      <div className="hidden sm:flex items-center gap-0.5 rounded-lg border border-slate-900/10 p-0.5 dark:border-white/10">
+                        {(
+                          [
+                            { id: "minimal", label: "Minimal" },
+                            { id: "signature", label: "Signature" },
+                            { id: "bold", label: "Bold" },
+                          ] as const
+                        ).map((v) => {
+                          const isActive = (item.variant ?? "signature") === v.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => void handleSwitchMockupVariant(item, v.id)}
+                              className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
+                                isActive
+                                  ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                                  : "text-slate-500 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                              }`}
+                            >
+                              {v.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={async () => {
