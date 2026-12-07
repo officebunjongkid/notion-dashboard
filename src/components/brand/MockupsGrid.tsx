@@ -220,13 +220,16 @@ export function MockupsGrid({
           mode = "gemini";
           setAiStatusNotice(null);
         } else if (json.reason === "no_api_key") {
-          setAiStatusNotice(
-            locale === "th"
-              ? "ยังไม่พบ GEMINI_API_KEY บน Vercel Production (หรือใส่คีย์ด้านล่างเพื่อทดสอบภาพถ่าย AI ทันที)"
-              : "GEMINI_API_KEY not found on server. Add it in Vercel Production or paste a key below."
-          );
-        } else if (json.detail) {
-          setAiStatusNotice(`Gemini API: ${json.detail}`);
+          // Silently use Smart Studio Photo compositing when no API key is configured
+          if (localGeminiKey.trim()) {
+            setAiStatusNotice(
+              locale === "th"
+                ? "กำลังใช้โหมด Smart Studio Photo (ฟรี)"
+                : "Using Smart Studio Photo mode (Free)"
+            );
+          }
+        } else if (json.detail && localGeminiKey.trim()) {
+          setAiStatusNotice(`Gemini API: ${json.detail} — สลับใช้ Smart Studio Photo (ฟรี) ให้อัตโนมัติ`);
         }
       }
     } catch {
@@ -697,7 +700,7 @@ export function MockupsGrid({
                     </p>
                     <p className="truncate font-mono text-[10px] uppercase text-slate-400 dark:text-[#787D87]">
                       {item.spec ? `${item.spec} · ` : ""}
-                      {item.mode === "gemini" ? "Gemini AI Photo" : "Studio Instant"} · {item.createdAt}
+                      {item.mode === "gemini" ? "Gemini AI Photo" : "Smart Studio Photo"} · {item.createdAt}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
