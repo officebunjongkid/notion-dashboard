@@ -152,6 +152,7 @@ export interface BrandProject {
   patternStyle?: PatternStyle;
   patternOpacity?: number;
   brandElementDataUrl?: string;
+  colorMoodPhotos?: Record<string, string>;
   mockupOverrides?: Partial<Record<MockupItemId, MockupSpecOverride>>;
   hiddenSlideIds?: string[];
 }

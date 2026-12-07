@@ -47,15 +47,15 @@ import {
   type IndustryPreset,
   type LogoAsset,
 } from "@/lib/brand/types";
-import { ColorsStudioTab } from "./ColorsStudioTab";
 import { ExportPanel } from "./ExportPanel";
 import { LogoCompareView } from "./LogoCompareView";
 import { LogoLockupsCard } from "./LogoLockupsCard";
 import { LogoStressTests } from "./LogoStressTests";
-import { MockupsGrid } from "./MockupsGrid";
-import { PresentationPreview } from "./PresentationPreview";
+import {
+  MolaBookChapterView,
+  type BookChapterKey,
+} from "./MolaBookChapterView";
 import { TypographySpecCard } from "./TypographySpecCard";
-import { TypographyStudioTab } from "./TypographyStudioTab";
 
 interface BrandStudioViewProps {
   locale: Locale;
@@ -63,28 +63,25 @@ interface BrandStudioViewProps {
   isDark: boolean;
 }
 
-type StudioTab =
-  | "review"
-  | "compare"
-  | "colors"
-  | "typography"
-  | "mockups"
-  | "presentation"
-  | "export";
+type StudioTab = BookChapterKey | "review" | "compare" | "export";
 
-const WORKFLOW_STEPS: Array<{
-  id: StudioTab;
+const BOOK_CHAPTERS: Array<{
+  id: BookChapterKey;
   num: string;
   label: string;
 }> = [
-  { id: "review", num: "01", label: "Logo Review" },
-  { id: "compare", num: "02", label: "Compare" },
-  { id: "colors", num: "03", label: "Colors" },
-  { id: "typography", num: "04", label: "Typography" },
-  { id: "mockups", num: "05", label: "Mockups" },
-  { id: "presentation", num: "06", label: "Brand Deck" },
-  { id: "export", num: "07", label: "Export" },
+  { id: "cover", num: "00", label: "Cover" },
+  { id: "ch01", num: "01", label: "Brand Logo" },
+  { id: "ch02", num: "02", label: "Brand Color" },
+  { id: "ch03", num: "03", label: "Brand Typeface" },
+  { id: "ch04", num: "04", label: "Brand Element" },
+  { id: "ch05", num: "05", label: "Brand Asset" },
+  { id: "ch06", num: "06", label: "Communication" },
 ];
+
+function isBookChapter(tab: StudioTab): tab is BookChapterKey {
+  return BOOK_CHAPTERS.some((c) => c.id === tab);
+}
 
 const DRAFT_STORAGE_KEY = "bunjongkid_brand_draft_v1";
 
@@ -113,7 +110,7 @@ export function BrandStudioView({
   const [studioName, setStudioName] = useState("Bunjongkid");
 
   const [project, setProject] = useState<BrandProject | null>(null);
-  const [studioTab, setStudioTab] = useState<StudioTab>("review");
+  const [studioTab, setStudioTab] = useState<StudioTab>("cover");
   const [dragOver, setDragOver] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -157,7 +154,23 @@ export function BrandStudioView({
           setDescription(parsed.project.description);
           setStudioName(parsed.project.studioName);
         }
-        if (parsed.studioTab) setStudioTab(parsed.studioTab);
+        if (parsed.studioTab) {
+          const validTabs: StudioTab[] = [
+            "cover",
+            "ch01",
+            "ch02",
+            "ch03",
+            "ch04",
+            "ch05",
+            "ch06",
+            "review",
+            "compare",
+            "export",
+          ];
+          setStudioTab(
+            validTabs.includes(parsed.studioTab) ? parsed.studioTab : "cover"
+          );
+        }
         if (parsed.shareUrl !== undefined) setShareUrl(parsed.shareUrl);
         if (parsed.savedKitId !== undefined) setSavedKitId(parsed.savedKitId);
       }
@@ -572,7 +585,7 @@ export function BrandStudioView({
     setSavedKitId(null);
     setShareUrl(null);
     setErrorMsg(null);
-    setStudioTab("review");
+    setStudioTab("cover");
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
@@ -766,7 +779,7 @@ export function BrandStudioView({
 
   const activeStepIdx = Math.max(
     0,
-    WORKFLOW_STEPS.findIndex((s) => s.id === studioTab)
+    BOOK_CHAPTERS.findIndex((s) => s.id === studioTab)
   );
 
   // --- ACTIVE WORKSPACE: FULL-WIDTH 7-STEP BENTO STUDIO ---
@@ -900,46 +913,59 @@ export function BrandStudioView({
         </div>
       </div>
 
-      {/* 7-Step Horizontal Workflow Stepper */}
+      {/* 6-Chapter Mola Mola Brand Book Stepper + Utility Views */}
       <nav
-        aria-label="Brand workflow steps"
-        className="flex items-center gap-1.5 overflow-x-auto rounded-2xl bento-card p-1.5"
+        aria-label="Brand guidelines chapters"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bento-card p-1.5"
       >
-        {WORKFLOW_STEPS.map((step) => {
-          const active = studioTab === step.id;
-          return (
-            <button
-              key={step.id}
-              type="button"
-              onClick={() => setStudioTab(step.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
-                active
-                  ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                  : "text-slate-500 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-white/[0.06] dark:hover:text-white"
-              }`}
-            >
-              <span
-                className={`font-mono text-[10px] ${
-                  active ? "opacity-75" : "opacity-55"
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {BOOK_CHAPTERS.map((ch) => {
+            const active = studioTab === ch.id;
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => setStudioTab(ch.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                    : "text-slate-500 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-white/[0.06] dark:hover:text-white"
                 }`}
               >
-                {step.num}
-              </span>
-              <span>{step.label}</span>
-              {step.id === "review" && (
-                <span
-                  className={`ml-0.5 rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
-                    active
-                      ? "bg-white/20 text-white dark:bg-black/15 dark:text-[#111316]"
-                      : "bg-slate-900/[0.06] text-slate-600 dark:bg-white/[0.08] dark:text-[#B4B8C2]"
-                  }`}
-                >
-                  {project.analysis.overallScore}
+                <span className={`font-mono text-[10px] ${active ? "opacity-75" : "opacity-55"}`}>
+                  {ch.num}
                 </span>
-              )}
-            </button>
-          );
-        })}
+                <span>{ch.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1 border-l border-slate-900/10 pl-2 dark:border-white/10">
+          {(
+            [
+              { id: "review", label: `Review · ${project.analysis.overallScore}` },
+              { id: "compare", label: "Compare" },
+              { id: "export", label: "Export" },
+            ] as Array<{ id: StudioTab; label: string }>
+          ).map((util) => {
+            const active = studioTab === util.id;
+            return (
+              <button
+                key={util.id}
+                type="button"
+                onClick={() => setStudioTab(util.id)}
+                className={`rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition ${
+                  active
+                    ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                    : "text-slate-500 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-white/[0.06] dark:hover:text-white"
+                }`}
+              >
+                {util.label}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {errorMsg && (
@@ -948,17 +974,19 @@ export function BrandStudioView({
         </p>
       )}
 
-      {/* Full-Width Step Content */}
+      {/* Full-Width Book Chapter or Utility View */}
       <div className="min-w-0">
-          {studioTab === "presentation" && (
-            <PresentationPreview
+          {isBookChapter(studioTab) && (
+            <MolaBookChapterView
+              chapter={studioTab}
               project={project}
               locale={locale}
-              accentColor={accentColor}
-              exportingPdf={exporting}
+              onJumpChapter={(ch) => setStudioTab(ch)}
               onUpdateProject={handleUpdateProject}
               onUpdateColor={handleUpdateColor}
-              onExportPdfDeck={handleExportPdfDeck}
+              onUpdatePalette={handleUpdatePalette}
+              onReplacePrimary={() => fileInputRef.current?.click()}
+              onUpdateLockup={handleUpdateLockup}
             />
           )}
 
@@ -1242,34 +1270,8 @@ export function BrandStudioView({
               locale={locale}
               onPromoteLogo={async (logo) => {
                 await buildProjectFromLogo(logo, project.brandName);
-                setStudioTab("presentation");
+                setStudioTab("cover");
               }}
-            />
-          )}
-
-          {studioTab === "colors" && (
-            <ColorsStudioTab
-              project={project}
-              locale={locale}
-              onUpdateColor={handleUpdateColor}
-              onUpdatePalette={handleUpdatePalette}
-              onUpdateProject={handleUpdateProject}
-            />
-          )}
-
-          {studioTab === "typography" && (
-            <TypographyStudioTab
-              project={project}
-              locale={locale}
-              onUpdateProject={handleUpdateProject}
-            />
-          )}
-
-          {studioTab === "mockups" && (
-            <MockupsGrid
-              project={project}
-              locale={locale}
-              onUpdateProject={handleUpdateProject}
             />
           )}
 
@@ -1391,46 +1393,48 @@ export function BrandStudioView({
           )}
       </div>
 
-      {/* Step Footer Navigation */}
-      <div className="flex items-center justify-between rounded-2xl bento-card px-4 py-3">
-        <button
-          type="button"
-          disabled={activeStepIdx <= 0}
-          onClick={() =>
-            activeStepIdx > 0 &&
-            setStudioTab(WORKFLOW_STEPS[activeStepIdx - 1].id)
-          }
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-900/10 px-4 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-[#E2E4E9] dark:hover:bg-white/[0.06]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>{locale === "th" ? "ขั้นตอนก่อนหน้า" : "Previous"}</span>
-        </button>
+      {/* Chapter Footer Navigation */}
+      {isBookChapter(studioTab) && (
+        <div className="flex items-center justify-between rounded-2xl bento-card px-4 py-3">
+          <button
+            type="button"
+            disabled={activeStepIdx <= 0}
+            onClick={() =>
+              activeStepIdx > 0 &&
+              setStudioTab(BOOK_CHAPTERS[activeStepIdx - 1].id)
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-900/10 px-4 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-900/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-[#E2E4E9] dark:hover:bg-white/[0.06]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{locale === "th" ? "หมวดก่อนหน้า" : "Previous"}</span>
+          </button>
 
-        <span className="font-mono text-[11px] text-slate-400 dark:text-[#787D87]">
-          Step {activeStepIdx + 1} of {WORKFLOW_STEPS.length}
-        </span>
-
-        <button
-          type="button"
-          disabled={activeStepIdx >= WORKFLOW_STEPS.length - 1}
-          onClick={() =>
-            activeStepIdx < WORKFLOW_STEPS.length - 1 &&
-            setStudioTab(WORKFLOW_STEPS[activeStepIdx + 1].id)
-          }
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#111316] px-4 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40 dark:bg-white dark:text-[#111316]"
-        >
-          <span>
-            {activeStepIdx < WORKFLOW_STEPS.length - 1
-              ? `${locale === "th" ? "ถัดไป:" : "Next:"} ${
-                  WORKFLOW_STEPS[activeStepIdx + 1].label
-                }`
-              : locale === "th"
-              ? "เสร็จสิ้น"
-              : "Done"}
+          <span className="font-mono text-[11px] text-slate-400 dark:text-[#787D87]">
+            {BOOK_CHAPTERS[activeStepIdx]?.num} / 06 · {BOOK_CHAPTERS[activeStepIdx]?.label}
           </span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              activeStepIdx < BOOK_CHAPTERS.length - 1
+                ? setStudioTab(BOOK_CHAPTERS[activeStepIdx + 1].id)
+                : setStudioTab("export")
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#111316] px-4 py-1.5 text-xs font-medium text-white transition hover:opacity-90 dark:bg-white dark:text-[#111316]"
+          >
+            <span>
+              {activeStepIdx < BOOK_CHAPTERS.length - 1
+                ? `${locale === "th" ? "หมวดถัดไป:" : "Next:"} ${
+                    BOOK_CHAPTERS[activeStepIdx + 1].label
+                  }`
+                : locale === "th"
+                ? "ไปหน้า Export & ส่งลูกค้า"
+                : "Go to Export"}
+            </span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Save-before-close confirmation modal */}
       {showCloseModal && (
