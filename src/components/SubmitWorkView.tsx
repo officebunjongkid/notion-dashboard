@@ -17,20 +17,24 @@ import {
   Pencil,
   Plus,
   Send,
+  Share2,
   Sparkles,
   Trash2,
   User,
   X,
 } from "lucide-react";
+import { DailyReportsPanel } from "@/components/DailyReportsPanel";
 import { formatBangkokTime } from "@/lib/date";
 import {
   resizeImageToDataUrl,
   type DensityMode,
   type Locale,
 } from "@/lib/settings";
+import type { AppUser } from "@/types/auth";
 import type { TaskItem, TeamMemberWorkload } from "@/types/dashboard";
 
 interface SubmitWorkViewProps {
+  currentUser: AppUser;
   tasks: TaskItem[];
   team: TeamMemberWorkload[];
   todayIso: string;
@@ -57,6 +61,23 @@ interface AttachedImage {
   id: string;
   name: string;
   previewUrl: string;
+  file: File;
+}
+
+interface LineConfigStatus {
+  configured: boolean;
+  hasToken: boolean;
+  hasGroupId: boolean;
+  hasSecret: boolean;
+  hasBlobStorage: boolean;
+}
+
+interface LinePushResponse {
+  configured: boolean;
+  sent: boolean;
+  uploadedImages: number;
+  skippedImages: number;
+  error?: string;
 }
 
 interface WorkEntryDraft {
@@ -94,6 +115,9 @@ interface SubmissionRecord {
   imageCount: number;
   imagePreviews: string[];
   lineMessage: string;
+  lineSent?: boolean;
+  lineUploadedImages?: number;
+  lineError?: string;
   submittedAt: string;
 }
 
@@ -157,7 +181,12 @@ function defaultProfileForMember(memberName: string): EmployeeProfile {
   };
 }
 
+function buildLineShareUrl(message: string): string {
+  return `https://line.me/R/share?text=${encodeURIComponent(message)}`;
+}
+
 export function SubmitWorkView({
+  currentUser,
   tasks,
   team,
   todayIso,
@@ -195,9 +224,17 @@ export function SubmitWorkView({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tasks, team]);
 
-  // Auth & Profile state (loaded from localStorage on mount to avoid SSR mismatch)
-  const [auth, setAuth] = useState<AuthSession | null>(null);
-  const [loginName, setLoginName] = useState("");
+  // Auth & Profile state bound directly to authenticated currentUser
+  const defaultSubmitterName = currentUser.notionName || currentUser.fullName;
+  const [auth, setAuth] = useState<AuthSession | null>({
+    name: defaultSubmitterName,
+    loggedIn: true,
+  });
+  const [submitTab, setSubmitTab] = useState<"notion" | "checkin" | "history">(
+    "notion"
+  );
+  const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0);
+  const [loginName, setLoginName] = useState(defaultSubmitterName);
   const [pin, setPin] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
 
@@ -234,10 +271,16 @@ export function SubmitWorkView({
     },
   ]);
   const [images, setImages] = useState<AttachedImage[]>([]);
+  const [lineStatus, setLineStatus] = useState<LineConfigStatus | null>(null);
+  const [sendToLineOa, setSendToLineOa] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [lastSubmitted, setLastSubmitted] = useState<SubmissionRecord | null>(
+    null
+  );
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>([]);
 
   const nextEntryIdRef = useRef(2);
@@ -262,6 +305,23 @@ export function SubmitWorkView({
     } catch {
       // Ignore storage errors
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/submit", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { line?: LineConfigStatus } | null) => {
+        if (!active || !data?.line) return;
+        setLineStatus(data.line);
+        setSendToLineOa(data.line.configured);
+      })
+      .catch(() => {
+        // Ignore status check errors
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -354,6 +414,7 @@ export function SubmitWorkView({
     setAuth(null);
     setEditingProfile(false);
     setToastMessage(null);
+    setLastSubmitted(null);
     try {
       window.localStorage.removeItem(STORAGE_AUTH_KEY);
     } catch {
@@ -571,6 +632,7 @@ export function SubmitWorkView({
         id: `${Date.now()}-${i}-${file.name}`,
         name: file.name,
         previewUrl,
+        file,
       });
     }
     if (added.length > 0) {
@@ -691,6 +753,26 @@ export function SubmitWorkView({
     }
   }
 
+  async function handleCopyText(text: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      // Ignore clipboard errors
+    }
+  }
+
+  function handleLineShareClick(text: string) {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {
+        // Ignore clipboard errors when opening LINE Share
+      });
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!auth || validEntries.length === 0 || submitting) return;
@@ -700,27 +782,53 @@ export function SubmitWorkView({
     setToastMessage(null);
 
     try {
+      const shouldPushLine = Boolean(sendToLineOa && lineStatus?.configured);
+      let imageDataUrls: string[] = [];
+
+      if (shouldPushLine && images.length > 0 && lineStatus?.hasBlobStorage) {
+        const resized = await Promise.allSettled(
+          images.map((img) => resizeImageToDataUrl(img.file, 1400, 0.82))
+        );
+        imageDataUrls = resized
+          .filter(
+            (r): r is PromiseFulfilledResult<string> => r.status === "fulfilled"
+          )
+          .map((r) => r.value);
+      }
+
       const res = await fetch("/api/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: validEntries.map((item) => ({
             taskId: item.task.id,
+            taskTitle: item.task.title,
+            projectTitle: item.projectTitle,
             status: item.processStatus,
             workUrl: item.workUrl.trim(),
             note: item.note.trim(),
           })),
+          tomorrowPlan: validTomorrowLines.join("\n"),
+          line: shouldPushLine
+            ? {
+                send: true,
+                message: linePreviewText,
+                images: imageDataUrls,
+              }
+            : undefined,
         }),
       });
       const json = (await res.json()) as {
         error?: string;
         updated?: number;
+        line?: LinePushResponse | null;
       };
 
       if (!res.ok) {
         throw new Error(json?.error || "ไม่สามารถอัปเดต Notion ได้");
       }
 
+      const lineRes = json.line ?? null;
       const record: SubmissionRecord = {
         id: `sub-${Date.now()}`,
         submitter: currentProfile.displayName,
@@ -736,10 +844,15 @@ export function SubmitWorkView({
         imageCount: images.length,
         imagePreviews: images.map((img) => img.previewUrl),
         lineMessage: linePreviewText,
+        lineSent: Boolean(lineRes?.sent),
+        lineUploadedImages: lineRes?.uploadedImages ?? 0,
+        lineError: lineRes?.error,
         submittedAt: new Date().toISOString(),
       };
 
       setSubmissions((prev) => [record, ...prev]);
+      setLastSubmitted(record);
+      setHistoryRefreshSignal((n) => n + 1);
 
       const firstProj = projectOptions[0]?.name ?? "";
       const firstTask = getTasksForProject(firstProj)[0];
@@ -764,11 +877,33 @@ export function SubmitWorkView({
         },
       ]);
       setImages([]);
-      setToastMessage(
-        isTh
-          ? `อัปเดต Notion แล้ว ${json.updated ?? record.items.length} รายการ (LINE ยังเป็น Preview)`
-          : `Updated ${json.updated ?? record.items.length} task(s) in Notion`
-      );
+
+      const count = json.updated ?? record.items.length;
+      if (lineRes?.sent) {
+        const imgSuffix =
+          lineRes.uploadedImages > 0
+            ? isTh
+              ? ` (+${lineRes.uploadedImages} รูป)`
+              : ` (+${lineRes.uploadedImages} image(s))`
+            : "";
+        setToastMessage(
+          isTh
+            ? `อัปเดต Notion แล้ว ${count} รายการ · ส่งเข้ากลุ่ม LINE OA เรียบร้อย${imgSuffix}`
+            : `Updated ${count} task(s) in Notion · Sent to LINE OA group${imgSuffix}`
+        );
+      } else if (lineRes?.error) {
+        setToastMessage(
+          isTh
+            ? `อัปเดต Notion แล้ว ${count} รายการ (ส่ง LINE OA ไม่สำเร็จ: ${lineRes.error})`
+            : `Updated ${count} task(s) in Notion (LINE OA failed: ${lineRes.error})`
+        );
+      } else {
+        setToastMessage(
+          isTh
+            ? `อัปเดต Notion แล้ว ${count} รายการ — พร้อมแชร์เข้ากลุ่ม LINE`
+            : `Updated ${count} task(s) in Notion — ready to share to LINE`
+        );
+      }
 
       if (onSubmitted) {
         await onSubmitted();
@@ -936,10 +1071,65 @@ export function SubmitWorkView({
             className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" />
-            {isTh ? "เปลี่ยนคน / ออก" : "Switch / Logout"}
+            {isTh ? "เปลี่ยนชื่อ Notion" : "Switch Notion Name"}
           </button>
         </div>
       </div>
+
+      {/* Phase 2 Mode Switcher: Notion Submit | Direct DB Check-in | DB History */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            {
+              id: "notion",
+              label: isTh ? "ส่งงาน Notion + LINE" : "Notion + LINE Submit",
+            },
+            {
+              id: "checkin",
+              label: isTh ? "เช็คอินรายวัน (ลง DB)" : "Daily Check-in (DB)",
+            },
+            {
+              id: "history",
+              label: isTh ? "ประวัติส่งงานย้อนหลัง (DB)" : "Report History (DB)",
+            },
+          ] as const
+        ).map((tab) => {
+          const active = submitTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubmitTab(tab.id)}
+              className={`rounded-full px-4 py-2 text-xs font-medium transition ${
+                active
+                  ? "text-white shadow-sm"
+                  : "bento-subcard text-slate-600 hover:text-slate-900 dark:text-[#A1A6B0] dark:hover:text-white"
+              }`}
+              style={active ? { backgroundColor: accentColor } : undefined}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {submitTab !== "notion" && (
+        <DailyReportsPanel
+          currentUser={currentUser}
+          mode={submitTab}
+          todayIso={todayIso}
+          accentColor={accentColor}
+          projectNames={projectOptions.map((p) => p.name)}
+          refreshSignal={historyRefreshSignal}
+          onCreated={() => {
+            setHistoryRefreshSignal((n) => n + 1);
+            setSubmitTab("history");
+          }}
+        />
+      )}
+
+      {submitTab === "notion" && (
+        <>
 
       {/* Collapsible Profile Editor */}
       {editingProfile && (
@@ -1114,18 +1304,73 @@ export function SubmitWorkView({
       )}
 
       {toastMessage && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
-          <span className="flex items-center gap-2 font-medium">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            {toastMessage}
-          </span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="text-[11px] opacity-75 hover:opacity-100"
-          >
-            ✕
-          </button>
+        <div className="rounded-2xl border border-[#06C755]/30 bg-[#06C755]/10 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-200 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <span className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#06C755]" />
+              {toastMessage}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setToastMessage(null);
+                setLastSubmitted(null);
+              }}
+              className="text-[11px] opacity-75 hover:opacity-100"
+            >
+              ✕
+            </button>
+          </div>
+
+          {lastSubmitted && (
+            <div className="flex flex-wrap items-center gap-2 pl-6">
+              <a
+                href={buildLineShareUrl(lastSubmitted.lineMessage)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => handleLineShareClick(lastSubmitted.lineMessage)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#06C755] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#05b34c]"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                {isTh ? "เปิด LINE แชร์เข้ากลุ่ม" : "Share to LINE Group"}
+                <ExternalLink className="h-3 w-3 opacity-80" />
+              </a>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopyText(lastSubmitted.lineMessage, "toast-copy")
+                }
+                className="inline-flex items-center gap-1 rounded-full border border-[#06C755]/30 bg-white/70 px-3 py-1.5 text-xs font-medium text-emerald-800 transition hover:bg-white dark:bg-white/10 dark:text-emerald-200 dark:hover:bg-white/15"
+              >
+                {copiedKey === "toast-copy" ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#06C755]" />
+                    {isTh ? "คัดลอกแล้ว" : "Copied"}
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    {isTh ? "คัดลอกข้อความ" : "Copy Text"}
+                  </>
+                )}
+              </button>
+
+              {lastSubmitted.lineError && lastSubmitted.lineSent && (
+                <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                  {lastSubmitted.lineError}
+                </span>
+              )}
+
+              {!lastSubmitted.lineSent && lastSubmitted.imageCount > 0 && (
+                <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                  {isTh
+                    ? `(แนบ ${lastSubmitted.imageCount} รูป — LINE Share ส่งได้เฉพาะข้อความ แนบรูปเพิ่มในแชทได้)`
+                    : `(${lastSubmitted.imageCount} image(s) — attach images directly in LINE chat)`}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1554,6 +1799,54 @@ export function SubmitWorkView({
             </button>
           </div>
 
+          {/* LINE OA Auto-Push Toggle */}
+          <div className="rounded-[18px] bento-subcard p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800 dark:text-[#F5F6F8]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(sendToLineOa && lineStatus?.configured)}
+                  disabled={!lineStatus?.configured}
+                  onChange={(e) => setSendToLineOa(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[#06C755] disabled:cursor-not-allowed"
+                />
+                <MessageSquare className="h-3.5 w-3.5 text-[#06C755]" />
+                {isTh
+                  ? "ส่งแจ้งเตือนเข้ากลุ่ม LINE OA อัตโนมัติ (พร้อมรูปแนบ)"
+                  : "Auto-send to LINE OA Group (with images)"}
+              </label>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  lineStatus?.configured
+                    ? "bg-[#06C755]/15 text-[#06C755]"
+                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                }`}
+              >
+                {lineStatus?.configured
+                  ? isTh
+                    ? "เชื่อมต่อแล้ว"
+                    : "Connected"
+                  : isTh
+                  ? "รอตั้งค่า Token"
+                  : "Setup Required"}
+              </span>
+            </div>
+
+            <p className="pl-6 text-[11px] text-slate-500 dark:text-[#8E929B]">
+              {lineStatus?.configured
+                ? lineStatus.hasBlobStorage
+                  ? isTh
+                    ? "ส่งข้อความ + รูปแนบเข้ากลุ่มอัตโนมัติ (ข้อความ + สูงสุด 4 รูป นับเป็น 1 ครั้ง)"
+                    : "Sends text + attached images automatically (text + up to 4 images = 1 push)"
+                  : isTh
+                  ? "ส่งข้อความอัตโนมัติพร้อมใช้ · เพิ่ม BLOB_READ_WRITE_TOKEN เพื่อส่งรูปแนบด้วย"
+                  : "Text push ready · add BLOB_READ_WRITE_TOKEN to include images"
+                : isTh
+                ? "ใส่ LINE_CHANNEL_ACCESS_TOKEN และ LINE_GROUP_ID ใน .env.local เพื่อเปิดส่งออโต้ (ระหว่างนี้ใช้ปุ่มแชร์เข้า LINE ได้)"
+                : "Set LINE_CHANNEL_ACCESS_TOKEN and LINE_GROUP_ID in .env.local to enable auto-push"}
+            </p>
+          </div>
+
           <button
             type="submit"
             disabled={validEntries.length === 0 || submitting}
@@ -1563,10 +1856,16 @@ export function SubmitWorkView({
             <Send className="h-3.5 w-3.5" />
             {submitting
               ? isTh
-                ? "กำลังอัปเดต Notion..."
-                : "Updating Notion..."
+                ? sendToLineOa && lineStatus?.configured
+                  ? "กำลังส่งงานเข้า Notion & LINE..."
+                  : "กำลังอัปเดต Notion..."
+                : "Submitting..."
               : isTh
-              ? `ส่งงานเข้า Notion (${validEntries.length} รายการ)`
+              ? sendToLineOa && lineStatus?.configured
+                ? `ส่งงานเข้า Notion + กลุ่ม LINE (${validEntries.length} รายการ)`
+                : `ส่งงานเข้า Notion (${validEntries.length} รายการ)`
+              : sendToLineOa && lineStatus?.configured
+              ? `Submit to Notion + LINE (${validEntries.length})`
               : `Update Notion (${validEntries.length} task(s))`}
           </button>
         </form>
@@ -1582,23 +1881,35 @@ export function SubmitWorkView({
                   {isTh ? "ตัวอย่างส่งเข้ากลุ่ม LINE" : "LINE Group Preview"}
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={handleCopyPattern}
-                className="inline-flex items-center gap-1 rounded-full bento-subcard px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3 w-3 text-[#22C55E]" />
-                    {isTh ? "คัดลอกแล้ว" : "Copied"}
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3" />
-                    {isTh ? "คัดลอก" : "Copy"}
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={buildLineShareUrl(linePreviewText)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => handleLineShareClick(linePreviewText)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#06C755] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#05b34c]"
+                >
+                  <Share2 className="h-3 w-3" />
+                  {isTh ? "แชร์เข้า LINE" : "Share LINE"}
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyPattern}
+                  className="inline-flex items-center gap-1 rounded-full bento-subcard px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3 w-3 text-[#22C55E]" />
+                      {isTh ? "คัดลอกแล้ว" : "Copied"}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      {isTh ? "คัดลอก" : "Copy"}
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="rounded-[18px] bg-[#06C755]/10 p-3.5 text-xs leading-relaxed text-slate-800 dark:bg-[#06C755]/15 dark:text-[#F5F6F8]">
@@ -1686,7 +1997,18 @@ export function SubmitWorkView({
                     <span className="text-[11px] text-slate-400 tabular-nums dark:text-[#5E626B]">
                       {formatBangkokTime(item.submittedAt, locale)}
                     </span>
-                    {item.imageCount > 0 && (
+                    {item.lineSent && (
+                      <span className="rounded-full bg-[#06C755]/15 px-2 py-0.5 text-[10px] font-semibold text-[#06C755]">
+                        {isTh
+                          ? `ส่ง LINE OA แล้ว${
+                              item.lineUploadedImages
+                                ? ` +${item.lineUploadedImages} รูป`
+                                : ""
+                            }`
+                          : `Sent to LINE OA`}
+                      </span>
+                    )}
+                    {!item.lineSent && item.imageCount > 0 && (
                       <span className="rounded-full bg-[#06C755]/15 px-2 py-0.5 text-[10px] font-medium text-[#06C755]">
                         LINE +{item.imageCount} รูป
                       </span>
@@ -1711,23 +2033,56 @@ export function SubmitWorkView({
                     )}
                   </div>
                 </div>
-                {item.imagePreviews.length > 0 && (
-                  <div className="flex items-center gap-1">
-                    {item.imagePreviews.map((url, idx) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={idx}
-                        src={url}
-                        alt=""
-                        className="h-9 w-9 rounded-lg object-cover"
-                      />
-                    ))}
+                <div className="flex flex-col items-end gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={buildLineShareUrl(item.lineMessage)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => handleLineShareClick(item.lineMessage)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#06C755] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#05b34c]"
+                    >
+                      <Share2 className="h-3 w-3" />
+                      {isTh ? "แชร์ LINE" : "LINE"}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(item.lineMessage, item.id)}
+                      className="inline-flex items-center gap-1 rounded-full bento-card px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+                    >
+                      {copiedKey === item.id ? (
+                        <>
+                          <Check className="h-3 w-3 text-[#22C55E]" />
+                          {isTh ? "คัดลอกแล้ว" : "Copied"}
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          {isTh ? "คัดลอก" : "Copy"}
+                        </>
+                      )}
+                    </button>
                   </div>
-                )}
+                  {item.imagePreviews.length > 0 && (
+                    <div className="flex items-center gap-1">
+                      {item.imagePreviews.map((url, idx) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={idx}
+                          src={url}
+                          alt=""
+                          className="h-9 w-9 rounded-lg object-cover"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </section>
   );

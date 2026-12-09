@@ -1,21 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Bell,
+  BookOpen,
+  Briefcase,
   Download,
+  Film,
   FolderKanban,
   Home,
   ListTodo,
+  LogOut,
   Menu,
   Moon,
   Palette,
+  Presentation,
   RefreshCw,
   Search,
   Send,
   Settings,
+  ShieldCheck,
   Sun,
+  User,
   Users,
   X,
 } from "lucide-react";
@@ -25,12 +33,19 @@ import {
   TasksDetailView,
   TeamDetailView,
 } from "@/components/DetailViews";
+import { MyOverviewView } from "@/components/MyOverviewView";
+import { ExecutiveDashboardView } from "@/components/ExecutiveDashboardView";
+import { CompanyHubView } from "@/components/CompanyHubView";
 import { SettingsView } from "@/components/SettingsView";
+import { SlideStudioView } from "@/components/slides/SlideStudioView";
 import { SubmitWorkView } from "@/components/SubmitWorkView";
 import { BrandStudioView } from "@/components/brand/BrandStudioView";
+import { MotionStudioView } from "@/components/motion/MotionStudioView";
+import { DepartmentWorkspaceView } from "@/components/workspace/DepartmentWorkspaceView";
 import type { StatusCategory } from "@/config/notion.config";
 import { formatBangkokTime, toBangkokDateIso } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
+import { canAccessSlideStudio, hasDepartmentAccess } from "@/lib/rbac";
 import {
   DEFAULT_SETTINGS,
   lightenHex,
@@ -42,6 +57,11 @@ import {
   type NavTab,
   type OverviewLayout,
 } from "@/lib/settings";
+import {
+  DEPARTMENT_LABELS,
+  ROLE_LABELS,
+  type AppUser,
+} from "@/types/auth";
 import type { DashboardData, ProjectItem, TaskItem } from "@/types/dashboard";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -51,6 +71,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface DashboardClientProps {
   appTitle: string;
+  currentUser: AppUser;
   initialData: DashboardData;
   initialError: string | null;
 }
@@ -65,12 +86,26 @@ function formatDate(iso: string | null): string {
 
 export function DashboardClient({
   appTitle,
+  currentUser,
   initialData,
   initialError,
 }: DashboardClientProps) {
+  const router = useRouter();
   const [data, setData] = useState<DashboardData>(initialData);
   const [error, setError] = useState<string | null>(initialError);
   const [refreshing, setRefreshing] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.replace("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
   const [bgImage, setBgImage] = useState<string | null>(null);
@@ -235,19 +270,47 @@ export function DashboardClient({
   }, [handleRefresh, settings.autoRefreshSeconds]);
 
   const dict = getDict(settings.locale);
+  const canAccessStudios = hasDepartmentAccess(currentUser, [
+    "graphic",
+    "creative",
+  ]);
+  const canUseSlides = canAccessSlideStudio(currentUser);
 
   const navItems: Array<{ id: NavTab; label: string; icon: typeof Home }> =
     useMemo(
       () => [
+        { id: "my_overview", label: dict.nav.my_overview, icon: User },
         { id: "overview", label: dict.nav.overview, icon: Home },
-        { id: "tasks", label: dict.nav.tasks, icon: ListTodo },
-        { id: "projects", label: dict.nav.projects, icon: FolderKanban },
-        { id: "team", label: dict.nav.team, icon: Users },
+        ...(currentUser.role === "executive"
+          ? [
+              {
+                id: "executive" as NavTab,
+                label: dict.nav.executive,
+                icon: ShieldCheck,
+              },
+            ]
+          : []),
+        { id: "workspace", label: dict.nav.workspace, icon: Briefcase },
+        { id: "hub", label: dict.nav.hub, icon: BookOpen },
         { id: "submit", label: dict.nav.submit, icon: Send },
-        { id: "brand", label: dict.nav.brand, icon: Palette },
+        ...(canUseSlides
+          ? [
+              {
+                id: "slides" as NavTab,
+                label: dict.nav.slides,
+                icon: Presentation,
+              },
+            ]
+          : []),
+        ...(canAccessStudios
+          ? [
+              { id: "brand" as NavTab, label: dict.nav.brand, icon: Palette },
+              { id: "motion" as NavTab, label: dict.nav.motion, icon: Film },
+            ]
+          : []),
         { id: "settings", label: dict.nav.settings, icon: Settings },
       ],
-      [dict]
+      [canAccessStudios, canUseSlides, currentUser.role, dict]
     );
 
   const departmentOptions = useMemo(() => {
@@ -359,8 +422,16 @@ export function DashboardClient({
       ? "Notion Sync"
       : "Demo Mode";
 
+  const isOverviewGroup =
+    activeTab === "overview" ||
+    activeTab === "tasks" ||
+    activeTab === "projects" ||
+    activeTab === "team";
+
   const activeNavTitle =
-    navItems.find((item) => item.id === activeTab)?.label ?? "Overview";
+    dict.nav[activeTab] ??
+    navItems.find((item) => item.id === activeTab)?.label ??
+    "Overview";
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-[1600px] gap-4 p-3 sm:px-5 sm:py-3.5">
@@ -395,7 +466,8 @@ export function DashboardClient({
             .filter((item) => item.id !== "settings")
             .map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive =
+                item.id === "overview" ? isOverviewGroup : activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -442,6 +514,17 @@ export function DashboardClient({
               className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
             />
           </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            title={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
+            aria-label={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:text-[#5E626B] dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </aside>
 
@@ -483,7 +566,7 @@ export function DashboardClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative min-w-[200px] flex-1 sm:w-64 sm:flex-initial">
+            <div className="relative min-w-[220px] flex-1 sm:w-72 sm:flex-initial">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#5E626B]" />
               <input
                 type="text"
@@ -506,22 +589,31 @@ export function DashboardClient({
 
             <button
               type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
+              onClick={() => setActiveTab("my_overview")}
               className="hidden items-center gap-2.5 rounded-full bento-card px-3 py-1.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15 sm:inline-flex"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/logo-icon.png"
-                alt="Bunjongkid"
-                className="h-7 w-7 rounded-full object-cover"
-              />
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                  currentUser.role === "executive"
+                    ? "bg-amber-500/15 text-amber-500"
+                    : "bg-blue-500/15 text-blue-500"
+                }`}
+              >
+                {currentUser.role === "executive" ? (
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                ) : (
+                  <User className="h-3.5 w-3.5" />
+                )}
+              </span>
               <div className="pr-1">
                 <p className="text-xs font-medium leading-tight text-slate-900 dark:text-[#F5F6F8]">
-                  Bunjongkid
+                  {currentUser.fullName}
                 </p>
                 <p className="text-[10px] leading-tight text-slate-400 dark:text-[#8E929B]">
-                  {refreshing ? dict.header.syncing : appTitle}
+                  {ROLE_LABELS[currentUser.role][settings.locale] ===
+                  DEPARTMENT_LABELS[currentUser.department][settings.locale]
+                    ? ROLE_LABELS[currentUser.role][settings.locale]
+                    : `${ROLE_LABELS[currentUser.role][settings.locale]} • ${DEPARTMENT_LABELS[currentUser.department][settings.locale]}`}
                 </p>
               </div>
             </button>
@@ -583,15 +675,15 @@ export function DashboardClient({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src="/logo-icon.png"
-                      alt="Bunjongkid"
+                      alt={appTitle}
                       className="h-9 w-9 rounded-full object-cover shadow-sm"
                     />
                     <div>
                       <p className="text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
-                        Bunjongkid
+                        {appTitle}
                       </p>
                       <p className="text-[10px] text-slate-400 dark:text-[#8E929B]">
-                        {appTitle}
+                        {currentUser.fullName}
                       </p>
                     </div>
                   </div>
@@ -608,7 +700,10 @@ export function DashboardClient({
                 <nav className="flex flex-col gap-1.5" aria-label="Mobile Main">
                   {navItems.map((item) => {
                     const Icon = item.icon;
-                    const isActive = activeTab === item.id;
+                    const isActive =
+                      item.id === "overview"
+                        ? isOverviewGroup
+                        : activeTab === item.id;
                     return (
                       <button
                         key={item.id}
@@ -664,6 +759,15 @@ export function DashboardClient({
                   <span>{dict.header.refresh}</span>
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 py-2 text-xs font-medium text-rose-600 transition hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>{settings.locale === "th" ? "ออกจากระบบ" : "Log out"}</span>
+              </button>
             </aside>
           </div>
         )}
@@ -686,8 +790,53 @@ export function DashboardClient({
           </div>
         ))}
 
-        {/* Always-Visible Filter Bar (hidden on Settings, Submit & Brand Kit) */}
-        {activeTab !== "settings" && activeTab !== "submit" && activeTab !== "brand" && (
+        {/* Sub-Tabs for Company Overview (Overview | Projects | Tasks | Team) */}
+        {isOverviewGroup && (
+          <div className="mb-2.5 flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "overview", label: dict.nav.overview, icon: Home },
+                {
+                  id: "projects",
+                  label: `${dict.nav.projects} (${filteredProjects.length})`,
+                  icon: FolderKanban,
+                },
+                {
+                  id: "tasks",
+                  label: `${dict.nav.tasks} (${tasksForCharts.length})`,
+                  icon: ListTodo,
+                },
+                {
+                  id: "team",
+                  label: `${dict.nav.team} (${data.team.length})`,
+                  icon: Users,
+                },
+              ] as Array<{ id: NavTab; label: string; icon: typeof Home }>
+            ).map((sub) => {
+              const SubIcon = sub.icon;
+              const active = activeTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setActiveTab(sub.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "text-white shadow-sm"
+                      : "bento-card text-slate-600 hover:text-slate-900 dark:text-[#A1A6B0] dark:hover:text-white"
+                  }`}
+                  style={active ? { backgroundColor: settings.accentColor } : undefined}
+                >
+                  <SubIcon className="h-3.5 w-3.5" />
+                  {sub.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Always-Visible Filter Bar (shown only on Overview, Tasks, Projects & Team) */}
+        {isOverviewGroup && (
           <section className="mb-3 flex flex-wrap items-center gap-2 rounded-[20px] bento-card px-2.5 py-2">
             <select
               value={statusFilter}
@@ -817,6 +966,20 @@ export function DashboardClient({
           />
         )}
 
+        {/* MY OVERVIEW (Personal Workspace) */}
+        {activeTab === "my_overview" && (
+          <MyOverviewView
+            currentUser={currentUser}
+            tasks={data.tasks}
+            projects={data.projects}
+            todayIso={todayIso}
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            isDark={resolvedDark}
+            onGoSubmit={() => setActiveTab("submit")}
+          />
+        )}
+
         {/* TASKS DETAIL */}
         {activeTab === "tasks" && (
           <TasksDetailView
@@ -856,9 +1019,52 @@ export function DashboardClient({
           />
         )}
 
+        {/* EXECUTIVE DASHBOARD (Executive Only) */}
+        {activeTab === "executive" && currentUser.role === "executive" && (
+          <ExecutiveDashboardView
+            projects={data.projects}
+            tasks={data.tasks}
+            team={data.team}
+            todayIso={todayIso}
+            accentColor={settings.accentColor}
+            isDark={resolvedDark}
+          />
+        )}
+
+        {/* DEPARTMENT WORKSPACE */}
+        {activeTab === "workspace" && (
+          <DepartmentWorkspaceView
+            currentUser={currentUser}
+            projects={data.projects}
+            todayIso={todayIso}
+            accentColor={settings.accentColor}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+
+        {/* COMPANY HUB: LEAVES/WFH, CAPACITY & SOP RESOURCES */}
+        {activeTab === "hub" && (
+          <CompanyHubView
+            currentUser={currentUser}
+            tasks={data.tasks}
+            team={data.team}
+            todayIso={todayIso}
+            accentColor={settings.accentColor}
+          />
+        )}
+
+        {/* SLIDE STUDIO (Creative / AE / Executive) */}
+        {canUseSlides && activeTab === "slides" && (
+          <SlideStudioView
+            projects={data.projects}
+            accentColor={settings.accentColor}
+          />
+        )}
+
         {/* SUBMIT WORK */}
         {activeTab === "submit" && (
           <SubmitWorkView
+            currentUser={currentUser}
             tasks={data.tasks}
             team={data.team}
             todayIso={todayIso}
@@ -869,14 +1075,21 @@ export function DashboardClient({
           />
         )}
 
-        {/* BRAND KIT STUDIO (kept mounted so uploaded logo & edits persist across tab switches) */}
-        <div className={activeTab === "brand" ? "block" : "hidden"}>
-          <BrandStudioView
-            locale={settings.locale}
-            accentColor={settings.accentColor}
-            isDark={resolvedDark}
-          />
-        </div>
+        {/* BRAND KIT STUDIO (kept mounted for Graphic/Creative/Executive) */}
+        {canAccessStudios && (
+          <div className={activeTab === "brand" ? "block" : "hidden"}>
+            <BrandStudioView
+              locale={settings.locale}
+              accentColor={settings.accentColor}
+              isDark={resolvedDark}
+            />
+          </div>
+        )}
+
+        {/* STANDALONE BRAND MOTION STUDIO */}
+        {canAccessStudios && activeTab === "motion" && (
+          <MotionStudioView locale={settings.locale} />
+        )}
 
         {/* SETTINGS */}
         {activeTab === "settings" && (

@@ -457,9 +457,10 @@ export function SettingsView({
                   className="w-full rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
                 >
                   <option value="overview">{nav.overview}</option>
-                  <option value="tasks">{nav.tasks}</option>
-                  <option value="projects">{nav.projects}</option>
-                  <option value="team">{nav.team}</option>
+                  <option value="my_overview">{nav.my_overview}</option>
+                  <option value="workspace">{nav.workspace}</option>
+                  <option value="hub">{nav.hub}</option>
+                  <option value="slides">{nav.slides}</option>
                   <option value="brand">{nav.brand}</option>
                 </select>
               </div>

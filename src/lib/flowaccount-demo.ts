@@ -1,0 +1,510 @@
+import type {
+  FlowAccountClient,
+  FlowAccountDataset,
+  FlowAccountInvoice,
+  FlowAccountSummary,
+  InvoiceStatus,
+  MonthlyFinancePoint,
+} from "@/types/executive";
+
+const DEMO_INVOICES: FlowAccountInvoice[] = [
+  {
+    id: "fa-inv-1",
+    documentNo: "IV202611-001",
+    clientName: "Haksa Coffee Co., Ltd.",
+    projectTitle: "Haksa Coffee Rebrand & Packaging",
+    issueDate: "2026-11-05",
+    dueDate: "2026-11-20",
+    subtotal: 120000,
+    vat: 8400,
+    total: 128400,
+    status: "paid",
+    paymentMethod: "โอนธนาคาร (KBANK)",
+  },
+  {
+    id: "fa-inv-2",
+    documentNo: "IV202611-008",
+    clientName: "Mola Beauty Thailand",
+    projectTitle: "Mola Skincare Q4 Launch Campaign",
+    issueDate: "2026-11-18",
+    dueDate: "2026-12-03",
+    subtotal: 185000,
+    vat: 12950,
+    total: 197950,
+    status: "paid",
+    paymentMethod: "โอนธนาคาร (SCB)",
+  },
+  {
+    id: "fa-inv-3",
+    documentNo: "IV202611-014",
+    clientName: "Siam Craft Beverage",
+    projectTitle: "Brand Identity & Social Retainer",
+    issueDate: "2026-11-22",
+    dueDate: "2026-12-02",
+    subtotal: 75000,
+    vat: 5250,
+    total: 80250,
+    status: "overdue",
+    paymentMethod: "รอโอน",
+  },
+  {
+    id: "fa-inv-4",
+    documentNo: "IV202612-002",
+    clientName: "Haksa Coffee Co., Ltd.",
+    projectTitle: "Haksa Brand Motion & Launch Film",
+    issueDate: "2026-12-01",
+    dueDate: "2026-12-16",
+    subtotal: 95000,
+    vat: 6650,
+    total: 101650,
+    status: "pending",
+    paymentMethod: "รอโอน",
+  },
+  {
+    id: "fa-inv-5",
+    documentNo: "IV202612-005",
+    clientName: "Aroma Living Studio",
+    projectTitle: "Product Photography & Catalog 2027",
+    issueDate: "2026-12-04",
+    dueDate: "2026-12-19",
+    subtotal: 68000,
+    vat: 4760,
+    total: 72760,
+    status: "pending",
+    paymentMethod: "รอโอน",
+  },
+  {
+    id: "fa-inv-6",
+    documentNo: "IV202612-009",
+    clientName: "Khao Hom Bakery Group",
+    projectTitle: "Seasonal Packaging & Key Visual",
+    issueDate: "2026-12-06",
+    dueDate: "2026-12-21",
+    subtotal: 110000,
+    vat: 7700,
+    total: 117700,
+    status: "paid",
+    paymentMethod: "โอนธนาคาร (KBANK)",
+  },
+  {
+    id: "fa-inv-7",
+    documentNo: "IV202612-012",
+    clientName: "Lumina Clinic",
+    projectTitle: "Monthly Content & Reels Retainer (Dec)",
+    issueDate: "2026-12-07",
+    dueDate: "2026-12-22",
+    subtotal: 55000,
+    vat: 3850,
+    total: 58850,
+    status: "draft",
+  },
+];
+
+const DEMO_CLIENTS: FlowAccountClient[] = [
+  {
+    id: "fa-cli-1",
+    name: "Haksa Coffee Co., Ltd.",
+    category: "Enterprise",
+    contactName: "คุณต้น (Brand Director)",
+    contactEmail: "ton@haksacoffee.co.th",
+    contactPhone: "081-234-5678",
+    activeProjects: 2,
+    totalRevenue: 485000,
+    outstandingAmount: 101650,
+    lastInvoiceDate: "2026-12-01",
+  },
+  {
+    id: "fa-cli-2",
+    name: "Mola Beauty Thailand",
+    category: "Retainer",
+    contactName: "คุณแนน (Marketing Lead)",
+    contactEmail: "nan@molabeauty.com",
+    contactPhone: "089-876-5432",
+    activeProjects: 2,
+    totalRevenue: 620000,
+    outstandingAmount: 0,
+    lastInvoiceDate: "2026-11-18",
+  },
+  {
+    id: "fa-cli-3",
+    name: "Siam Craft Beverage",
+    category: "Retainer",
+    contactName: "คุณบอย (Founder)",
+    contactEmail: "boy@siamcraft.co.th",
+    contactPhone: "082-345-6789",
+    activeProjects: 1,
+    totalRevenue: 240750,
+    outstandingAmount: 80250,
+    lastInvoiceDate: "2026-11-22",
+  },
+  {
+    id: "fa-cli-4",
+    name: "Aroma Living Studio",
+    category: "Project",
+    contactName: "คุณพลอย (Creative Manager)",
+    contactEmail: "ploy@aromaliving.th",
+    contactPhone: "086-111-2233",
+    activeProjects: 1,
+    totalRevenue: 145520,
+    outstandingAmount: 72760,
+    lastInvoiceDate: "2026-12-04",
+  },
+  {
+    id: "fa-cli-5",
+    name: "Khao Hom Bakery Group",
+    category: "Enterprise",
+    contactName: "คุณเอก (GM)",
+    contactEmail: "ake@khaohom.co.th",
+    contactPhone: "084-555-7788",
+    activeProjects: 1,
+    totalRevenue: 315000,
+    outstandingAmount: 0,
+    lastInvoiceDate: "2026-12-06",
+  },
+  {
+    id: "fa-cli-6",
+    name: "Lumina Clinic",
+    category: "Retainer",
+    contactName: "คุณมิ้นท์ (Marketing)",
+    contactEmail: "mint@luminaclinic.th",
+    contactPhone: "092-333-4455",
+    activeProjects: 1,
+    totalRevenue: 294250,
+    outstandingAmount: 0,
+    lastInvoiceDate: "2026-12-07",
+  },
+];
+
+const DEMO_MONTHLY_SERIES: MonthlyFinancePoint[] = [
+  { month: "ก.ค.", revenue: 460000, expense: 310000, profit: 150000 },
+  { month: "ส.ค.", revenue: 525000, expense: 328000, profit: 197000 },
+  { month: "ก.ย.", revenue: 498000, expense: 315000, profit: 183000 },
+  { month: "ต.ค.", revenue: 612000, expense: 360000, profit: 252000 },
+  { month: "พ.ย.", revenue: 690000, expense: 385000, profit: 305000 },
+  { month: "ธ.ค.", revenue: 757560, expense: 402000, profit: 355560 },
+];
+
+export function summarizeFlowAccountInvoices(
+  invoices: FlowAccountInvoice[],
+  clientCount: number,
+  estimatedExpense = 402000
+): FlowAccountSummary {
+  let totalRevenue = 0;
+  let paidAmount = 0;
+  let outstandingAmount = 0;
+  let overdueAmount = 0;
+
+  for (const inv of invoices) {
+    if (inv.status !== "draft") {
+      totalRevenue += inv.total;
+    }
+    if (inv.status === "paid") {
+      paidAmount += inv.total;
+    } else if (inv.status === "pending") {
+      outstandingAmount += inv.total;
+    } else if (inv.status === "overdue") {
+      outstandingAmount += inv.total;
+      overdueAmount += inv.total;
+    }
+  }
+
+  return {
+    totalRevenue,
+    paidAmount,
+    outstandingAmount,
+    overdueAmount,
+    estimatedExpense,
+    netProfit: paidAmount - estimatedExpense,
+    invoiceCount: invoices.length,
+    clientCount,
+  };
+}
+
+/**
+ * FlowAccount Demo Provider.
+ * Replace this implementation with FlowAccount Open API calls in a future phase
+ * without changing ExecutiveDashboardView or /api/executive/overview contracts.
+ */
+export function getFlowAccountDemoData(): FlowAccountDataset {
+  const summary = summarizeFlowAccountInvoices(
+    DEMO_INVOICES,
+    DEMO_CLIENTS.length
+  );
+  return {
+    source: "demo",
+    syncedAt: new Date().toISOString(),
+    summary,
+    monthlySeries: DEMO_MONTHLY_SERIES,
+    invoices: DEMO_INVOICES,
+    clients: DEMO_CLIENTS,
+  };
+}
+
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      result.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function normalizeImportedStatus(raw: string): InvoiceStatus {
+  const lower = raw.trim().toLowerCase();
+  if (lower.includes("paid") || lower.includes("ชำระแล้ว") || lower.includes("รับชำระ")) {
+    return "paid";
+  }
+  if (lower.includes("overdue") || lower.includes("เกินกำหนด") || lower.includes("เลยกำหนด")) {
+    return "overdue";
+  }
+  if (lower.includes("draft") || lower.includes("ร่าง")) {
+    return "draft";
+  }
+  return "pending";
+}
+
+function parseMoney(raw: string): number {
+  const cleaned = raw.replace(/[^0-9.-]/g, "");
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
+/**
+ * Lightweight client/server CSV parser for FlowAccount invoice exports.
+ * Supports common Thai & English FlowAccount header names.
+ */
+export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
+  const lines = csvText
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length < 2) {
+    throw new Error("ไฟล์ CSV ต้องมีอย่างน้อย 1 แถวหัวตารางและ 1 แถวข้อมูล");
+  }
+
+  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const findCol = (patterns: string[]) =>
+    headers.findIndex((h) => patterns.some((p) => h.includes(p)));
+
+  const docIdx = findCol(["document", "doc", "invoice", "เลขที่"]);
+  const clientIdx = findCol(["customer", "client", "contact", "ลูกค้า", "บริษัท"]);
+  const projectIdx = findCol(["project", "remark", "โปรเจกต์", "รายละเอียด"]);
+  const issueIdx = findCol(["issue", "date", "วันที่ออก", "วันที่"]);
+  const dueIdx = findCol(["due", "ครบกำหนด"]);
+  const totalIdx = findCol(["grand total", "total", "amount", "ยอดรวม", "จำนวนเงิน"]);
+  const statusIdx = findCol(["status", "สถานะ"]);
+
+  const invoices: FlowAccountInvoice[] = [];
+  const clientMap = new Map<string, FlowAccountClient>();
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseCsvLine(lines[i]);
+    const total = totalIdx >= 0 ? parseMoney(cols[totalIdx] ?? "0") : 0;
+    const clientName =
+      (clientIdx >= 0 ? cols[clientIdx] : "") || `ลูกค้า #${i}`;
+    const documentNo =
+      (docIdx >= 0 ? cols[docIdx] : "") || `CSV-${String(i).padStart(3, "0")}`;
+    const projectTitle =
+      (projectIdx >= 0 ? cols[projectIdx] : "") || "Imported from CSV";
+    const issueDate = (issueIdx >= 0 ? cols[issueIdx] : "") || "-";
+    const dueDate = (dueIdx >= 0 ? cols[dueIdx] : "") || issueDate;
+    const status =
+      statusIdx >= 0
+        ? normalizeImportedStatus(cols[statusIdx] ?? "")
+        : "pending";
+    const subtotal = Math.round(total / 1.07);
+    const vat = Math.max(0, total - subtotal);
+
+    invoices.push({
+      id: `csv-inv-${i}`,
+      documentNo,
+      clientName,
+      projectTitle,
+      issueDate,
+      dueDate,
+      subtotal,
+      vat,
+      total,
+      status,
+    });
+
+    const existing = clientMap.get(clientName);
+    const outstandingAdd =
+      status === "pending" || status === "overdue" ? total : 0;
+    if (existing) {
+      existing.activeProjects += 1;
+      existing.totalRevenue += total;
+      existing.outstandingAmount += outstandingAdd;
+      existing.lastInvoiceDate = issueDate;
+    } else {
+      clientMap.set(clientName, {
+        id: `csv-cli-${clientMap.size + 1}`,
+        name: clientName,
+        category: "Project",
+        contactName: "-",
+        contactEmail: "-",
+        contactPhone: "-",
+        activeProjects: 1,
+        totalRevenue: total,
+        outstandingAmount: outstandingAdd,
+        lastInvoiceDate: issueDate,
+      });
+    }
+  }
+
+  const clients = Array.from(clientMap.values()).sort(
+    (a, b) => b.totalRevenue - a.totalRevenue
+  );
+  const estimatedExpense = Math.round(
+    invoices.reduce((acc, inv) => acc + inv.total, 0) * 0.55
+  );
+  const summary = summarizeFlowAccountInvoices(
+    invoices,
+    clients.length,
+    estimatedExpense
+  );
+
+  // Build real monthly series from imported invoice dates (fallback to demo series only if dates unparseable)
+  const THAI_MONTHS = [
+    "ม.ค.",
+    "ก.พ.",
+    "มี.ค.",
+    "เม.ย.",
+    "พ.ค.",
+    "มิ.ย.",
+    "ก.ค.",
+    "ส.ค.",
+    "ก.ย.",
+    "ต.ค.",
+    "พ.ย.",
+    "ธ.ค.",
+  ];
+  const monthBuckets = new Map<string, { label: string; revenue: number }>();
+  for (const inv of invoices) {
+    if (inv.status === "draft") continue;
+    const match = inv.issueDate.match(/^(\d{4})-(\d{2})/);
+    if (!match) continue;
+    const key = `${match[1]}-${match[2]}`;
+    const monthIdx = Math.max(0, Math.min(11, Number(match[2]) - 1));
+    const label = `${THAI_MONTHS[monthIdx]} ${match[1].slice(2)}`;
+    const prev = monthBuckets.get(key) ?? { label, revenue: 0 };
+    prev.revenue += inv.total;
+    monthBuckets.set(key, prev);
+  }
+
+  const monthlySeries: MonthlyFinancePoint[] =
+    monthBuckets.size > 0
+      ? Array.from(monthBuckets.entries())
+          .sort(([a], [b]) => a.localeCompare(b))
+          .slice(-6)
+          .map(([, val]) => {
+            const expense = Math.round(val.revenue * 0.55);
+            return {
+              month: val.label,
+              revenue: Math.round(val.revenue),
+              expense,
+              profit: Math.round(val.revenue - expense),
+            };
+          })
+      : DEMO_MONTHLY_SERIES;
+
+  return {
+    source: "csv_import",
+    syncedAt: new Date().toISOString(),
+    summary,
+    monthlySeries,
+    invoices,
+    clients,
+  };
+}
+
+export interface ArAgingBucket {
+  id: "current" | "1_30" | "31_60" | "60_plus";
+  label: string;
+  amount: number;
+  count: number;
+  severity: "ok" | "warn" | "danger";
+}
+
+export function computeArAgingBuckets(
+  invoices: FlowAccountInvoice[],
+  todayIso: string
+): ArAgingBucket[] {
+  const buckets: Record<ArAgingBucket["id"], ArAgingBucket> = {
+    current: {
+      id: "current",
+      label: "ยังไม่ครบกำหนด",
+      amount: 0,
+      count: 0,
+      severity: "ok",
+    },
+    "1_30": {
+      id: "1_30",
+      label: "เลยกำหนด 1–30 วัน",
+      amount: 0,
+      count: 0,
+      severity: "warn",
+    },
+    "31_60": {
+      id: "31_60",
+      label: "เลยกำหนด 31–60 วัน",
+      amount: 0,
+      count: 0,
+      severity: "danger",
+    },
+    "60_plus": {
+      id: "60_plus",
+      label: "เลยกำหนด 60+ วัน",
+      amount: 0,
+      count: 0,
+      severity: "danger",
+    },
+  };
+
+  const todayMs = Date.parse(`${todayIso.slice(0, 10)}T00:00:00Z`);
+
+  for (const inv of invoices) {
+    if (inv.status !== "pending" && inv.status !== "overdue") continue;
+    const dueMs = Date.parse(`${inv.dueDate.slice(0, 10)}T00:00:00Z`);
+    const daysLate =
+      !Number.isNaN(todayMs) && !Number.isNaN(dueMs)
+        ? Math.floor((todayMs - dueMs) / 86_400_000)
+        : inv.status === "overdue"
+        ? 15
+        : 0;
+
+    if (daysLate <= 0 && inv.status !== "overdue") {
+      buckets.current.amount += inv.total;
+      buckets.current.count += 1;
+    } else if (daysLate <= 30) {
+      buckets["1_30"].amount += inv.total;
+      buckets["1_30"].count += 1;
+    } else if (daysLate <= 60) {
+      buckets["31_60"].amount += inv.total;
+      buckets["31_60"].count += 1;
+    } else {
+      buckets["60_plus"].amount += inv.total;
+      buckets["60_plus"].count += 1;
+    }
+  }
+
+  return [buckets.current, buckets["1_30"], buckets["31_60"], buckets["60_plus"]];
+}

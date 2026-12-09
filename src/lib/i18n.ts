@@ -3,12 +3,18 @@ import type { Locale } from "@/lib/settings";
 export const MESSAGES = {
   th: {
     nav: {
-      overview: "Overview",
+      my_overview: "งานของฉัน",
+      overview: "Overview บริษัท",
+      executive: "Executive",
+      workspace: "โซนแผนก",
+      hub: "ทีม & คลังกลาง",
       tasks: "Tasks",
       projects: "Projects",
       team: "Team & Workload",
       submit: "ส่งงาน",
+      slides: "Slide Studio",
       brand: "Brand Kit",
+      motion: "Brand Motion",
       settings: "ตั้งค่า",
     },
     header: {
@@ -140,12 +146,18 @@ export const MESSAGES = {
   },
   en: {
     nav: {
-      overview: "Overview",
+      my_overview: "My Overview",
+      overview: "Company Overview",
+      executive: "Executive",
+      workspace: "Dept Workspace",
+      hub: "Team Hub",
       tasks: "Tasks",
       projects: "Projects",
       team: "Team & Workload",
       submit: "Submit",
+      slides: "Slide Studio",
       brand: "Brand Kit",
+      motion: "Brand Motion",
       settings: "Settings",
     },
     header: {

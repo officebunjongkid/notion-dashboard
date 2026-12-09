@@ -9,11 +9,11 @@ const kanit = Kanit({
   display: "swap",
 });
 
-const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "Bunjongkid Space";
+const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJOGKID OS";
 
 export const metadata: Metadata = {
   title: appTitle,
-  description: "Bunjongkid Space — Project dashboard & Brand Presentation Studio",
+  description: "BUNJOGKID OS — Office Operating System, Project Hub & Studio",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

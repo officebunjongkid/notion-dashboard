@@ -10,12 +10,82 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+interface CropRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+function getTrimmedOpaqueBounds(img: HTMLImageElement): CropRect {
+  const natW = img.naturalWidth || img.width || 1;
+  const natH = img.naturalHeight || img.height || 1;
+  const fallback: CropRect = { sx: 0, sy: 0, sw: natW, sh: natH };
+
+  try {
+    // Sample on a bounded canvas (max 512px) for fast alpha bounding-box detection
+    const maxSample = 512;
+    const scale = Math.min(1, maxSample / Math.max(natW, natH));
+    const sw = Math.max(1, Math.round(natW * scale));
+    const sh = Math.max(1, Math.round(natH * scale));
+    const probe = document.createElement("canvas");
+    probe.width = sw;
+    probe.height = sh;
+    const pctx = probe.getContext("2d", { willReadFrequently: true });
+    if (!pctx) return fallback;
+    pctx.clearRect(0, 0, sw, sh);
+    pctx.drawImage(img, 0, 0, sw, sh);
+    const { data } = pctx.getImageData(0, 0, sw, sh);
+
+    let minX = sw;
+    let minY = sh;
+    let maxX = -1;
+    let maxY = -1;
+
+    for (let y = 0; y < sh; y++) {
+      const rowOffset = y * sw * 4;
+      for (let x = 0; x < sw; x++) {
+        if (data[rowOffset + x * 4 + 3] > 14) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    if (maxX <= minX || maxY <= minY) return fallback;
+
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+    // Only trim if transparent padding wastes >10% of width or height
+    if (cropW / sw > 0.9 && cropH / sh > 0.9) return fallback;
+
+    const padX = Math.round(cropW * 0.04);
+    const padY = Math.round(cropH * 0.04);
+    const rx0 = Math.max(0, minX - padX);
+    const ry0 = Math.max(0, minY - padY);
+    const rx1 = Math.min(sw - 1, maxX + padX);
+    const ry1 = Math.min(sh - 1, maxY + padY);
+
+    return {
+      sx: Math.floor(rx0 / scale),
+      sy: Math.floor(ry0 / scale),
+      sw: Math.max(1, Math.min(natW - Math.floor(rx0 / scale), Math.ceil((rx1 - rx0 + 1) / scale))),
+      sh: Math.max(1, Math.min(natH - Math.floor(ry0 / scale), Math.ceil((ry1 - ry0 + 1) / scale))),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 function createMonochromePngDataUrl(
   img: HTMLImageElement,
   hexColor: string,
   targetSize = 1024
 ): string {
-  const aspect = (img.width || 1) / (img.height || 1);
+  const crop = getTrimmedOpaqueBounds(img);
+  const aspect = (crop.sw || 1) / (crop.sh || 1);
   const w = aspect >= 1 ? targetSize : Math.max(1, Math.round(targetSize * aspect));
   const h = aspect >= 1 ? Math.max(1, Math.round(targetSize / aspect)) : targetSize;
 
@@ -26,7 +96,7 @@ function createMonochromePngDataUrl(
   if (!ctx) return "";
 
   ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
   ctx.globalCompositeOperation = "source-in";
   ctx.fillStyle = hexColor;
   ctx.fillRect(0, 0, w, h);
@@ -38,7 +108,8 @@ function rasterizeFullPngDataUrl(
   img: HTMLImageElement,
   targetSize = 1024
 ): string {
-  const aspect = (img.width || 1) / (img.height || 1);
+  const crop = getTrimmedOpaqueBounds(img);
+  const aspect = (crop.sw || 1) / (crop.sh || 1);
   const w = aspect >= 1 ? targetSize : Math.max(1, Math.round(targetSize * aspect));
   const h = aspect >= 1 ? Math.max(1, Math.round(targetSize / aspect)) : targetSize;
 
@@ -49,7 +120,7 @@ function rasterizeFullPngDataUrl(
   if (!ctx) return "";
 
   ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
   return canvas.toDataURL("image/png");
 }
 

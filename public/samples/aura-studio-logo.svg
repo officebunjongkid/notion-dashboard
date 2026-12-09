@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240">
+  <!-- Geometric Multi-Facet Architectural Emblem (7 distinct vector shapes) -->
+  <circle cx="110" cy="120" r="72" fill="none" stroke="#111316" stroke-width="5"/>
+  <polygon points="110,58 164,154 56,154" fill="#F97126"/>
+  <polygon points="110,84 140,140 80,140" fill="#111316"/>
+  <circle cx="110" cy="122" r="11" fill="#FFFFFF"/>
+  <line x1="110" y1="36" x2="110" y2="54" stroke="#F97126" stroke-width="5" stroke-linecap="round"/>
+  <line x1="28" y1="120" x2="46" y2="120" stroke="#F97126" stroke-width="5" stroke-linecap="round"/>
+  <line x1="174" y1="120" x2="192" y2="120" stroke="#F97126" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Bespoke Vector Wordmark: A U R A (pure geometric paths for Trim Paths + Part Assembly!) -->
+  <!-- Letter A -->
+  <path d="M 225 148 L 258 72 L 291 148 L 274 148 L 267 130 L 249 130 L 242 148 Z M 253 116 L 263 116 L 258 100 Z" fill="#111316"/>
+  <!-- Letter U -->
+  <path d="M 310 74 L 327 74 L 327 118 C 327 128 333 134 343 134 C 353 134 359 128 359 118 L 359 74 L 376 74 L 376 119 C 376 138 363 150 343 150 C 323 150 310 138 310 119 Z" fill="#111316"/>
+  <!-- Letter R -->
+  <path d="M 398 74 L 434 74 C 451 74 462 83 462 98 C 462 109 456 117 445 120 L 464 148 L 444 148 L 428 123 L 415 123 L 415 148 L 398 148 Z M 415 89 L 415 109 L 432 109 C 440 109 445 105 445 99 C 445 93 440 89 432 89 Z" fill="#111316"/>
+  <!-- Letter A -->
+  <path d="M 476 148 L 509 72 L 542 148 L 525 148 L 518 130 L 500 130 L 493 148 Z M 504 116 L 514 116 L 509 100 Z" fill="#F97126"/>
+
+  <!-- Geometric Accent Dot & Sub-Rule -->
+  <circle cx="564" cy="139" r="9" fill="#F97126"/>
+  <rect x="225" y="168" width="142" height="4" rx="2" fill="#F97126"/>
+  <rect x="380" y="168" width="192" height="4" rx="2" fill="#111316"/>
+</svg>
