@@ -1117,6 +1117,7 @@ export function DashboardClient({
         {/* SETTINGS */}
         {activeTab === "settings" && (
           <SettingsView
+            currentUser={currentUser}
             settings={settings}
             data={data}
             filteredTasks={filteredTasks}

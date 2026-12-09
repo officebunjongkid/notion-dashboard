@@ -1,18 +1,21 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   Database,
   Download,
   Globe,
   ImagePlus,
+  KeyRound,
+  Loader2,
   Palette,
   RotateCcw,
   Sliders,
   Trash2,
 } from "lucide-react";
 import { getDict } from "@/lib/i18n";
+import type { AppUser } from "@/types/auth";
 import {
   ACCENT_PRESETS,
   DEFAULT_SETTINGS,
@@ -28,6 +31,7 @@ import {
 import type { DashboardData, TaskItem } from "@/types/dashboard";
 
 interface SettingsViewProps {
+  currentUser: AppUser;
   settings: DashboardSettings;
   data: DashboardData;
   filteredTasks: TaskItem[];
@@ -55,6 +59,7 @@ function escapeCsvCell(val: string): string {
 }
 
 export function SettingsView({
+  currentUser,
   settings,
   data,
   filteredTasks,
@@ -66,6 +71,58 @@ export function SettingsView({
   const t = getDict(settings.locale).settings;
   const nav = getDict(settings.locale).nav;
   const bgInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Self-service password change state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (!currentPassword) {
+      setPwError("กรุณากรอกรหัสผ่านปัจจุบัน");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwError("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError("รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPwError("รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านปัจจุบัน");
+      return;
+    }
+
+    setPwSaving(true);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "เปลี่ยนรหัสผ่านไม่สำเร็จ");
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPwSuccess("เปลี่ยนรหัสผ่านเรียบร้อยแล้ว (ใช้รหัสใหม่ในการล็อกอินครั้งถัดไป)");
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : "เปลี่ยนรหัสผ่านไม่สำเร็จ");
+    } finally {
+      setPwSaving(false);
+    }
+  }
 
   async function handleBgUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -520,6 +577,104 @@ export function SettingsView({
             </label>
           </div>
         </div>
+      </div>
+
+      {/* 2.5 Account Security — Self-Service Change Password */}
+      <div className="rounded-[24px] bento-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4" style={{ color: settings.accentColor }} />
+            <h3 className="text-[15px] font-medium text-slate-900 dark:text-[#F5F6F8]">
+              เปลี่ยนรหัสผ่านบัญชีของฉัน
+            </h3>
+          </div>
+          <span className="rounded-full bento-subcard px-3 py-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
+            {currentUser.email}
+          </span>
+        </div>
+
+        {currentUser.isDemo ? (
+          <p className="text-xs text-slate-500 dark:text-[#8E929B]">
+            กำลังใช้งานโหมด Demo — ฟีเจอร์เปลี่ยนรหัสผ่านเองใช้งานได้บนบัญชี Supabase จริง
+          </p>
+        ) : (
+          <form onSubmit={handleChangePassword} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <label className="block text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  รหัสผ่านปัจจุบัน
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="กรอกรหัสผ่านเดิม"
+                  required
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="ตั้งรหัสผ่านใหม่"
+                  minLength={6}
+                  required
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  ยืนยันรหัสผ่านใหม่
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="กรอกรหัสใหม่อีกครั้ง"
+                  minLength={6}
+                  required
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+            </div>
+
+            {pwError && (
+              <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+                {pwError}
+              </p>
+            )}
+            {pwSuccess && (
+              <p className="flex items-center gap-1.5 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
+                <Check className="h-3.5 w-3.5 shrink-0" />
+                {pwSuccess}
+              </p>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={pwSaving}
+                className="inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: settings.accentColor }}
+              >
+                {pwSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" />
+                )}
+                {pwSaving ? "กำลังบันทึก..." : "บันทึกรหัสผ่านใหม่"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* 3. Data & Export */}
