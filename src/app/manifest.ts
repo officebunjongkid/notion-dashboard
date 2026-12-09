@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
-  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJOGKID OS";
+  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJONGKID OS";
   return {
     name: appTitle,
-    short_name: "BUNJOGKID OS",
-    description: "BUNJOGKID OS — Office Operating System, Project Hub & Studio",
+    short_name: "BUNJONGKID OS",
+    description: "BUNJONGKID OS — Office Operating System, Project Hub & Studio",
     start_url: "/",
     display: "standalone",
     background_color: "#0B0C0E",

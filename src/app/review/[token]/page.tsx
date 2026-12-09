@@ -13,10 +13,10 @@ export async function generateMetadata({
   const { token } = await params;
   const approval = await getPublicClientApproval(token);
   if (!approval) {
-    return { title: "Client Review | BUNJOGKID STUDIO" };
+    return { title: "Client Review | BUNJONGKID STUDIO" };
   }
   return {
-    title: `${approval.title} — Client Review | BUNJOGKID STUDIO`,
+    title: `${approval.title} — Client Review | BUNJONGKID STUDIO`,
     description: `ตรวจสอบและอนุมัติงาน ${approval.projectTitle || approval.clientName}`,
   };
 }

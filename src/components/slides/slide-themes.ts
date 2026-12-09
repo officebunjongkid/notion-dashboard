@@ -163,7 +163,7 @@ export const SLIDE_LAYOUT_META: Record<
     desc: "หน้าปิดนิ่งคม + ขั้นตอนถัดไปและช่องทางติดต่อ",
     defaultEyebrow: "Next Steps",
     defaultTitle: "พร้อมเริ่มสร้างโปรเจกต์ไปด้วยกัน",
-    defaultSubtitle: "BUNJOGKID STUDIO — Creative, Design & Production",
+    defaultSubtitle: "BUNJONGKID STUDIO — Creative, Design & Production",
   },
 };
 
@@ -181,7 +181,7 @@ export function createDefaultSlide(
       eyebrow: meta.defaultEyebrow,
       title: meta.defaultTitle,
       subtitle: meta.defaultSubtitle,
-      body: "Prepared by BUNJOGKID Team",
+      body: "Prepared by BUNJONGKID Team",
       bullets: ["Brand Strategy", "Visual Identity", "Production"],
       secondaryTitle: "",
       secondaryBullets: [],
@@ -316,7 +316,7 @@ export function createDefaultSlide(
       eyebrow: meta.defaultEyebrow,
       title: meta.defaultTitle,
       subtitle: meta.defaultSubtitle,
-      body: "ติดต่อ AE ประจำโปรเจกต์ · LINE OA @bunjogkid · hello@bunjogkid.com",
+      body: "ติดต่อ AE ประจำโปรเจกต์ · LINE OA @bunjongkid · hello@bunjongkid.com",
       bullets: [
         "คอนเฟิร์มแพ็กเกจและขอบเขตงานที่เลือก",
         "นัด Kickoff Meeting กับทีม Creative ภายในสัปดาห์นี้",

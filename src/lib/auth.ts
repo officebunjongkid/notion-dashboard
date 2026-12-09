@@ -9,7 +9,7 @@ import {
 import { normalizeAllowedSections } from "@/lib/rbac";
 import type { AppUser, Department, SectionKey, UserRole } from "@/types/auth";
 
-export const DEMO_SESSION_COOKIE = "bunjogkid_demo_session";
+export const DEMO_SESSION_COOKIE = "bunjongkid_demo_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 interface DemoAccount extends AppUser {
@@ -19,7 +19,7 @@ interface DemoAccount extends AppUser {
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   {
     id: "demo-exec-1",
-    email: "boss@bunjogkid.com",
+    email: "boss@bunjongkid.com",
     password: "bjk2026",
     fullName: "พี่โจ (Executive)",
     notionName: "พี่โจ",
@@ -29,7 +29,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   },
   {
     id: "demo-graphic-1",
-    email: "graphic@bunjogkid.com",
+    email: "graphic@bunjongkid.com",
     password: "bjk2026",
     fullName: "หมีพูห์ (Graphic)",
     notionName: "หมีพูห์",
@@ -39,7 +39,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   },
   {
     id: "demo-creative-1",
-    email: "creative@bunjogkid.com",
+    email: "creative@bunjongkid.com",
     password: "bjk2026",
     fullName: "พี่เต้ (Creative)",
     notionName: "พี่เต้",
@@ -49,7 +49,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   },
   {
     id: "demo-ae-1",
-    email: "ae@bunjogkid.com",
+    email: "ae@bunjongkid.com",
     password: "bjk2026",
     fullName: "พี่เทพ (AE)",
     notionName: "พี่เทพ",
@@ -59,7 +59,7 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   },
   {
     id: "demo-acc-1",
-    email: "account@bunjogkid.com",
+    email: "account@bunjongkid.com",
     password: "bjk2026",
     fullName: "ทีมบัญชี (Accounting)",
     notionName: "บัญชี",
@@ -73,7 +73,7 @@ function getSessionSecret(): string {
   return (
     process.env.AUTH_SESSION_SECRET ||
     process.env.NOTION_TOKEN ||
-    "bunjogkid-os-local-demo-secret"
+    "bunjongkid-os-local-demo-secret"
   );
 }
 

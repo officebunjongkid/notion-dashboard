@@ -66,7 +66,7 @@ export function PublicReviewPortal({
       setApproval(json.approval);
       setSuccessMsg(
         decision === "approved"
-          ? "บันทึกการอนุมัติงานเรียบร้อยแล้ว! ระบบแจ้งเตือนทีม BUNJOGKID อัตโนมัติแล้ว"
+          ? "บันทึกการอนุมัติงานเรียบร้อยแล้ว! ระบบแจ้งเตือนทีม BUNJONGKID อัตโนมัติแล้ว"
           : "ส่งคอมเมนต์ขอแก้ไขเรียบร้อยแล้ว! ทีมผลิตจะรีบดำเนินการปรับแก้ให้"
       );
       setComment("");
@@ -88,12 +88,12 @@ export function PublicReviewPortal({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo-icon.png"
-              alt="BUNJOGKID"
+              alt="BUNJONGKID"
               className="h-10 w-10 rounded-full object-cover shadow-sm"
             />
             <div>
               <p className="text-xs font-semibold tracking-wider text-slate-900 dark:text-[#F5F6F8]">
-                BUNJOGKID STUDIO
+                BUNJONGKID STUDIO
               </p>
               <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
                 Client Review & Approval Portal
@@ -150,7 +150,7 @@ export function PublicReviewPortal({
               {approval.title}
             </h1>
             <p className="text-xs text-slate-500 dark:text-[#8E929B]">
-              จัดส่งโดย {approval.createdByName || "ทีม BUNJOGKID"}
+              จัดส่งโดย {approval.createdByName || "ทีม BUNJONGKID"}
             </p>
           </div>
 

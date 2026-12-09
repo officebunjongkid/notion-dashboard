@@ -89,7 +89,7 @@ function buildSeedStore(): LocalPhase4Store {
         id: "seed-res-1",
         category: "Brand Assets",
         department: "all",
-        title: "โลโก้ & ฟอนต์ทางการ BUNJOGKID (Master Kit)",
+        title: "โลโก้ & ฟอนต์ทางการ BUNJONGKID (Master Kit)",
         url: "https://drive.google.com",
         description: "รวมไฟล์โลโก้ SVG/PNG, ชุดสีทางการ และฟอนต์หลักที่ใช้ในงานนำเสนอทั้งหมด",
         pinned: true,

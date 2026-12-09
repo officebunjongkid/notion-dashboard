@@ -220,7 +220,7 @@ function buildSeedStore(): LocalPhase5Store {
     {
       id: "seed-margin-4",
       projectTitle: "BJK Internal Guidelines 2026",
-      clientName: "BUNJOGKID",
+      clientName: "BUNJONGKID",
       sellingPrice: 110000,
       estimatedCost: 45000,
       actualCost: 41000,
@@ -297,7 +297,7 @@ function buildSeedStore(): LocalPhase5Store {
           title: "Craft Morning Ritual",
           subtitle:
             "ยกระดับแบรนด์กาแฟคั่วสดสู่ Everyday Design Experience ที่คนรุ่นใหม่จดจำ",
-          body: "Prepared by BUNJOGKID Creative & Strategy Team",
+          body: "Prepared by BUNJONGKID Creative & Strategy Team",
           bullets: ["Brand Positioning", "Packaging System", "Launch Film"],
           secondaryTitle: "",
           secondaryBullets: [],
@@ -435,8 +435,8 @@ function buildSeedStore(): LocalPhase5Store {
           layout: "thank_you",
           eyebrow: "THANK YOU",
           title: "พร้อมเริ่มสร้างโปรเจกต์ไปด้วยกัน",
-          subtitle: "BUNJOGKID STUDIO — Creative, Brand Design & Production",
-          body: "ติดต่อประสานงาน: พี่เทพ (AE) · ae@bunjogkid.com · LINE OA @bunjogkid",
+          subtitle: "BUNJONGKID STUDIO — Creative, Brand Design & Production",
+          body: "ติดต่อประสานงาน: พี่เทพ (AE) · ae@bunjongkid.com · LINE OA @bunjongkid",
           bullets: [
             "ขั้นตอนถัดไป: คอนเฟิร์มแพ็กเกจที่ต้องการ",
             "นัดวัน Kickoff Meeting กับทีมผลิต",
@@ -467,7 +467,7 @@ function buildSeedStore(): LocalPhase5Store {
           eyebrow: "CREATIVE CONCEPT • Q4",
           title: "Glass Skin Science",
           subtitle: "เซรั่มสูตรใหม่ที่ผสานงานวิจัยผิวกับความใสอย่างเป็นธรรมชาติ",
-          body: "BUNJOGKID Creative & AE Team",
+          body: "BUNJONGKID Creative & AE Team",
           bullets: ["Key Visual", "TikTok Campaign", "Pre-Order"],
           secondaryTitle: "",
           secondaryBullets: [],
@@ -1541,7 +1541,7 @@ export async function submitPublicClientApproval(
     try {
       const localSystemUser: AppUser = {
         id: "system-client-approval",
-        email: "client-portal@bunjogkid.com",
+        email: "client-portal@bunjongkid.com",
         fullName: reviewerName || prev.clientName || "Client",
         notionName: null,
         role: "executive",

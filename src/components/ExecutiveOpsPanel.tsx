@@ -126,7 +126,7 @@ export function ExecutiveOpsPanel({
     );
 
     const lines: string[] = [
-      `[BUNJOGKID OS · สรุปงานประจำวัน ${todayIso}]`,
+      `[BUNJONGKID OS · สรุปงานประจำวัน ${todayIso}]`,
       `งานค้างทั้งหมด: ${openCount} | เกินกำหนด: ${overdue.length} | ครบกำหนดวันนี้: ${dueToday.length}`,
       "",
     ];
@@ -448,7 +448,7 @@ export function ExecutiveOpsPanel({
                   type="email"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="name@bunjogkid.com"
+                  placeholder="name@bunjongkid.com"
                   className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
                 />
               </div>

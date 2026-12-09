@@ -1,13 +1,13 @@
-# คู่มือการใช้งานและปรับแก้ Supabase — BUNJOGKID OS
+# คู่มือการใช้งานและปรับแก้ Supabase — BUNJONGKID OS
 
-เอกสารอ้างอิงสำหรับการจัดการบัญชีผู้ใช้, สิทธิ์ (RBAC), ฐานข้อมูล และ Deploy จริงของ **BUNJOGKID OS** (`notion-dashboard`)
+เอกสารอ้างอิงสำหรับการจัดการบัญชีผู้ใช้, สิทธิ์ (RBAC), ฐานข้อมูล และ Deploy จริงของ **BUNJONGKID OS** (`notion-dashboard`)
 
 ---
 
 ## 1. ข้อมูลโปรเจกต์ Supabase ปัจจุบัน
 
-- **Organization**: `BUNJOGKID` (Free Plan)
-- **Project Name**: `bunjogkid-os`
+- **Organization**: `BUNJONGKID` (Free Plan)
+- **Project Name**: `bunjongkid-os`
 - **Project Ref**: `wtieohmnmcfihzvdnjfe`
 - **Dashboard URL**: https://supabase.com/dashboard/project/wtieohmnmcfihzvdnjfe
 - **Region**: Northeast Asia (Seoul, `ap-northeast-2`)
@@ -20,7 +20,7 @@
 
 ## 2. การเพิ่ม / ลบ / เปลี่ยนรหัสผ่านพนักงาน
 
-> **วิธีหลัก (ทำในแอป BUNJOGKID OS ได้เลย)**: ล็อกอินด้วยบัญชี `executive` → แท็บ **Executive (โล่) → จัดการทีม & LINE → จัดการทีม & ชื่อ Notion** → กด **+ เพิ่มพนักงานใหม่** (สร้างบัญชี+ยืนยันอีเมลให้อัตโนมัติ), กดไอคอนกุญแจเพื่อ **รีเซ็ตรหัสผ่าน**, หรือกดไอคอนถังขยะเพื่อ **ลบพนักงาน** (ระบบป้องกันไม่ให้ลบบัญชีตัวเองที่กำลังล็อกอินอยู่)
+> **วิธีหลัก (ทำในแอป BUNJONGKID OS ได้เลย)**: ล็อกอินด้วยบัญชี `executive` → แท็บ **Executive (โล่) → จัดการทีม & LINE → จัดการทีม & ชื่อ Notion** → กด **+ เพิ่มพนักงานใหม่** (สร้างบัญชี+ยืนยันอีเมลให้อัตโนมัติ), กดไอคอนกุญแจเพื่อ **รีเซ็ตรหัสผ่าน**, หรือกดไอคอนถังขยะเพื่อ **ลบพนักงาน** (ระบบป้องกันไม่ให้ลบบัญชีตัวเองที่กำลังล็อกอินอยู่)
 
 ### 2.1 เพิ่มพนักงานใหม่ผ่าน Supabase Dashboard (ทางเลือกสำรอง)
 1. ไปที่ **Authentication → Users** (https://supabase.com/dashboard/project/wtieohmnmcfihzvdnjfe/auth/users)
@@ -30,7 +30,7 @@
 5. ระบบมี trigger `handle_new_user()` สร้างแถวในตาราง `public.profiles` ให้อัตโนมัติ (ค่าเริ่มต้นเป็น `role = 'staff'`, `department = 'graphic'`)
 
 ### 2.2 ตั้งสิทธิ์ (Role), แผนก (Department) และชื่อใน Notion
-- **วิธีง่าย (ทำผ่านหน้าเว็บ BUNJOGKID OS)**:
+- **วิธีง่าย (ทำผ่านหน้าเว็บ BUNJONGKID OS)**:
   ล็อกอินด้วยบัญชี `executive` → แท็บ **Executive (โล่) → จัดการทีม & LINE → จัดการทีม & ชื่อ Notion** → เลือก Role / Department / ชื่อ Notion แล้วกดบันทึก
 - **วิธีทำผ่าน SQL Editor** (ใช้กรณีตั้ง Executive คนแรก):
   ```sql
@@ -43,9 +43,9 @@
   where email = 'your-real-email@example.com';
   ```
 
-### 2.3 ลบบัญชีทดสอบ (`boss@bunjogkid.com`) หรือพนักงานที่ลาออก
+### 2.3 ลบบัญชีทดสอบ (`boss@bunjongkid.com`) หรือพนักงานที่ลาออก
 1. สร้างบัญชี Executive จริงของคุณและทดสอบล็อกอินให้เรียบร้อยก่อน
-2. ไปที่ **Authentication → Users** → กดปุ่ม `...` ท้ายแถว `boss@bunjogkid.com` → **Delete user** (ตาราง `public.profiles` จะถูกลบตามอัตโนมัติด้วย `on delete cascade`)
+2. ไปที่ **Authentication → Users** → กดปุ่ม `...` ท้ายแถว `boss@bunjongkid.com` → **Delete user** (ตาราง `public.profiles` จะถูกลบตามอัตโนมัติด้วย `on delete cascade`)
 
 ### 2.4 เปลี่ยนรหัสผ่านให้ผู้ใช้
 - ไปที่ **Authentication → Users** → คลิกชื่อผู้ใช้ → กดเปลี่ยนรหัสผ่าน หรือส่ง Reset Password Email
@@ -87,7 +87,7 @@
    - `NOTION_TOKEN`
    - `NOTION_PROJECTS_DB_ID`
    - `NOTION_TASKS_DB_ID`
-   - `NEXT_PUBLIC_APP_TITLE=BUNJOGKID OS`
+   - `NEXT_PUBLIC_APP_TITLE=BUNJONGKID OS`
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - *(ตัวเลือกเพิ่มเติม)* `BLOB_READ_WRITE_TOKEN` (สำหรับแชร์ลิงก์ Brand Kit `/brand/[id]`), `GEMINI_API_KEY`, `LINE_*`

@@ -9,11 +9,11 @@ const prompt = Prompt({
   display: "swap",
 });
 
-const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJOGKID OS";
+const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJONGKID OS";
 
 export const metadata: Metadata = {
   title: appTitle,
-  description: "BUNJOGKID OS — Office Operating System, Project Hub & Studio",
+  description: "BUNJONGKID OS — Office Operating System, Project Hub & Studio",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

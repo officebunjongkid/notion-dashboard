@@ -232,7 +232,7 @@ async function renderSlideToDataUrl(
   ctx.font = `500 18px "Prompt", sans-serif`;
   ctx.textAlign = "left";
   ctx.fillText(
-    deck.clientName || deck.title || "BUNJOGKID Studio",
+    deck.clientName || deck.title || "BUNJONGKID Studio",
     80,
     56
   );
@@ -252,7 +252,7 @@ async function renderSlideToDataUrl(
   ctx.textAlign = "right";
   ctx.fillStyle = theme.text;
   ctx.font = `500 16px "Prompt", sans-serif`;
-  ctx.fillText("BUNJOGKID Studio", 1520, 856);
+  ctx.fillText("BUNJONGKID Studio", 1520, 856);
   ctx.textAlign = "left";
 
   const drawEyebrowTitle = (x: number, y: number, maxW: number) => {

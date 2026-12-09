@@ -1,5 +1,5 @@
 -- ============================================================================
--- BUNJOGKID OS — Supabase Schema (Phase 1: Auth, RBAC, Daily Reports)
+-- BUNJONGKID OS — Supabase Schema (Phase 1: Auth, RBAC, Daily Reports)
 -- Paste this entire file into Supabase Dashboard > SQL Editor and click Run.
 -- ============================================================================
 
@@ -785,5 +785,5 @@ grant execute on function public.get_online_members(integer) to authenticated;
 -- Example: Promote an existing user to Executive (run after creating user)
 -- update public.profiles
 -- set role = 'executive', department = 'executive', notion_name = 'ชื่อใน Notion'
--- where email = 'boss@bunjogkid.com';
+-- where email = 'boss@bunjongkid.com';
 -- ============================================================================

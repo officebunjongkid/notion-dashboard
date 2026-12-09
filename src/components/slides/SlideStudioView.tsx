@@ -80,7 +80,7 @@ export function SlideStudioView({
 
   // Load extra Google Fonts for Slide Studio font picker
   useEffect(() => {
-    const id = "bunjogkid-slide-fonts";
+    const id = "bunjongkid-slide-fonts";
     if (document.getElementById(id)) return;
     const link = document.createElement("link");
     link.id = id;

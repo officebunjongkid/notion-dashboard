@@ -66,7 +66,7 @@ export function SlideCanvas({
       }}
     >
       <span className="truncate font-medium">
-        {clientName || deckTitle || "BUNJOGKID Studio"}
+        {clientName || deckTitle || "BUNJONGKID Studio"}
       </span>
       <span className="shrink-0 font-mono tabular-nums">{pageText}</span>
     </div>
@@ -82,7 +82,7 @@ export function SlideCanvas({
     >
       <span className="truncate">{deckTitle || "Presentation"}</span>
       <span className="shrink-0 font-medium" style={{ color: theme.text }}>
-        BUNJOGKID Studio
+        BUNJONGKID Studio
       </span>
     </div>
   );
@@ -201,7 +201,7 @@ export function SlideCanvas({
               color: theme.muted,
             }}
           >
-            <span>{slide.body || "Prepared by BUNJOGKID Studio"}</span>
+            <span>{slide.body || "Prepared by BUNJONGKID Studio"}</span>
             <span className="font-medium" style={{ color: theme.text }}>
               {clientName}
             </span>

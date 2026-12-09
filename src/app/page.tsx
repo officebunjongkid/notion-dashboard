@@ -26,7 +26,7 @@ export default async function HomePage() {
   }
 
   const initialData = sanitizeDashboardDataForUser(rawData, currentUser);
-  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJOGKID OS";
+  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJONGKID OS";
 
   return (
     <DashboardClient

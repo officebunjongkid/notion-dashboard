@@ -98,7 +98,7 @@ export function LoginForm({
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@bunjogkid.com"
+                  placeholder="name@bunjongkid.com"
                   className="w-full rounded-xl bento-input py-2.5 pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
                 />
               </div>

@@ -11,7 +11,7 @@ export default async function LoginPage() {
     redirect("/");
   }
 
-  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJOGKID OS";
+  const appTitle = process.env.NEXT_PUBLIC_APP_TITLE || "BUNJONGKID OS";
   const isDemoAuth = !isSupabaseConfigured();
 
   const demoAccounts = isDemoAuth
