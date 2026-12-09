@@ -566,6 +566,166 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- 6. Per-Section Granular Access Control (allowed_sections)
+alter table public.profiles
+  add column if not exists allowed_sections text[] not null default '{}'::text[];
+
+create or replace function public.has_section_access(section text)
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = auth.uid()
+      and (
+        role = 'executive'
+        or section = any(allowed_sections)
+      )
+  );
+$$;
+
+-- Prevent non-executives from self-modifying allowed_sections
+drop policy if exists "Users can update own basic profile" on public.profiles;
+create policy "Users can update own basic profile"
+  on public.profiles
+  for update
+  using (auth.uid() = id)
+  with check (
+    auth.uid() = id
+    and role = (select p.role from public.profiles p where p.id = auth.uid())
+    and allowed_sections = (select p.allowed_sections from public.profiles p where p.id = auth.uid())
+  );
+
+drop policy if exists "Executives can view all profiles" on public.profiles;
+create policy "Executives can view all profiles"
+  on public.profiles
+  for select
+  using (public.is_executive() or public.has_section_access('executive'));
+
+drop policy if exists "Users can view own daily reports" on public.daily_reports;
+create policy "Users can view own daily reports"
+  on public.daily_reports
+  for select
+  using (
+    auth.uid() = user_id
+    or public.is_executive()
+    or public.has_section_access('executive')
+  );
+
+drop policy if exists "Department members can view department items" on public.department_items;
+create policy "Department members can view department items"
+  on public.department_items
+  for select
+  using (
+    public.is_executive()
+    or public.current_user_department() = department
+    or public.has_section_access('dept_' || department)
+  );
+
+drop policy if exists "Department members can insert department items" on public.department_items;
+create policy "Department members can insert department items"
+  on public.department_items
+  for insert
+  with check (
+    public.is_executive()
+    or public.current_user_department() = department
+    or public.has_section_access('dept_' || department)
+  );
+
+drop policy if exists "Department members can update department items" on public.department_items;
+create policy "Department members can update department items"
+  on public.department_items
+  for update
+  using (
+    public.is_executive()
+    or public.current_user_department() = department
+    or public.has_section_access('dept_' || department)
+  )
+  with check (
+    public.is_executive()
+    or public.current_user_department() = department
+    or public.has_section_access('dept_' || department)
+  );
+
+drop policy if exists "Department members can delete department items" on public.department_items;
+create policy "Department members can delete department items"
+  on public.department_items
+  for delete
+  using (
+    public.is_executive()
+    or public.current_user_department() = department
+    or public.has_section_access('dept_' || department)
+  );
+
+drop policy if exists "AE and Executives can manage sales deals" on public.sales_deals;
+create policy "AE and Executives can manage sales deals"
+  on public.sales_deals
+  for all
+  using (
+    public.is_executive()
+    or public.current_user_department() = 'ae'
+    or public.has_section_access('crm')
+    or public.has_section_access('executive')
+  )
+  with check (
+    public.is_executive()
+    or public.current_user_department() = 'ae'
+    or public.has_section_access('crm')
+    or public.has_section_access('executive')
+  );
+
+drop policy if exists "AE and Executives can manage project margins" on public.project_margins;
+create policy "AE and Executives can manage project margins"
+  on public.project_margins
+  for all
+  using (
+    public.is_executive()
+    or public.current_user_department() = 'ae'
+    or public.has_section_access('margins')
+    or public.has_section_access('executive')
+  )
+  with check (
+    public.is_executive()
+    or public.current_user_department() = 'ae'
+    or public.has_section_access('margins')
+    or public.has_section_access('executive')
+  );
+
+drop policy if exists "AE and Executives can manage client approvals" on public.client_approvals;
+create policy "AE and Executives can manage client approvals"
+  on public.client_approvals
+  for all
+  using (
+    public.is_executive()
+    or public.current_user_department() = 'ae'
+    or public.has_section_access('approvals')
+    or public.has_section_access('executive')
+  )
+  with check (
+    public.is_executive()
+    or public.current_user_department() = 'ae'
+    or public.has_section_access('approvals')
+    or public.has_section_access('executive')
+  );
+
+drop policy if exists "Creative AE and Executives can manage decks" on public.presentation_decks;
+create policy "Creative AE and Executives can manage decks"
+  on public.presentation_decks
+  for all
+  using (
+    public.is_executive()
+    or public.current_user_department() in ('creative', 'ae')
+    or public.has_section_access('slides')
+  )
+  with check (
+    public.is_executive()
+    or public.current_user_department() in ('creative', 'ae')
+    or public.has_section_access('slides')
+  );
+
 -- ============================================================================
 -- Example: Promote an existing user to Executive (run after creating user)
 -- update public.profiles

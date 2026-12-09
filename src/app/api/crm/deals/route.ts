@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { createSalesDeal, listSalesDeals } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessCrm } from "@/lib/rbac";
 import type { CreateSalesDealInput, DealStage } from "@/types/phase5";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ const VALID_STAGES: readonly DealStage[] = [
 
 export async function GET() {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessCrm,
     "Forbidden: Sales Pipeline จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;
@@ -33,7 +33,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessCrm,
     "Forbidden: Sales Pipeline จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

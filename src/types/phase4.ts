@@ -1,4 +1,4 @@
-import type { Department, UserRole } from "@/types/auth";
+import type { Department, SectionKey, UserRole } from "@/types/auth";
 
 export interface TeamProfileRecord {
   id: string;
@@ -7,6 +7,7 @@ export interface TeamProfileRecord {
   notionName: string | null;
   role: UserRole;
   department: Department;
+  allowedSections: SectionKey[];
 }
 
 export interface CreateMemberInput {
@@ -16,6 +17,7 @@ export interface CreateMemberInput {
   notionName?: string | null;
   role: UserRole;
   department: Department;
+  allowedSections?: SectionKey[];
 }
 
 export interface UpdateMemberInput {
@@ -23,6 +25,7 @@ export interface UpdateMemberInput {
   notionName?: string | null;
   role?: UserRole;
   department?: Department;
+  allowedSections?: SectionKey[];
   newPassword?: string;
 }
 

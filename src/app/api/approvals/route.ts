@@ -4,14 +4,14 @@ import {
   createClientApproval,
   listClientApprovals,
 } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessApprovals } from "@/lib/rbac";
 import type { CreateClientApprovalInput } from "@/types/phase5";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessApprovals,
     "Forbidden: ลิงก์ตรวจงานลูกค้าจำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;
@@ -28,7 +28,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessApprovals,
     "Forbidden: ลิงก์ตรวจงานลูกค้าจำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

@@ -4,7 +4,7 @@ import {
   deleteClientApproval,
   resetClientApprovalToPending,
 } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessApprovals } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ interface RouteContext {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessApprovals,
     "Forbidden: ลิงก์ตรวจงานลูกค้าจำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;
@@ -56,7 +56,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessApprovals,
     "Forbidden: ลิงก์ตรวจงานลูกค้าจำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

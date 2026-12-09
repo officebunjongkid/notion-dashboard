@@ -6,7 +6,8 @@ import {
   createSupabaseServerClient,
   isSupabaseConfigured,
 } from "@/lib/supabase";
-import type { AppUser, Department, UserRole } from "@/types/auth";
+import { normalizeAllowedSections } from "@/lib/rbac";
+import type { AppUser, Department, SectionKey, UserRole } from "@/types/auth";
 
 export const DEMO_SESSION_COOKIE = "bunjogkid_demo_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -127,7 +128,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("full_name, notion_name, role, department")
+        .select("full_name, notion_name, role, department, allowed_sections")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -147,6 +148,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
         department: normalizeDepartment(
           profile?.department ?? meta.department
         ),
+        allowedSections: normalizeAllowedSections(profile?.allowed_sections),
         isDemo: false,
       };
     } catch {
@@ -179,6 +181,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
           notionName?: string | null;
           role?: UserRole;
           department?: Department;
+          allowedSections?: SectionKey[];
         }
       >;
     };
@@ -193,6 +196,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
         department: ov.department
           ? normalizeDepartment(ov.department)
           : safeUser.department,
+        allowedSections: normalizeAllowedSections(ov.allowedSections),
       };
     }
   } catch {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { pushLineSubmission } from "@/lib/line";
 import { convertSalesDealToProject } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessCrm } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ interface RouteContext {
 
 export async function POST(request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessCrm,
     "Forbidden: ปิดดีลส่งต่อโปรเจกต์จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

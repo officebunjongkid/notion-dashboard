@@ -44,10 +44,12 @@ import {
 } from "@/components/ExecutiveCommandCenter";
 import { ExecutiveOpsPanel } from "@/components/ExecutiveOpsPanel";
 import { ProjectMarginPanel } from "@/components/margins/ProjectMarginPanel";
+import { SectionAccessButton } from "@/components/SectionAccessButton";
 import {
   computeArAgingBuckets,
   parseFlowAccountCsv,
 } from "@/lib/flowaccount-demo";
+import type { AppUser } from "@/types/auth";
 import type {
   ProjectItem,
   TaskItem,
@@ -67,7 +69,7 @@ import type {
 } from "@/types/phase5";
 
 interface ExecutiveDashboardViewProps {
-  currentUserId: string;
+  currentUser: AppUser;
   projects: ProjectItem[];
   tasks: TaskItem[];
   team: TeamMemberWorkload[];
@@ -149,7 +151,7 @@ function getStartDateForPeriod(
 }
 
 export function ExecutiveDashboardView({
-  currentUserId,
+  currentUser,
   projects,
   tasks,
   team,
@@ -157,6 +159,7 @@ export function ExecutiveDashboardView({
   accentColor,
   isDark,
 }: ExecutiveDashboardViewProps) {
+  const isStrictExec = currentUser.role === "executive";
   const [pillar, setPillar] = useState<ExecPillar>("command");
   const [commercialSub, setCommercialSub] = useState<
     "pipeline" | "margins" | "approvals"
@@ -488,17 +491,20 @@ export function ExecutiveDashboardView({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void fetchExecutiveData()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-[#F5F6F8]"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-            />
-            รีเฟรชข้อมูล
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <SectionAccessButton section="executive" currentUser={currentUser} />
+            <button
+              type="button"
+              onClick={() => void fetchExecutiveData()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-[#F5F6F8]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+              รีเฟรชข้อมูล
+            </button>
+          </div>
         </div>
 
         {/* 5 Clean Top-Level Pillars */}
@@ -525,11 +531,15 @@ export function ExecutiveDashboardView({
                 label: "ทีม & กำลังคน",
                 icon: Users,
               },
-              {
-                id: "ops",
-                label: "จัดการทีม & LINE",
-                icon: UserCog,
-              },
+              ...(isStrictExec
+                ? [
+                    {
+                      id: "ops" as const,
+                      label: "จัดการทีม & LINE",
+                      icon: UserCog,
+                    },
+                  ]
+                : []),
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -626,6 +636,18 @@ export function ExecutiveDashboardView({
                 </button>
               );
             })}
+            <div className="ml-auto">
+              <SectionAccessButton
+                section={
+                  commercialSub === "pipeline"
+                    ? "crm"
+                    : commercialSub === "margins"
+                    ? "margins"
+                    : "approvals"
+                }
+                currentUser={currentUser}
+              />
+            </div>
           </div>
 
           {commercialSub === "pipeline" && (
@@ -1380,7 +1402,7 @@ export function ExecutiveDashboardView({
       {/* ==================================================================== */}
       {/* PILLAR 5: OPS (MEMBER ADMIN + LINE DIGEST)                           */}
       {/* ==================================================================== */}
-      {pillar === "ops" && (
+      {pillar === "ops" && isStrictExec && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {(
@@ -1419,7 +1441,7 @@ export function ExecutiveDashboardView({
 
           <ExecutiveOpsPanel
             mode={opsSub}
-            currentUserId={currentUserId}
+            currentUserId={currentUser.id}
             tasks={tasks}
             team={team}
             dailyReports={dailyReports}

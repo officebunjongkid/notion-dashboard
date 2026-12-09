@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { createProjectMargin, listProjectMargins } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessMargins } from "@/lib/rbac";
 import type { CreateProjectMarginInput, MarginStatus } from "@/types/phase5";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ const VALID_STATUSES: readonly MarginStatus[] = [
 
 export async function GET() {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessMargins,
     "Forbidden: Project Margin & Scope Guard จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;
@@ -32,7 +32,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessMargins,
     "Forbidden: Project Margin & Scope Guard จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

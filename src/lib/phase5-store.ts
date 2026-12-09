@@ -7,7 +7,9 @@ import {
   updateDepartmentItem,
 } from "@/lib/phase2-store";
 import {
-  canAccessCrmAndMargins,
+  canAccessApprovals,
+  canAccessCrm,
+  canAccessMargins,
   canAccessSlideStudio,
 } from "@/lib/rbac";
 import {
@@ -567,7 +569,7 @@ function mapSupabaseDeal(row: Record<string, unknown>): SalesDealRecord {
 }
 
 export async function listSalesDeals(user: AppUser): Promise<SalesDealRecord[]> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessCrm(user)) {
     throw new Error("FORBIDDEN_CRM");
   }
 
@@ -592,7 +594,7 @@ export async function createSalesDeal(
   user: AppUser,
   input: CreateSalesDealInput
 ): Promise<SalesDealRecord> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessCrm(user)) {
     throw new Error("FORBIDDEN_CRM");
   }
 
@@ -661,7 +663,7 @@ export async function updateSalesDeal(
   id: string,
   input: UpdateSalesDealInput
 ): Promise<SalesDealRecord | null> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessCrm(user)) {
     throw new Error("FORBIDDEN_CRM");
   }
 
@@ -753,7 +755,7 @@ export async function deleteSalesDeal(
   user: AppUser,
   id: string
 ): Promise<boolean> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessCrm(user)) {
     throw new Error("FORBIDDEN_CRM");
   }
 
@@ -785,7 +787,7 @@ export async function convertSalesDealToProject(
   accountingItemId: string;
   marginRecord: ProjectMarginRecord;
 } | null> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessCrm(user)) {
     throw new Error("FORBIDDEN_CRM");
   }
 
@@ -804,7 +806,7 @@ export async function convertSalesDealToProject(
   // Create AE Kickoff Checklist + Accounting 50% Deposit Billing Item
   // Note: AE user may not have direct department access to 'accounting' in phase2-store,
   // so we perform cross-department conversion with an executive-elevated context ONLY after
-  // verifying canAccessCrmAndMargins(user) above!
+  // verifying canAccessCrm(user) above!
   const systemActor: AppUser = {
     ...user,
     role: "executive",
@@ -969,7 +971,7 @@ function mapSupabaseMargin(row: Record<string, unknown>): ProjectMarginRecord {
 export async function listProjectMargins(
   user: AppUser
 ): Promise<ProjectMarginRecord[]> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessMargins(user)) {
     throw new Error("FORBIDDEN_MARGINS");
   }
 
@@ -996,7 +998,7 @@ export async function createProjectMargin(
   user: AppUser,
   input: CreateProjectMarginInput
 ): Promise<ProjectMarginRecord> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessMargins(user)) {
     throw new Error("FORBIDDEN_MARGINS");
   }
 
@@ -1066,7 +1068,7 @@ export async function updateProjectMargin(
   id: string,
   input: UpdateProjectMarginInput
 ): Promise<ProjectMarginRecord | null> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessMargins(user)) {
     throw new Error("FORBIDDEN_MARGINS");
   }
 
@@ -1201,7 +1203,7 @@ export async function deleteProjectMargin(
   user: AppUser,
   id: string
 ): Promise<boolean> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessMargins(user)) {
     throw new Error("FORBIDDEN_MARGINS");
   }
 
@@ -1275,7 +1277,7 @@ function toPublicApprovalView(
 export async function listClientApprovals(
   user: AppUser
 ): Promise<ClientApprovalRecord[]> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessApprovals(user)) {
     throw new Error("FORBIDDEN_APPROVALS");
   }
 
@@ -1302,7 +1304,7 @@ export async function createClientApproval(
   user: AppUser,
   input: CreateClientApprovalInput
 ): Promise<ClientApprovalRecord> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessApprovals(user)) {
     throw new Error("FORBIDDEN_APPROVALS");
   }
 
@@ -1367,7 +1369,7 @@ export async function deleteClientApproval(
   user: AppUser,
   id: string
 ): Promise<boolean> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessApprovals(user)) {
     throw new Error("FORBIDDEN_APPROVALS");
   }
 
@@ -1395,7 +1397,7 @@ export async function resetClientApprovalToPending(
   id: string,
   nextRound?: number
 ): Promise<ClientApprovalRecord | null> {
-  if (!canAccessCrmAndMargins(user)) {
+  if (!canAccessApprovals(user)) {
     throw new Error("FORBIDDEN_APPROVALS");
   }
 

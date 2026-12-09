@@ -25,12 +25,16 @@ import {
 import { ClientApprovalsPanel } from "@/components/approvals/ClientApprovalsPanel";
 import { SalesPipelinePanel } from "@/components/crm/SalesPipelinePanel";
 import { ProjectMarginPanel } from "@/components/margins/ProjectMarginPanel";
+import { SectionAccessButton } from "@/components/SectionAccessButton";
 import {
   WORKSPACE_DEPARTMENT_META,
   getModulesForDepartment,
   type WorkspaceModuleConfig,
 } from "@/components/workspace/module-configs";
-import { getAllowedWorkspaceDepartments } from "@/lib/rbac";
+import {
+  departmentToSectionKey,
+  getAllowedWorkspaceDepartments,
+} from "@/lib/rbac";
 import type { NavTab } from "@/lib/settings";
 import type { AppUser } from "@/types/auth";
 import type { ProjectItem } from "@/types/dashboard";
@@ -436,34 +440,40 @@ export function DepartmentWorkspaceView({
             </p>
           </div>
 
-          {isExec && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {allowedDepartments.map((dept) => {
-                const active = selectedDept === dept;
-                const shortLabels: Record<WorkspaceDepartment, string> = {
-                  accounting: "บัญชี",
-                  creative: "ครีเอทีฟ",
-                  ae: "AE",
-                  graphic: "กราฟิก",
-                };
-                return (
-                  <button
-                    key={dept}
-                    type="button"
-                    onClick={() => setSelectedDept(dept)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                      active
-                        ? "text-white shadow-sm"
-                        : "bento-subcard text-slate-600 hover:text-slate-900 dark:text-[#A1A6B0] dark:hover:text-white"
-                    }`}
-                    style={active ? { backgroundColor: accentColor } : undefined}
-                  >
-                    {shortLabels[dept]}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {allowedDepartments.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {allowedDepartments.map((dept) => {
+                  const active = selectedDept === dept;
+                  const shortLabels: Record<WorkspaceDepartment, string> = {
+                    accounting: "บัญชี",
+                    creative: "ครีเอทีฟ",
+                    ae: "AE",
+                    graphic: "กราฟิก",
+                  };
+                  return (
+                    <button
+                      key={dept}
+                      type="button"
+                      onClick={() => setSelectedDept(dept)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? "text-white shadow-sm"
+                          : "bento-subcard text-slate-600 hover:text-slate-900 dark:text-[#A1A6B0] dark:hover:text-white"
+                      }`}
+                      style={active ? { backgroundColor: accentColor } : undefined}
+                    >
+                      {shortLabels[dept]}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <SectionAccessButton
+              section={aeSpecialTab ?? departmentToSectionKey(selectedDept)}
+              currentUser={currentUser}
+            />
+          </div>
         </div>
 
         {/* Module Sub-Tabs */}

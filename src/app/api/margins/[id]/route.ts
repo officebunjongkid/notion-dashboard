@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { deleteProjectMargin, updateProjectMargin } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessMargins } from "@/lib/rbac";
 import type { MarginStatus, UpdateProjectMarginInput } from "@/types/phase5";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ interface RouteContext {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessMargins,
     "Forbidden: Project Margin & Scope Guard จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;
@@ -76,7 +76,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessMargins,
     "Forbidden: Project Margin & Scope Guard จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

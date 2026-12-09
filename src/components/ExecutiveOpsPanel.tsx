@@ -14,7 +14,7 @@ import {
   UserCog,
   X,
 } from "lucide-react";
-import type { Department, UserRole } from "@/types/auth";
+import { SECTION_META, type Department, type UserRole } from "@/types/auth";
 import type { TaskItem, TeamMemberWorkload } from "@/types/dashboard";
 import type { DailyReportRecord } from "@/types/phase2";
 import type { TeamProfileRecord } from "@/types/phase4";
@@ -563,6 +563,18 @@ export function ExecutiveOpsPanel({
                       className="w-48 rounded-lg bento-input px-2.5 py-1.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
                     />
                     <p className="mt-0.5 text-[10px] text-slate-400">{m.email}</p>
+                    {m.role !== "executive" && (m.allowedSections?.length ?? 0) > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {m.allowedSections.map((sec) => (
+                          <span
+                            key={sec}
+                            className="inline-flex items-center rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-300"
+                          >
+                            +{SECTION_META[sec]?.shortLabel ?? sec}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td className="py-2.5 pr-3">
                     <select

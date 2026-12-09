@@ -3,14 +3,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { DEMO_ACCOUNTS } from "@/lib/auth";
 import { toBangkokDateIso } from "@/lib/date";
-import { isExecutive } from "@/lib/rbac";
+import { isExecutive, normalizeAllowedSections } from "@/lib/rbac";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase";
-import type { AppUser, Department, UserRole } from "@/types/auth";
+import type { AppUser, Department, SectionKey, UserRole } from "@/types/auth";
 import type {
   CompanyResourceRecord,
   CreateCompanyResourceInput,
@@ -32,6 +32,7 @@ interface LocalPhase4Store {
       notionName?: string | null;
       role?: UserRole;
       department?: Department;
+      allowedSections?: SectionKey[];
     }
   >;
   customMembers?: TeamProfileRecord[];
@@ -182,7 +183,7 @@ export async function listTeamProfiles(
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("profiles")
-      .select("id, email, full_name, notion_name, role, department")
+      .select("id, email, full_name, notion_name, role, department, allowed_sections")
       .order("role", { ascending: true })
       .order("full_name", { ascending: true });
     if (error) throw new Error(error.message);
@@ -193,6 +194,7 @@ export async function listTeamProfiles(
       notionName: row.notion_name ? String(row.notion_name) : null,
       role: row.role === "executive" ? "executive" : "staff",
       department: (row.department as Department) || "graphic",
+      allowedSections: normalizeAllowedSections(row.allowed_sections),
     }));
   }
 
@@ -209,6 +211,7 @@ export async function listTeamProfiles(
       notionName: ov?.notionName !== undefined ? ov.notionName : acc.notionName,
       role: ov?.role ?? acc.role,
       department: ov?.department ?? acc.department,
+      allowedSections: normalizeAllowedSections(ov?.allowedSections),
     };
   });
   const customList: TeamProfileRecord[] = (store.customMembers ?? [])
@@ -221,6 +224,9 @@ export async function listTeamProfiles(
         notionName: ov?.notionName !== undefined ? ov.notionName : m.notionName,
         role: ov?.role ?? m.role,
         department: ov?.department ?? m.department,
+        allowedSections: normalizeAllowedSections(
+          ov?.allowedSections ?? m.allowedSections
+        ),
       };
     });
   return [...demoList, ...customList];
@@ -261,6 +267,7 @@ export async function createTeamMember(
 
     const userId = createdAuth.user.id;
     const supabase = await createSupabaseServerClient();
+    const allowedSections = normalizeAllowedSections(input.allowedSections);
     const { data: profile, error: profErr } = await supabase
       .from("profiles")
       .update({
@@ -268,10 +275,11 @@ export async function createTeamMember(
         notion_name: notionName,
         role: input.role,
         department: input.department,
+        allowed_sections: allowedSections,
         updated_at: new Date().toISOString(),
       })
       .eq("id", userId)
-      .select("id, email, full_name, notion_name, role, department")
+      .select("id, email, full_name, notion_name, role, department, allowed_sections")
       .single();
     if (profErr || !profile) {
       await admin.auth.admin.deleteUser(userId).catch(() => {});
@@ -285,6 +293,7 @@ export async function createTeamMember(
       notionName: profile.notion_name ? String(profile.notion_name) : null,
       role: profile.role === "executive" ? "executive" : "staff",
       department: (profile.department as Department) || "graphic",
+      allowedSections: normalizeAllowedSections(profile.allowed_sections),
     };
   }
 
@@ -301,6 +310,7 @@ export async function createTeamMember(
     notionName,
     role: input.role,
     department: input.department,
+    allowedSections: normalizeAllowedSections(input.allowedSections),
   };
   store.customMembers = [...(store.customMembers ?? []), created];
   await writeLocalStore(store);
@@ -384,13 +394,16 @@ export async function updateTeamProfile(
     if (canEditAny) {
       if (input.role !== undefined) patch.role = input.role;
       if (input.department !== undefined) patch.department = input.department;
+      if (input.allowedSections !== undefined) {
+        patch.allowed_sections = normalizeAllowedSections(input.allowedSections);
+      }
     }
 
     const { data, error } = await supabase
       .from("profiles")
       .update(patch)
       .eq("id", memberId)
-      .select("id, email, full_name, notion_name, role, department")
+      .select("id, email, full_name, notion_name, role, department, allowed_sections")
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return null;
@@ -401,6 +414,7 @@ export async function updateTeamProfile(
       notionName: data.notion_name ? String(data.notion_name) : null,
       role: data.role === "executive" ? "executive" : "staff",
       department: (data.department as Department) || "graphic",
+      allowedSections: normalizeAllowedSections(data.allowed_sections),
     };
   }
 
@@ -419,6 +433,9 @@ export async function updateTeamProfile(
   if (canEditAny) {
     if (input.role !== undefined) next.role = input.role;
     if (input.department !== undefined) next.department = input.department;
+    if (input.allowedSections !== undefined) {
+      next.allowedSections = normalizeAllowedSections(input.allowedSections);
+    }
   }
   store.memberOverrides[memberId] = next;
   await writeLocalStore(store);
@@ -430,6 +447,9 @@ export async function updateTeamProfile(
     notionName: next.notionName !== undefined ? next.notionName : base.notionName,
     role: next.role ?? base.role,
     department: next.department ?? base.department,
+    allowedSections: normalizeAllowedSections(
+      next.allowedSections ?? ("allowedSections" in base ? base.allowedSections : [])
+    ),
   };
 }
 

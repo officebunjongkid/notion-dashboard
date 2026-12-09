@@ -2,7 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { toBangkokDateIso } from "@/lib/date";
-import { canAccessDepartmentZone, isExecutive } from "@/lib/rbac";
+import {
+  canAccessDepartmentZone,
+  canViewExecutiveStats,
+} from "@/lib/rbac";
 import {
   createSupabaseServerClient,
   isSupabaseConfigured,
@@ -368,7 +371,8 @@ export async function listDailyReports(
       .order("created_at", { ascending: false })
       .limit(200);
 
-    if (!isExecutive(user)) {
+    const canViewAll = canViewExecutiveStats(user);
+    if (!canViewAll) {
       query = query.eq("user_id", user.id);
     } else {
       if (filters?.userId) query = query.eq("user_id", filters.userId);
@@ -385,14 +389,15 @@ export async function listDailyReports(
   }
 
   const store = await readLocalStore();
+  const canViewAll = canViewExecutiveStats(user);
   return store.dailyReports
     .filter((report) => {
-      if (!isExecutive(user) && report.userId !== user.id) return false;
-      if (isExecutive(user) && filters?.userId && report.userId !== filters.userId) {
+      if (!canViewAll && report.userId !== user.id) return false;
+      if (canViewAll && filters?.userId && report.userId !== filters.userId) {
         return false;
       }
       if (
-        isExecutive(user) &&
+        canViewAll &&
         filters?.department &&
         report.department !== filters.department
       ) {

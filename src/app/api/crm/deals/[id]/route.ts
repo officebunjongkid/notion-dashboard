@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { deleteSalesDeal, updateSalesDeal } from "@/lib/phase5-store";
-import { canAccessCrmAndMargins } from "@/lib/rbac";
+import { canAccessCrm } from "@/lib/rbac";
 import type { DealStage, UpdateSalesDealInput } from "@/types/phase5";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ interface RouteContext {
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessCrm,
     "Forbidden: Sales Pipeline จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;
@@ -79,7 +79,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
   const auth = await requireApiUser(
-    canAccessCrmAndMargins,
+    canAccessCrm,
     "Forbidden: Sales Pipeline จำกัดเฉพาะ AE และ Executive"
   );
   if (auth.response) return auth.response;

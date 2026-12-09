@@ -42,10 +42,15 @@ import { SubmitWorkView } from "@/components/SubmitWorkView";
 import { BrandStudioView } from "@/components/brand/BrandStudioView";
 import { MotionStudioView } from "@/components/motion/MotionStudioView";
 import { DepartmentWorkspaceView } from "@/components/workspace/DepartmentWorkspaceView";
+import { SectionAccessButton } from "@/components/SectionAccessButton";
 import type { StatusCategory } from "@/config/notion.config";
 import { formatBangkokTime, toBangkokDateIso } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
-import { canAccessSlideStudio, hasDepartmentAccess } from "@/lib/rbac";
+import {
+  canAccessBrandTools,
+  canAccessSlideStudio,
+  canViewExecutiveStats,
+} from "@/lib/rbac";
 import {
   DEFAULT_SETTINGS,
   lightenHex,
@@ -270,18 +275,16 @@ export function DashboardClient({
   }, [handleRefresh, settings.autoRefreshSeconds]);
 
   const dict = getDict(settings.locale);
-  const canAccessStudios = hasDepartmentAccess(currentUser, [
-    "graphic",
-    "creative",
-  ]);
+  const canAccessStudios = canAccessBrandTools(currentUser);
   const canUseSlides = canAccessSlideStudio(currentUser);
+  const canUseExecutive = canViewExecutiveStats(currentUser);
 
   const navItems: Array<{ id: NavTab; label: string; icon: typeof Home }> =
     useMemo(
       () => [
         { id: "my_overview", label: dict.nav.my_overview, icon: User },
         { id: "overview", label: dict.nav.overview, icon: Home },
-        ...(currentUser.role === "executive"
+        ...(canUseExecutive
           ? [
               {
                 id: "executive" as NavTab,
@@ -310,7 +313,7 @@ export function DashboardClient({
           : []),
         { id: "settings", label: dict.nav.settings, icon: Settings },
       ],
-      [canAccessStudios, canUseSlides, currentUser.role, dict]
+      [canAccessStudios, canUseExecutive, canUseSlides, dict]
     );
 
   const departmentOptions = useMemo(() => {
@@ -1019,10 +1022,10 @@ export function DashboardClient({
           />
         )}
 
-        {/* EXECUTIVE DASHBOARD (Executive Only) */}
-        {activeTab === "executive" && currentUser.role === "executive" && (
+        {/* EXECUTIVE DASHBOARD (Executive + Granted Members) */}
+        {activeTab === "executive" && canUseExecutive && (
           <ExecutiveDashboardView
-            currentUserId={currentUser.id}
+            currentUser={currentUser}
             projects={data.projects}
             tasks={data.tasks}
             team={data.team}
@@ -1054,12 +1057,19 @@ export function DashboardClient({
           />
         )}
 
-        {/* SLIDE STUDIO (Creative / AE / Executive) */}
+        {/* SLIDE STUDIO (Creative / AE / Executive / Granted) */}
         {canUseSlides && activeTab === "slides" && (
-          <SlideStudioView
-            projects={data.projects}
-            accentColor={settings.accentColor}
-          />
+          <div className="space-y-3">
+            {currentUser.role === "executive" && (
+              <div className="flex justify-end">
+                <SectionAccessButton section="slides" currentUser={currentUser} />
+              </div>
+            )}
+            <SlideStudioView
+              projects={data.projects}
+              accentColor={settings.accentColor}
+            />
+          </div>
         )}
 
         {/* SUBMIT WORK */}
@@ -1076,9 +1086,14 @@ export function DashboardClient({
           />
         )}
 
-        {/* BRAND KIT STUDIO (kept mounted for Graphic/Creative/Executive) */}
+        {/* BRAND KIT STUDIO (kept mounted for Graphic/Creative/Executive/Granted) */}
         {canAccessStudios && (
-          <div className={activeTab === "brand" ? "block" : "hidden"}>
+          <div className={activeTab === "brand" ? "block space-y-3" : "hidden"}>
+            {currentUser.role === "executive" && (
+              <div className="flex justify-end">
+                <SectionAccessButton section="brand_kit" currentUser={currentUser} />
+              </div>
+            )}
             <BrandStudioView
               locale={settings.locale}
               accentColor={settings.accentColor}
@@ -1089,7 +1104,14 @@ export function DashboardClient({
 
         {/* STANDALONE BRAND MOTION STUDIO */}
         {canAccessStudios && activeTab === "motion" && (
-          <MotionStudioView locale={settings.locale} />
+          <div className="space-y-3">
+            {currentUser.role === "executive" && (
+              <div className="flex justify-end">
+                <SectionAccessButton section="brand_kit" currentUser={currentUser} />
+              </div>
+            )}
+            <MotionStudioView locale={settings.locale} />
+          </div>
         )}
 
         {/* SETTINGS */}

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { deleteTeamMember, updateTeamProfile } from "@/lib/phase4-store";
-import { isExecutive } from "@/lib/rbac";
-import type { Department, UserRole } from "@/types/auth";
+import { isExecutive, normalizeAllowedSections } from "@/lib/rbac";
+import type { Department, SectionKey, UserRole } from "@/types/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +42,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       notionName?: string | null;
       role?: UserRole;
       department?: Department;
+      allowedSections?: SectionKey[];
       newPassword?: string;
     };
 
@@ -76,6 +77,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           : undefined,
       role: body.role,
       department: body.department,
+      allowedSections: Array.isArray(body.allowedSections)
+        ? normalizeAllowedSections(body.allowedSections)
+        : undefined,
       newPassword:
         typeof body.newPassword === "string" ? body.newPassword : undefined,
     });
