@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { NextRequest, NextResponse } from "next/server";
 import { classifyAssetCategory } from "@/lib/motion/types";
 
@@ -53,7 +54,7 @@ function parseGoogleDriveUrl(rawUrl: string): {
 }
 
 function isImageName(name: string): boolean {
-  return /\.(png|jpe?g|webp|svg)$/i.test(name);
+  return /\.(png|jpe?g|webp|svgz?)$/i.test(name);
 }
 
 function isLogoCandidate(name: string): boolean {
@@ -62,7 +63,7 @@ function isLogoCandidate(name: string): boolean {
 
 function guessMimeFromName(name: string, fallback = "image/png"): string {
   const lower = name.toLowerCase();
-  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".svg") || lower.endsWith(".svgz")) return "image/svg+xml";
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".webp")) return "image/webp";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
@@ -103,11 +104,21 @@ async function fetchDriveFileAsDataUrl(
       // Skip Google sign-in or virus-warning HTML pages
       if (contentType.includes("text/html")) continue;
 
-      const buf = Buffer.from(await res.arrayBuffer());
+      const rawBuf = Buffer.from(await res.arrayBuffer());
       const maxAllowedBytes = isPdfName(fileName) || contentType.includes("pdf")
         ? 55 * 1024 * 1024
-        : 18 * 1024 * 1024;
-      if (buf.byteLength === 0 || buf.byteLength > maxAllowedBytes) continue;
+        : 25 * 1024 * 1024;
+      if (rawBuf.byteLength === 0 || rawBuf.byteLength > maxAllowedBytes) continue;
+
+      let buf: Buffer = rawBuf;
+      const isGzipMagic = rawBuf.byteLength >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b;
+      if (fileName.toLowerCase().endsWith(".svgz") || isGzipMagic) {
+        try {
+          buf = gunzipSync(rawBuf);
+        } catch {
+          // Keep original buffer if not valid gzip
+        }
+      }
 
       if (
         contentType.includes("application/json") ||
@@ -121,7 +132,9 @@ async function fetchDriveFileAsDataUrl(
       }
 
       const mimeType =
-        contentType.startsWith("image/")
+        fileName.toLowerCase().endsWith(".svgz")
+          ? "image/svg+xml"
+          : contentType.startsWith("image/")
           ? contentType.split(";")[0].trim()
           : guessMimeFromName(fileName);
 

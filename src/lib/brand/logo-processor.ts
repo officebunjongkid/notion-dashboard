@@ -125,16 +125,46 @@ function rasterizeFullPngDataUrl(
 }
 
 function normalizeSvgMarkup(rawSvg: string): string {
-  let svg = rawSvg.trim();
-  if (!/xmlns=/.test(svg)) {
-    svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+  // Strip XML prolog, DOCTYPE, and leading comments (common in Illustrator SVGs)
+  let svg = rawSvg
+    .replace(/^\uFEFF/, "")
+    .replace(/<\?xml[\s\S]*?\?>/gi, "")
+    .replace(/<!DOCTYPE[\s\S]*?>/gi, "")
+    .trim();
+
+  const svgIdx = svg.search(/<svg\b/i);
+  if (svgIdx > 0) {
+    svg = svg.slice(svgIdx);
   }
-  if (!/viewBox=/i.test(svg)) {
-    const wMatch = svg.match(/\bwidth=["']([\d.]+)(?:px)?["']/i);
-    const hMatch = svg.match(/\bheight=["']([\d.]+)(?:px)?["']/i);
-    const w = wMatch ? Number(wMatch[1]) : 512;
-    const h = hMatch ? Number(hMatch[1]) : 512;
-    svg = svg.replace("<svg", `<svg viewBox="0 0 ${w || 512} ${h || 512}"`);
+
+  if (!/xmlns=/i.test(svg)) {
+    svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  // Extract or synthesize viewBox + explicit numeric width/height so browsers always rasterize it
+  const vbMatch = svg.match(/\bviewBox=["']\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i);
+  const wMatch = svg.match(/\bwidth=["']([\d.]+)(?:px)?["']/i);
+  const hMatch = svg.match(/\bheight=["']([\d.]+)(?:px)?["']/i);
+
+  const vbW = vbMatch ? Number(vbMatch[3]) : wMatch ? Number(wMatch[1]) : 512;
+  const vbH = vbMatch ? Number(vbMatch[4]) : hMatch ? Number(hMatch[1]) : 512;
+  const safeW = Number.isFinite(vbW) && vbW > 0 ? Math.round(vbW) : 512;
+  const safeH = Number.isFinite(vbH) && vbH > 0 ? Math.round(vbH) : 512;
+
+  if (!vbMatch) {
+    svg = svg.replace(/<svg\b/i, `<svg viewBox="0 0 ${safeW} ${safeH}"`);
+  }
+  const openTagMatch = svg.match(/<svg\b[^>]*>/i);
+  if (openTagMatch) {
+    const openTag = openTagMatch[0];
+    let patchedTag = openTag;
+    if (!/\bwidth=/i.test(patchedTag)) {
+      patchedTag = patchedTag.replace(/<svg\b/i, `<svg width="${safeW}"`);
+    }
+    if (!/\bheight=/i.test(patchedTag)) {
+      patchedTag = patchedTag.replace(/<svg\b/i, `<svg height="${safeH}"`);
+    }
+    svg = patchedTag + svg.slice(openTag.length);
   }
   return svg;
 }
@@ -155,10 +185,43 @@ function recolorSvgMarkup(rawSvg: string, hexColor: string): string {
 }
 
 function svgToDataUrl(svg: string): string {
-  const encoded = encodeURIComponent(svg)
-    .replace(/'/g, "%27")
-    .replace(/"/g, "%22");
-  return `data:image/svg+xml;charset=utf-8,${encoded}`;
+  try {
+    const bytes = new TextEncoder().encode(svg);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return `data:image/svg+xml;base64,${btoa(binary)}`;
+  } catch {
+    const encoded = encodeURIComponent(svg)
+      .replace(/'/g, "%27")
+      .replace(/"/g, "%22");
+    return `data:image/svg+xml;charset=utf-8,${encoded}`;
+  }
+}
+
+async function loadSvgAsImageElement(svg: string): Promise<HTMLImageElement> {
+  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(blob);
+  try {
+    return await loadImageElement(blobUrl);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+async function readSvgTextFromFile(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (isGzip && typeof DecompressionStream !== "undefined") {
+    const stream = new Blob([bytes])
+      .stream()
+      .pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).text();
+  }
+  return new TextDecoder("utf-8").decode(bytes);
 }
 
 export function wrapRasterAsSvg(
@@ -172,17 +235,20 @@ export function wrapRasterAsSvg(
 }
 
 export async function processUploadedLogo(file: File): Promise<LogoAsset> {
+  const lowerName = file.name.toLowerCase();
   const isSvg =
-    file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg");
+    file.type === "image/svg+xml" ||
+    lowerName.endsWith(".svg") ||
+    lowerName.endsWith(".svgz");
 
   if (isSvg) {
-    const rawText = await file.text();
+    const rawText = await readSvgTextFromFile(file);
     const svgFull = normalizeSvgMarkup(rawText);
     const svgWhite = recolorSvgMarkup(svgFull, "#FFFFFF");
     const svgBlack = recolorSvgMarkup(svgFull, "#111316");
 
     const fullUrl = svgToDataUrl(svgFull);
-    const imgFull = await loadImageElement(fullUrl);
+    const imgFull = await loadSvgAsImageElement(svgFull);
     const w = imgFull.naturalWidth || imgFull.width || 512;
     const h = imgFull.naturalHeight || imgFull.height || 512;
 
@@ -191,13 +257,13 @@ export async function processUploadedLogo(file: File): Promise<LogoAsset> {
     let blackPng = "";
 
     try {
-      const imgW = await loadImageElement(svgToDataUrl(svgWhite));
+      const imgW = await loadSvgAsImageElement(svgWhite);
       whitePng = rasterizeFullPngDataUrl(imgW, 1024);
     } catch {
       whitePng = createMonochromePngDataUrl(imgFull, "#FFFFFF", 1024);
     }
     try {
-      const imgB = await loadImageElement(svgToDataUrl(svgBlack));
+      const imgB = await loadSvgAsImageElement(svgBlack);
       blackPng = rasterizeFullPngDataUrl(imgB, 1024);
     } catch {
       blackPng = createMonochromePngDataUrl(imgFull, "#111316", 1024);

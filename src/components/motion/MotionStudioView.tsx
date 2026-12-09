@@ -77,7 +77,27 @@ function isLogoFilename(name: string): boolean {
   return /logo|mark|icon|symbol/i.test(name);
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+async function readFileAsDataUrl(file: File): Promise<string> {
+  if (file.name.toLowerCase().endsWith(".svgz")) {
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+    let svgText: string;
+    if (isGzip && typeof DecompressionStream !== "undefined") {
+      const stream = new Blob([bytes])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip"));
+      svgText = await new Response(stream).text();
+    } else {
+      svgText = new TextDecoder("utf-8").decode(bytes);
+    }
+    const enc = new TextEncoder().encode(svgText);
+    let bin = "";
+    for (let i = 0; i < enc.length; i += 0x8000) {
+      bin += String.fromCharCode(...enc.subarray(i, i + 0x8000));
+    }
+    return `data:image/svg+xml;base64,${btoa(bin)}`;
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
@@ -290,7 +310,7 @@ export function MotionStudioView({ locale }: MotionStudioViewProps) {
     }
 
     const files = allFiles.filter(
-      (f) => f.type.startsWith("image/") || /\.(svg|png|jpe?g|webp)$/i.test(f.name)
+      (f) => f.type.startsWith("image/") || /\.(svgz?|png|jpe?g|webp)$/i.test(f.name)
     );
     if (files.length === 0) {
       if (extractedPdfAssets.length > 0) {
@@ -351,9 +371,9 @@ export function MotionStudioView({ locale }: MotionStudioViewProps) {
     try {
       // Pick best logo candidate among uploaded files if no project exists yet (or if a file clearly looks like a logo)
       const explicitLogo =
-        files.find((f) => isLogoFilename(f.name) && /\.(svg|png)$/i.test(f.name)) ||
+        files.find((f) => isLogoFilename(f.name) && /\.(svgz?|png)$/i.test(f.name)) ||
         files.find((f) => isLogoFilename(f.name)) ||
-        (!project ? files.find((f) => /\.(svg|png)$/i.test(f.name)) || files[0] : undefined);
+        (!project ? files.find((f) => /\.(svgz?|png)$/i.test(f.name)) || files[0] : undefined);
 
       const remainingFiles = files.filter((f) => f !== explicitLogo);
       const addedMockups: CuratedBrandAsset[] = [
@@ -819,7 +839,7 @@ export function MotionStudioView({ locale }: MotionStudioViewProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".svg,.png,.jpg,.jpeg,.webp,.pdf,.ttf,.otf,.woff,.woff2,.mp3,.wav,.m4a,.ogg,image/*,audio/*,application/pdf"
+        accept=".svg,.svgz,.png,.jpg,.jpeg,.webp,.pdf,.ttf,.otf,.woff,.woff2,.mp3,.wav,.m4a,.ogg,image/*,audio/*,application/pdf"
         multiple
         className="hidden"
         onChange={(e) => {
