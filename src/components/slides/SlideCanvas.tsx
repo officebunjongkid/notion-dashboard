@@ -1,7 +1,8 @@
 "use client";
 
+import { FreeformSlideCanvas } from "@/components/slides/FreeformSlideCanvas";
 import { resolveSlideTheme } from "@/components/slides/slide-themes";
-import type { SlideItem, SlideThemeId } from "@/types/phase5";
+import type { SlideElement, SlideItem, SlideThemeId } from "@/types/phase5";
 
 interface SlideCanvasProps {
   deckTitle: string;
@@ -12,6 +13,10 @@ interface SlideCanvasProps {
   slideIndex: number;
   totalSlides: number;
   compact?: boolean;
+  editable?: boolean;
+  selectedElementId?: string | null;
+  onSelectElement?: (id: string | null) => void;
+  onUpdateElement?: (id: string, patch: Partial<SlideElement>) => void;
 }
 
 export function SlideCanvas({
@@ -23,8 +28,26 @@ export function SlideCanvas({
   slideIndex,
   totalSlides,
   compact = false,
+  editable = false,
+  selectedElementId = null,
+  onSelectElement,
+  onUpdateElement,
 }: SlideCanvasProps) {
   const theme = resolveSlideTheme(themeId);
+
+  if (slide.elements && slide.elements.length > 0) {
+    return (
+      <FreeformSlideCanvas
+        slide={slide}
+        fallbackBg={theme.bg}
+        compact={compact}
+        editable={editable}
+        selectedElementId={selectedElementId}
+        onSelectElement={onSelectElement}
+        onUpdateElement={onUpdateElement}
+      />
+    );
+  }
   const accent = accentColor || theme.defaultAccent;
   const pageText = `${String(slideIndex + 1).padStart(2, "0")} / ${String(
     Math.max(1, totalSlides)
@@ -70,7 +93,7 @@ export function SlideCanvas({
       style={{
         backgroundColor: theme.bg,
         color: theme.text,
-        fontFamily: '"Kanit", sans-serif',
+        fontFamily: '"Prompt", sans-serif',
       }}
     >
       {/* Top 3px architectural accent line */}

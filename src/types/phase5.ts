@@ -164,6 +164,38 @@ export type SlideThemeId =
   | "swiss_crimson"
   | "clean_mono";
 
+export type SlideElementType = "text" | "image" | "shape";
+
+export interface SlideElement {
+  id: string;
+  type: SlideElementType;
+  x: number; // % (0..100)
+  y: number; // % (0..100)
+  w: number; // % (1..100)
+  h: number; // % (1..100)
+  zIndex?: number;
+  opacity?: number; // 0..100
+  // Text
+  text?: string;
+  fontFamily?: string;
+  fontSize?: number; // px on 960x540 base
+  fontWeight?: number;
+  textAlign?: "left" | "center" | "right";
+  lineHeight?: number;
+  letterSpacing?: number;
+  color?: string;
+  // Image
+  imageUrl?: string;
+  objectFit?: "cover" | "contain";
+  // Frame / Box
+  bgColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderRadius?: number; // px on 960x540 base
+  padding?: number; // px on 960x540 base
+  shadow?: boolean;
+}
+
 export interface SlideItem {
   id: string;
   layout: SlideLayout;
@@ -177,6 +209,9 @@ export interface SlideItem {
   imageUrls: string[];
   highlightStat: string;
   speakerNotes: string;
+  /** Optional free-form canvas mode (every element editable & draggable) */
+  bgColor?: string;
+  elements?: SlideElement[];
 }
 
 export interface PresentationDeckRecord {

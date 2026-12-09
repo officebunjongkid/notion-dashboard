@@ -87,6 +87,132 @@ async function renderSlideToDataUrl(
 
   // Clean flat editorial ground + top 5px architectural accent bar
   ctx.fillStyle = theme.bg;
+  // Free-form canvas slide export (1600x900)
+  if (slide.elements && slide.elements.length > 0) {
+    const scale = W / 960;
+    ctx.fillStyle = slide.bgColor || theme.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const sorted = [...slide.elements].sort(
+      (a, b) => (a.zIndex ?? 1) - (b.zIndex ?? 1)
+    );
+
+    for (const el of sorted) {
+      const ex = (el.x / 100) * W;
+      const ey = (el.y / 100) * H;
+      const ew = (el.w / 100) * W;
+      const eh = (el.h / 100) * H;
+      const radius = Math.min((el.borderRadius ?? 0) * scale, ew / 2, eh / 2);
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, (el.opacity ?? 100) / 100));
+
+      if (el.shadow) {
+        ctx.shadowColor = "rgba(0,0,0,0.14)";
+        ctx.shadowBlur = 24 * scale;
+        ctx.shadowOffsetY = 10 * scale;
+      }
+
+      if (el.bgColor) {
+        drawRoundedRect(ctx, ex, ey, ew, eh, radius);
+        ctx.fillStyle = el.bgColor;
+        ctx.fill();
+      }
+
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+
+      if (el.type === "image" && el.imageUrl) {
+        const img = await loadImageSafe(el.imageUrl);
+        if (img) {
+          ctx.save();
+          drawRoundedRect(ctx, ex, ey, ew, eh, radius);
+          ctx.clip();
+          const imgRatio = img.width / img.height;
+          const boxRatio = ew / eh;
+          let dw = ew;
+          let dh = eh;
+          let dx = ex;
+          let dy = ey;
+          if ((el.objectFit || "cover") === "cover") {
+            if (imgRatio > boxRatio) {
+              dw = eh * imgRatio;
+              dx = ex - (dw - ew) / 2;
+            } else {
+              dh = ew / imgRatio;
+              dy = ey - (dh - eh) / 2;
+            }
+          } else {
+            if (imgRatio > boxRatio) {
+              dh = ew / imgRatio;
+              dy = ey + (eh - dh) / 2;
+            } else {
+              dw = eh * imgRatio;
+              dx = ex + (ew - dw) / 2;
+            }
+          }
+          ctx.drawImage(img, dx, dy, dw, dh);
+          ctx.restore();
+        }
+      }
+
+      if ((el.borderWidth ?? 0) > 0) {
+        drawRoundedRect(ctx, ex, ey, ew, eh, radius);
+        ctx.strokeStyle = el.borderColor || "#111111";
+        ctx.lineWidth = (el.borderWidth ?? 1) * scale;
+        ctx.stroke();
+      }
+
+      if (el.type === "text" && el.text) {
+        const pad = (el.padding ?? 0) * scale;
+        const fontSize = (el.fontSize ?? 16) * scale;
+        const fontWeight = el.fontWeight ?? 400;
+        const fontFamily = el.fontFamily || "Prompt";
+        const lineHeight = fontSize * (el.lineHeight ?? 1.35);
+        const align = el.textAlign ?? "left";
+
+        ctx.save();
+        drawRoundedRect(ctx, ex, ey, ew, eh, radius);
+        ctx.clip();
+
+        ctx.fillStyle = el.color || "#111111";
+        ctx.font = `${fontWeight} ${fontSize}px "${fontFamily}", "Prompt", sans-serif`;
+        ctx.textAlign = align;
+        ctx.textBaseline = "top";
+
+        const maxTextW = Math.max(20, ew - pad * 2);
+        const rawParagraphs = el.text.split("\n");
+        const allLines: string[] = [];
+        for (const para of rawParagraphs) {
+          if (!para) {
+            allLines.push("");
+          } else {
+            allLines.push(...wrapLines(ctx, para, maxTextW));
+          }
+        }
+
+        const anchorX =
+          align === "center"
+            ? ex + ew / 2
+            : align === "right"
+            ? ex + ew - pad
+            : ex + pad;
+        let curY = ey + pad;
+        for (const ln of allLines) {
+          if (curY > ey + eh) break;
+          ctx.fillText(ln, anchorX, curY);
+          curY += lineHeight;
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    return ctx.canvas.toDataURL("image/jpeg", 0.92);
+  }
+
   ctx.fillRect(0, 0, W, H);
 
   ctx.fillStyle = accent;

@@ -22,6 +22,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { FreeformElementInspector } from "@/components/slides/FreeformElementInspector";
+import {
+  SLIDE_GOOGLE_FONTS_HREF,
+  VISUAL_DECK_PRESETS,
+  type VisualDeckPreset,
+} from "@/components/slides/preset-decks";
 import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import {
   createDefaultSlide,
@@ -35,6 +41,7 @@ import { exportPresentationDeckPdf } from "@/lib/slide-pdf";
 import type { ProjectItem } from "@/types/dashboard";
 import type {
   PresentationDeckRecord,
+  SlideElement,
   SlideItem,
   SlideLayout,
   SlideThemeId,
@@ -66,7 +73,25 @@ export function SlideStudioView({
     null
   );
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(
+    null
+  );
   const [dirty, setDirty] = useState(false);
+
+  // Load extra Google Fonts for Slide Studio font picker
+  useEffect(() => {
+    const id = "bunjogkid-slide-fonts";
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href = SLIDE_GOOGLE_FONTS_HREF;
+    document.head.appendChild(link);
+  }, []);
+
+  useEffect(() => {
+    setSelectedElementId(null);
+  }, [activeSlideIdx, activeDeckId]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -195,6 +220,45 @@ export function SlideStudioView({
     }
   }
 
+  async function handleCreateFromVisualPreset(preset: VisualDeckPreset) {
+    setSaving(true);
+    setError(null);
+    try {
+      const slides = preset.buildSlides();
+      const res = await fetch("/api/decks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: `${preset.name} — ใหม่`,
+          clientName: "",
+          projectTitle: "",
+          themeId: preset.themeId,
+          accentColor: preset.accentColor,
+          slides,
+        }),
+      });
+      const json = (await res.json()) as {
+        deck?: PresentationDeckRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.deck) {
+        throw new Error(json.error || "สร้าง Deck ไม่สำเร็จ");
+      }
+      setDecks((prev) => [json.deck!, ...prev]);
+      setActiveDeckId(json.deck.id);
+      setDraftDeck(structuredClone(json.deck));
+      setActiveSlideIdx(0);
+      setSelectedElementId(null);
+      setDirty(false);
+      setShowNewModal(false);
+      setNotice(`สร้าง Deck จากพรีเซ็ต "${preset.name}" แล้ว — คลิกที่องค์ประกอบบนสไลด์เพื่อแก้ไขได้ทุกจุด`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "สร้าง Deck ไม่สำเร็จ");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleCreateFromTemplate(tpl: DeckStarterTemplate) {
     setSaving(true);
     setError(null);
@@ -280,6 +344,166 @@ export function SlideStudioView({
       setActiveSlideIdx(0);
       setDirty(false);
     }
+  }
+
+  function handleAddFreeformSlide() {
+    if (!draftDeck) return;
+    const bg = activeSlide?.bgColor || SLIDE_THEMES[draftDeck.themeId]?.bg || "#FFFFFF";
+    const isDarkBg = bg.toLowerCase().startsWith("#0") || bg.toLowerCase().startsWith("#1");
+    const fg = isDarkBg ? "#FFFFFF" : "#111111";
+    const nextSlide: SlideItem = {
+      id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      layout: "cover",
+      eyebrow: "",
+      title: `สไลด์ใหม่ ${draftDeck.slides.length + 1}`,
+      subtitle: "",
+      body: "",
+      bullets: [],
+      secondaryTitle: "",
+      secondaryBullets: [],
+      imageUrls: [],
+      highlightStat: "",
+      speakerNotes: "",
+      bgColor: bg,
+      elements: [
+        {
+          id: `el-${Date.now()}-1`,
+          type: "text",
+          x: 7,
+          y: 12,
+          w: 60,
+          h: 18,
+          zIndex: 2,
+          opacity: 100,
+          text: "หัวข้อสไลด์ใหม่",
+          fontFamily: "Prompt",
+          fontSize: 36,
+          fontWeight: 600,
+          lineHeight: 1.15,
+          color: fg,
+        },
+        {
+          id: `el-${Date.now()}-2`,
+          type: "text",
+          x: 7,
+          y: 34,
+          w: 50,
+          h: 24,
+          zIndex: 2,
+          opacity: 100,
+          text: "ดับเบิลคลิกเพื่อพิมพ์ข้อความ หรือลากย้าย/ย่อขยายได้อิสระ",
+          fontFamily: "Prompt",
+          fontSize: 15,
+          fontWeight: 400,
+          lineHeight: 1.6,
+          color: isDarkBg ? "#CBD5E1" : "#4B5563",
+        },
+      ],
+    };
+    const nextSlides = [...draftDeck.slides];
+    nextSlides.splice(activeSlideIdx + 1, 0, nextSlide);
+    updateDraft({ slides: nextSlides });
+    setActiveSlideIdx(activeSlideIdx + 1);
+    setShowAddSlideMenu(false);
+  }
+
+  function handleUpdateElement(elId: string, patch: Partial<SlideElement>) {
+    if (!activeSlide || !activeSlide.elements) return;
+    const nextElements = activeSlide.elements.map((el) =>
+      el.id === elId ? { ...el, ...patch } : el
+    );
+    updateActiveSlide({ elements: nextElements });
+  }
+
+  function handleAddElement(type: "text" | "image" | "shape") {
+    if (!activeSlide) return;
+    const existing = activeSlide.elements ?? [];
+    const maxZ = existing.reduce((m, e) => Math.max(m, e.zIndex ?? 1), 1);
+    const bg = (activeSlide.bgColor || "#FFFFFF").toLowerCase();
+    const isDarkBg = bg.startsWith("#0") || bg.startsWith("#1") || bg === "#637352";
+    const id = `el-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+
+    const created: SlideElement =
+      type === "text"
+        ? {
+            id,
+            type: "text",
+            x: 12,
+            y: 22,
+            w: 40,
+            h: 16,
+            zIndex: maxZ + 1,
+            opacity: 100,
+            text: "ข้อความใหม่",
+            fontFamily: "Prompt",
+            fontSize: 24,
+            fontWeight: 600,
+            lineHeight: 1.3,
+            color: isDarkBg ? "#FFFFFF" : "#111111",
+          }
+        : type === "image"
+        ? {
+            id,
+            type: "image",
+            x: 52,
+            y: 18,
+            w: 36,
+            h: 48,
+            zIndex: maxZ + 1,
+            opacity: 100,
+            bgColor: isDarkBg ? "#262A34" : "#E5E7EB",
+            borderRadius: 8,
+            objectFit: "cover",
+            imageUrl: "",
+          }
+        : {
+            id,
+            type: "shape",
+            x: 16,
+            y: 30,
+            w: 28,
+            h: 32,
+            zIndex: maxZ + 1,
+            opacity: 100,
+            bgColor: draftDeck?.accentColor || "#F2EC00",
+            borderRadius: 12,
+          };
+
+    updateActiveSlide({ elements: [...existing, created] });
+    setSelectedElementId(id);
+  }
+
+  function handleDuplicateElement(elId: string) {
+    if (!activeSlide?.elements) return;
+    const src = activeSlide.elements.find((e) => e.id === elId);
+    if (!src) return;
+    const maxZ = activeSlide.elements.reduce((m, e) => Math.max(m, e.zIndex ?? 1), 1);
+    const copy: SlideElement = {
+      ...structuredClone(src),
+      id: `el-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      x: Math.min(90, src.x + 3),
+      y: Math.min(90, src.y + 3),
+      zIndex: maxZ + 1,
+    };
+    updateActiveSlide({ elements: [...activeSlide.elements, copy] });
+    setSelectedElementId(copy.id);
+  }
+
+  function handleDeleteElement(elId: string) {
+    if (!activeSlide?.elements) return;
+    updateActiveSlide({
+      elements: activeSlide.elements.filter((e) => e.id !== elId),
+    });
+    if (selectedElementId === elId) setSelectedElementId(null);
+  }
+
+  function handleMoveLayer(elId: string, dir: "up" | "down") {
+    if (!activeSlide?.elements) return;
+    const target = activeSlide.elements.find((e) => e.id === elId);
+    if (!target) return;
+    const currentZ = target.zIndex ?? 1;
+    const nextZ = dir === "up" ? currentZ + 1 : Math.max(1, currentZ - 1);
+    handleUpdateElement(elId, { zIndex: nextZ });
   }
 
   function handleAddSlide(layout: SlideLayout) {
@@ -516,32 +740,72 @@ export function SlideStudioView({
 
         {/* Starter Template Picker */}
         {showNewModal && (
-          <div className="rounded-2xl border border-slate-200/80 bg-white/60 p-4 space-y-3 dark:border-white/15 dark:bg-white/[0.04]">
+          <div className="rounded-2xl border border-slate-200/80 bg-white/75 p-4 space-y-4 dark:border-white/15 dark:bg-white/[0.04]">
             <div className="flex items-center justify-between">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
                 <Sparkles className="h-3.5 w-3.5" style={{ color: accentColor }} />
-                เลือกเทมเพลตเริ่มต้นเพื่อสร้าง Deck ใหม่
+                5 พรีเซ็ตดีไซน์พรีเมียม — ปรับแต่งได้อิสระทุกจุด (ข้อความ ฟอนต์ รูป กรอบ ตำแหน่ง)
               </p>
               <button type="button" onClick={() => setShowNewModal(false)}>
                 <X className="h-4 w-4 text-slate-400" />
               </button>
             </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              {DECK_STARTER_TEMPLATES.map((tpl) => (
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              {VISUAL_DECK_PRESETS.map((preset, idx) => (
                 <button
-                  key={tpl.id}
+                  key={preset.id}
                   type="button"
-                  onClick={() => void handleCreateFromTemplate(tpl)}
-                  className="rounded-2xl bento-subcard p-3.5 text-left transition-transform duration-150 hover:-translate-y-0.5"
+                  disabled={saving}
+                  onClick={() => void handleCreateFromVisualPreset(preset)}
+                  className="group rounded-2xl bento-subcard p-3 text-left transition-transform duration-150 hover:-translate-y-0.5 hover:border-blue-500/40 cursor-pointer disabled:opacity-50"
                 >
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="rounded-full bg-slate-900/5 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-[#D1D5DB]">
+                      #{idx + 1} · {preset.tag}
+                    </span>
+                    <div className="flex items-center -space-x-1">
+                      {preset.previewSwatches.map((hex, si) => (
+                        <span
+                          key={si}
+                          className="h-4 w-4 rounded-full border border-slate-300 dark:border-white/25"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
                   <p className="text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
-                    {tpl.label}
+                    {preset.name}
                   </p>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                    {tpl.description}
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-[#8E929B]">
+                    {preset.subtitle}
                   </p>
                 </button>
               ))}
+            </div>
+
+            <div className="border-t border-slate-200/70 pt-3 dark:border-white/10">
+              <p className="mb-2 text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
+                เทมเพลตแบบโครงสร้างด่วน (กรอกข้อความแล้วจัดหน้าอัตโนมัติ)
+              </p>
+              <div className="grid gap-2.5 md:grid-cols-3">
+                {DECK_STARTER_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleCreateFromTemplate(tpl)}
+                    className="rounded-xl bento-subcard p-3 text-left transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                  >
+                    <p className="text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      {tpl.label}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      {tpl.description}
+                    </p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -678,8 +942,15 @@ export function SlideStudioView({
             {showAddSlideMenu && (
               <div className="rounded-2xl border border-slate-200/70 bg-white/80 p-2 space-y-1 dark:border-white/10 dark:bg-black/40">
                 <p className="px-1 text-[10px] font-semibold text-slate-400">
-                  เลือก Layout สไลด์ใหม่:
+                  เพิ่มสไลด์ใหม่:
                 </p>
+                <button
+                  type="button"
+                  onClick={handleAddFreeformSlide}
+                  className="block w-full rounded-lg bg-blue-500/15 px-2 py-1.5 text-left text-[11px] font-semibold text-blue-600 hover:bg-blue-500/25 dark:text-blue-300 cursor-pointer"
+                >
+                  + สไลด์อิสระ (ปรับแต่งได้ทุกจุด)
+                </button>
                 {ALL_LAYOUTS.map((l) => (
                   <button
                     key={l}
@@ -810,8 +1081,17 @@ export function SlideStudioView({
                     slide={activeSlide}
                     slideIndex={activeSlideIdx}
                     totalSlides={draftDeck.slides.length}
+                    editable={Boolean(activeSlide.elements?.length)}
+                    selectedElementId={selectedElementId}
+                    onSelectElement={setSelectedElementId}
+                    onUpdateElement={handleUpdateElement}
                   />
                 </div>
+              )}
+              {activeSlide?.elements && activeSlide.elements.length > 0 && (
+                <p className="text-[11px] text-slate-400 text-center">
+                  คลิกที่ข้อความ/รูป/กรอบเพื่อเลือก · ลากเพื่อย้ายตำแหน่ง · ดึงจุดมุมเพื่อย่อขยาย · ดับเบิลคลิกข้อความเพื่อพิมพ์ทันที
+                </p>
               )}
             </div>
           </div>
@@ -828,10 +1108,27 @@ export function SlideStudioView({
                   แก้ไขสไลด์ที่ {activeSlideIdx + 1}
                 </h3>
                 <span className="text-[10px] text-slate-400">
-                  อัปเดตพรีวิวทันที
+                  {activeSlide.elements?.length ? "โหมดปรับแต่งอิสระ" : "อัปเดตพรีวิวทันที"}
                 </span>
               </div>
 
+              {activeSlide.elements && activeSlide.elements.length > 0 ? (
+                <FreeformElementInspector
+                  slide={activeSlide}
+                  selectedElement={
+                    activeSlide.elements.find((e) => e.id === selectedElementId) ??
+                    null
+                  }
+                  accentColor={accentColor}
+                  onUpdateSlide={updateActiveSlide}
+                  onUpdateElement={handleUpdateElement}
+                  onAddElement={handleAddElement}
+                  onDuplicateElement={handleDuplicateElement}
+                  onDeleteElement={handleDeleteElement}
+                  onMoveLayer={handleMoveLayer}
+                />
+              ) : (
+                <>
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-slate-500">
                   Layout สไลด์
@@ -1025,6 +1322,8 @@ export function SlideStudioView({
                   className="w-full rounded-xl bento-input px-3 py-1.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
                 />
               </div>
+                </>
+              )}
             </div>
           )}
         </div>
