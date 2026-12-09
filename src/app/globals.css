@@ -18,10 +18,17 @@ html {
 }
 
 body {
-  font-family: var(--font-kanit), "Kanit", -apple-system, BlinkMacSystemFont,
+  font-family: var(--font-prompt), "Prompt", -apple-system, BlinkMacSystemFont,
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 .bento-canvas {

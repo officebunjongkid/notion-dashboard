@@ -103,7 +103,7 @@ async function renderSlideToDataUrl(
   ctx.stroke();
 
   ctx.fillStyle = theme.muted;
-  ctx.font = `500 18px "Kanit", sans-serif`;
+  ctx.font = `500 18px "Prompt", sans-serif`;
   ctx.textAlign = "left";
   ctx.fillText(
     deck.clientName || deck.title || "BUNJOGKID Studio",
@@ -121,28 +121,28 @@ async function renderSlideToDataUrl(
 
   // Footer Chrome
   ctx.fillStyle = theme.muted;
-  ctx.font = `400 16px "Kanit", sans-serif`;
+  ctx.font = `400 16px "Prompt", sans-serif`;
   ctx.fillText(deck.title || "Presentation", 80, 856);
   ctx.textAlign = "right";
   ctx.fillStyle = theme.text;
-  ctx.font = `500 16px "Kanit", sans-serif`;
+  ctx.font = `500 16px "Prompt", sans-serif`;
   ctx.fillText("BUNJOGKID Studio", 1520, 856);
   ctx.textAlign = "left";
 
   const drawEyebrowTitle = (x: number, y: number, maxW: number) => {
     if (slide.eyebrow) {
       ctx.fillStyle = accent;
-      ctx.font = `600 18px "Kanit", sans-serif`;
+      ctx.font = `600 18px "Prompt", sans-serif`;
       ctx.fillText(slide.eyebrow.toUpperCase(), x, y);
     }
     ctx.fillStyle = theme.text;
-    ctx.font = `700 46px "Kanit", sans-serif`;
+    ctx.font = `700 46px "Prompt", sans-serif`;
     const tLines = wrapLines(ctx, slide.title, maxW).slice(0, 2);
     tLines.forEach((ln, i) => ctx.fillText(ln, x, y + 54 + i * 56));
     const afterTitleY = y + 54 + tLines.length * 56;
     if (slide.subtitle) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 22px "Kanit", sans-serif`;
+      ctx.font = `400 22px "Prompt", sans-serif`;
       wrapLines(ctx, slide.subtitle, maxW)
         .slice(0, 2)
         .forEach((ln, i) => ctx.fillText(ln, x, afterTitleY + 12 + i * 32));
@@ -155,18 +155,18 @@ async function renderSlideToDataUrl(
     const textMaxW = img0 ? 900 : 1320;
     if (slide.eyebrow) {
       ctx.fillStyle = accent;
-      ctx.font = `600 22px "Kanit", sans-serif`;
+      ctx.font = `600 22px "Prompt", sans-serif`;
       ctx.fillText(slide.eyebrow.toUpperCase(), 80, 240);
     }
     ctx.fillStyle = theme.text;
-    ctx.font = `700 76px "Kanit", sans-serif`;
+    ctx.font = `700 76px "Prompt", sans-serif`;
     const tLines = wrapLines(ctx, slide.title || deck.title, textMaxW).slice(0, 2);
     tLines.forEach((ln, i) => ctx.fillText(ln, 80, 330 + i * 88));
 
     const subY = 330 + tLines.length * 88 + 16;
     if (slide.subtitle) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 28px "Kanit", sans-serif`;
+      ctx.font = `400 28px "Prompt", sans-serif`;
       wrapLines(ctx, slide.subtitle, textMaxW)
         .slice(0, 2)
         .forEach((ln, i) => ctx.fillText(ln, 80, subY + i * 40));
@@ -174,7 +174,7 @@ async function renderSlideToDataUrl(
 
     let chipX = 80;
     const chipY = subY + 110;
-    ctx.font = `500 18px "Kanit", sans-serif`;
+    ctx.font = `500 18px "Prompt", sans-serif`;
     for (const tag of slide.bullets.slice(0, 4)) {
       const w = Math.min(280, ctx.measureText(tag).width + 44);
       drawRoundedRect(ctx, chipX, chipY, w, 40, 20);
@@ -197,17 +197,17 @@ async function renderSlideToDataUrl(
     }
   } else if (slide.layout === "agenda") {
     ctx.fillStyle = accent;
-    ctx.font = `600 18px "Kanit", sans-serif`;
+    ctx.font = `600 18px "Prompt", sans-serif`;
     ctx.fillText(slide.eyebrow.toUpperCase(), 80, 170);
     ctx.fillStyle = theme.text;
-    ctx.font = `700 44px "Kanit", sans-serif`;
+    ctx.font = `700 44px "Prompt", sans-serif`;
     wrapLines(ctx, slide.title, 520)
       .slice(0, 2)
       .forEach((ln, i) => ctx.fillText(ln, 80, 230 + i * 54));
 
     if (slide.subtitle) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 21px "Kanit", sans-serif`;
+      ctx.font = `400 21px "Prompt", sans-serif`;
       wrapLines(ctx, slide.subtitle, 520)
         .slice(0, 3)
         .forEach((ln, i) => ctx.fillText(ln, 80, 355 + i * 32));
@@ -225,13 +225,13 @@ async function renderSlideToDataUrl(
       ctx.fillStyle = accent;
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = `700 18px "Kanit", sans-serif`;
+      ctx.font = `700 18px "Prompt", sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(String(i + 1).padStart(2, "0"), 705, y + 47);
       ctx.textAlign = "left";
 
       ctx.fillStyle = theme.text;
-      ctx.font = `500 22px "Kanit", sans-serif`;
+      ctx.font = `500 22px "Prompt", sans-serif`;
       ctx.fillText(b.slice(0, 64), 750, y + 49);
     });
   } else if (slide.layout === "two_column") {
@@ -256,12 +256,12 @@ async function renderSlideToDataUrl(
       ctx.stroke();
 
       ctx.fillStyle = accent;
-      ctx.font = `600 20px "Kanit", sans-serif`;
+      ctx.font = `600 20px "Prompt", sans-serif`;
       ctx.fillText(col.title, col.x + 36, boxY + 54);
 
       let iy = boxY + 110;
       ctx.fillStyle = theme.text;
-      ctx.font = `400 22px "Kanit", sans-serif`;
+      ctx.font = `400 22px "Prompt", sans-serif`;
       for (const item of col.items.slice(0, 5)) {
         ctx.fillStyle = accent;
         ctx.beginPath();
@@ -275,17 +275,17 @@ async function renderSlideToDataUrl(
     });
   } else if (slide.layout === "moodboard") {
     ctx.fillStyle = accent;
-    ctx.font = `600 18px "Kanit", sans-serif`;
+    ctx.font = `600 18px "Prompt", sans-serif`;
     ctx.fillText(slide.eyebrow.toUpperCase(), 80, 165);
     ctx.fillStyle = theme.text;
-    ctx.font = `700 40px "Kanit", sans-serif`;
+    ctx.font = `700 40px "Prompt", sans-serif`;
     wrapLines(ctx, slide.title, 520)
       .slice(0, 2)
       .forEach((ln, i) => ctx.fillText(ln, 80, 220 + i * 50));
 
     if (slide.body) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 20px "Kanit", sans-serif`;
+      ctx.font = `400 20px "Prompt", sans-serif`;
       wrapLines(ctx, slide.body, 520)
         .slice(0, 4)
         .forEach((ln, i) => ctx.fillText(ln, 80, 345 + i * 32));
@@ -300,7 +300,7 @@ async function renderSlideToDataUrl(
       ctx.strokeStyle = borderStroke;
       ctx.stroke();
       ctx.fillStyle = theme.muted;
-      ctx.font = `500 15px "Kanit", sans-serif`;
+      ctx.font = `500 15px "Prompt", sans-serif`;
       ctx.fillText(hex, sx, 692);
     });
 
@@ -329,7 +329,7 @@ async function renderSlideToDataUrl(
         ctx.restore();
       } else {
         ctx.fillStyle = theme.muted;
-        ctx.font = `500 20px "Kanit", sans-serif`;
+        ctx.font = `500 20px "Prompt", sans-serif`;
         ctx.textAlign = "center";
         ctx.fillText(
           slide.bullets[slot] || `Moodboard #${slot + 1}`,
@@ -355,20 +355,20 @@ async function renderSlideToDataUrl(
       ctx.fillStyle = accent;
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = `700 15px "Kanit", sans-serif`;
+      ctx.font = `700 15px "Prompt", sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(`PHASE 0${idx + 1}`, cx + 88, cardY + 51);
       ctx.textAlign = "left";
 
       ctx.fillStyle = theme.text;
-      ctx.font = `700 24px "Kanit", sans-serif`;
+      ctx.font = `700 24px "Prompt", sans-serif`;
       wrapLines(ctx, head || "", 284)
         .slice(0, 3)
         .forEach((ln, i) => ctx.fillText(ln, cx + 28, cardY + 112 + i * 34));
 
       if (detail) {
         ctx.fillStyle = theme.muted;
-        ctx.font = `400 19px "Kanit", sans-serif`;
+        ctx.font = `400 19px "Prompt", sans-serif`;
         wrapLines(ctx, detail, 284)
           .slice(0, 5)
           .forEach((ln, i) => ctx.fillText(ln, cx + 28, cardY + 230 + i * 30));
@@ -390,16 +390,16 @@ async function renderSlideToDataUrl(
       ctx.stroke();
 
       ctx.fillStyle = isFeatured ? accent : theme.muted;
-      ctx.font = `600 20px "Kanit", sans-serif`;
+      ctx.font = `600 20px "Prompt", sans-serif`;
       ctx.fillText(pkgName || `Package ${idx + 1}`, cx + 32, cardY + 52);
 
       ctx.fillStyle = theme.text;
-      ctx.font = `700 42px "Kanit", sans-serif`;
+      ctx.font = `700 42px "Prompt", sans-serif`;
       ctx.fillText(pkgPrice || "-", cx + 32, cardY + 114);
 
       if (scopePart) {
         ctx.fillStyle = theme.text;
-        ctx.font = `400 20px "Kanit", sans-serif`;
+        ctx.font = `400 20px "Prompt", sans-serif`;
         wrapLines(ctx, scopePart, 396)
           .slice(0, 6)
           .forEach((ln, i) => ctx.fillText(ln, cx + 32, cardY + 178 + i * 32));
@@ -413,29 +413,29 @@ async function renderSlideToDataUrl(
       ctx.strokeStyle = borderStroke;
       ctx.stroke();
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 20px "Kanit", sans-serif`;
+      ctx.font = `400 20px "Prompt", sans-serif`;
       ctx.fillText(slide.body, 112, 752);
     }
   } else if (slide.layout === "thank_you") {
     ctx.textAlign = "center";
     ctx.fillStyle = accent;
-    ctx.font = `600 22px "Kanit", sans-serif`;
+    ctx.font = `600 22px "Prompt", sans-serif`;
     ctx.fillText((slide.eyebrow || "THANK YOU").toUpperCase(), W / 2, 270);
 
     ctx.fillStyle = theme.text;
-    ctx.font = `700 64px "Kanit", sans-serif`;
+    ctx.font = `700 64px "Prompt", sans-serif`;
     wrapLines(ctx, slide.title, 1200)
       .slice(0, 2)
       .forEach((ln, i) => ctx.fillText(ln, W / 2, 365 + i * 76));
 
     if (slide.subtitle) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `400 26px "Kanit", sans-serif`;
+      ctx.font = `400 26px "Prompt", sans-serif`;
       ctx.fillText(slide.subtitle, W / 2, 515);
     }
     if (slide.body) {
       ctx.fillStyle = accent;
-      ctx.font = `500 24px "Kanit", sans-serif`;
+      ctx.font = `500 24px "Prompt", sans-serif`;
       ctx.fillText(slide.body, W / 2, 595);
     }
     ctx.textAlign = "left";
@@ -449,7 +449,7 @@ async function renderSlideToDataUrl(
       ctx.strokeStyle = accent;
       ctx.stroke();
       ctx.fillStyle = accent;
-      ctx.font = `700 30px "Kanit", sans-serif`;
+      ctx.font = `700 30px "Prompt", sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(slide.highlightStat, 1410, 218);
       ctx.textAlign = "left";
@@ -463,7 +463,7 @@ async function renderSlideToDataUrl(
       ctx.strokeStyle = borderStroke;
       ctx.stroke();
       ctx.fillStyle = theme.text;
-      ctx.font = `400 22px "Kanit", sans-serif`;
+      ctx.font = `400 22px "Prompt", sans-serif`;
       wrapLines(ctx, slide.body, 1360)
         .slice(0, 3)
         .forEach((ln, i) => ctx.fillText(ln, 114, startY + 42 + i * 32));
@@ -484,7 +484,7 @@ async function renderSlideToDataUrl(
       ctx.fill();
 
       ctx.fillStyle = theme.text;
-      ctx.font = `500 22px "Kanit", sans-serif`;
+      ctx.font = `500 22px "Prompt", sans-serif`;
       wrapLines(ctx, b, 396)
         .slice(0, 4)
         .forEach((ln, li) => ctx.fillText(ln, bx + 32, by + 90 + li * 34));
