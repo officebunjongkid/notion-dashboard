@@ -525,6 +525,20 @@ create policy "Creative AE and Executives can manage decks"
   using (public.is_executive() or public.current_user_department() in ('creative', 'ae'))
   with check (public.is_executive() or public.current_user_department() in ('creative', 'ae'));
 
+-- Table-level grants for authenticated role (RLS policies enforce row-level RBAC)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.profiles,
+  public.daily_reports,
+  public.department_items,
+  public.leave_requests,
+  public.company_resources,
+  public.sales_deals,
+  public.project_margins,
+  public.client_approvals,
+  public.presentation_decks
+to authenticated;
+
 -- 5. Auto-create profile row when a new Auth user is created
 create or replace function public.handle_new_user()
 returns trigger
