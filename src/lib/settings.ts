@@ -19,6 +19,34 @@ export type NavTab =
   | "motion"
   | "settings";
 
+export interface AdvancedThemeSettings {
+  canvasBg: string; // "" = auto
+  cardBg: string; // "" = auto
+  subcardBg: string; // "" = auto
+  borderColor: string; // "" = auto
+  inputBg: string; // "" = auto
+  textColor: string; // "" = auto
+  glowColor: string; // "" = auto
+  cardRadius: number; // 8..32 (default 24)
+  borderWidth: number; // 0..2 (default 1)
+  glassSaturate: number; // 100..240 (default 165)
+  fontScale: number; // 90..115 (default 100)
+}
+
+export const DEFAULT_ADVANCED_THEME: AdvancedThemeSettings = {
+  canvasBg: "",
+  cardBg: "",
+  subcardBg: "",
+  borderColor: "",
+  inputBg: "",
+  textColor: "",
+  glowColor: "",
+  cardRadius: 24,
+  borderWidth: 1,
+  glassSaturate: 165,
+  fontScale: 100,
+};
+
 export interface DashboardSettings {
   themeMode: ThemeMode;
   accentColor: string;
@@ -32,6 +60,7 @@ export interface DashboardSettings {
   overviewLayout: OverviewLayout;
   autoRefreshSeconds: AutoRefreshSeconds;
   showOverdueBadge: boolean;
+  advanced?: AdvancedThemeSettings;
 }
 
 export const ACCENT_PRESETS: Array<{ name: string; hex: string }> = [
@@ -56,6 +85,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   overviewLayout: "bento",
   autoRefreshSeconds: 0,
   showOverdueBadge: true,
+  advanced: { ...DEFAULT_ADVANCED_THEME },
 };
 
 const LEGACY_STORAGE_KEY_V1 = "notion_dashboard_settings_v1";
@@ -123,7 +153,14 @@ export function loadSettings(): DashboardSettings {
     const rawV3 = window.localStorage.getItem(STORAGE_KEY);
     if (rawV3) {
       const parsed = JSON.parse(rawV3) as Partial<DashboardSettings>;
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        advanced: {
+          ...DEFAULT_ADVANCED_THEME,
+          ...(parsed.advanced ?? {}),
+        },
+      };
     }
 
     const rawPrev =

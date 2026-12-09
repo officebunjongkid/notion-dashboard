@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Database,
   Download,
   Globe,
@@ -18,8 +20,10 @@ import { getDict } from "@/lib/i18n";
 import type { AppUser } from "@/types/auth";
 import {
   ACCENT_PRESETS,
+  DEFAULT_ADVANCED_THEME,
   DEFAULT_SETTINGS,
   resizeImageToDataUrl,
+  type AdvancedThemeSettings,
   type AutoRefreshSeconds,
   type DashboardSettings,
   type DensityMode,
@@ -79,6 +83,23 @@ export function SettingsView({
   const [avatarSaving, setAvatarSaving] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const adv: AdvancedThemeSettings = {
+    ...DEFAULT_ADVANCED_THEME,
+    ...(settings.advanced ?? {}),
+  };
+
+  const hasAdvancedOverrides =
+    JSON.stringify(adv) !== JSON.stringify(DEFAULT_ADVANCED_THEME);
+
+  function updateAdvanced(patch: Partial<AdvancedThemeSettings>) {
+    onUpdate({ advanced: { ...adv, ...patch } });
+  }
+
+  function resetAdvanced() {
+    onUpdate({ advanced: { ...DEFAULT_ADVANCED_THEME } });
+  }
 
   async function saveAvatarToServer(nextUrl: string | null) {
     setAvatarSaving(true);
@@ -498,6 +519,271 @@ export function SettingsView({
                 );
               })}
             </div>
+          </div>
+
+          {/* Collapsible Advance Theme Customizer */}
+          <div className="border-t border-slate-200/70 pt-3 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2 rounded-xl bento-subcard px-3.5 py-2.5 text-left text-xs font-medium text-slate-800 transition hover:border-slate-900/20 dark:text-[#F5F6F8] dark:hover:border-white/20 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sliders className="h-3.5 w-3.5" style={{ color: settings.accentColor }} />
+                <span>Advance (ตั้งค่าระดับสูง)</span>
+                {hasAdvancedOverrides && (
+                  <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-300">
+                    กำหนดเอง
+                  </span>
+                )}
+              </span>
+              {advancedOpen ? (
+                <ChevronUp className="h-4 w-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              )}
+            </button>
+
+            {advancedOpen && (
+              <div className="mt-3 space-y-4 rounded-2xl border border-slate-200/70 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-black/20">
+                {/* Quick Pro Presets */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
+                      พรีเซ็ตโทนสีด่วน
+                    </span>
+                    {hasAdvancedOverrides && (
+                      <button
+                        type="button"
+                        onClick={resetAdvanced}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-500 hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        รีเซ็ต Advance
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        {
+                          label: "Default",
+                          apply: () => resetAdvanced(),
+                        },
+                        {
+                          label: "Midnight Carbon",
+                          apply: () =>
+                            onUpdate({
+                              themeMode: "dark",
+                              accentColor: "#3B82F6",
+                              advanced: {
+                                ...DEFAULT_ADVANCED_THEME,
+                                canvasBg: "#050608",
+                                cardBg: "#111318",
+                                subcardBg: "#1A1D24",
+                                borderColor: "#262A34",
+                                inputBg: "#0B0D12",
+                                glowColor: "#2563EB",
+                                cardRadius: 20,
+                              },
+                            }),
+                        },
+                        {
+                          label: "Warm Paper",
+                          apply: () =>
+                            onUpdate({
+                              themeMode: "light",
+                              accentColor: "#D97706",
+                              advanced: {
+                                ...DEFAULT_ADVANCED_THEME,
+                                canvasBg: "#F6F3EC",
+                                cardBg: "#FFFDF9",
+                                subcardBg: "#F1ECE1",
+                                borderColor: "#E4DCCB",
+                                inputBg: "#FFFFFF",
+                                textColor: "#1F1D1A",
+                                glowColor: "#F59E0B",
+                                cardRadius: 18,
+                              },
+                            }),
+                        },
+                        {
+                          label: "Nordic Slate",
+                          apply: () =>
+                            onUpdate({
+                              themeMode: "dark",
+                              accentColor: "#06B6D4",
+                              advanced: {
+                                ...DEFAULT_ADVANCED_THEME,
+                                canvasBg: "#0B1220",
+                                cardBg: "#132036",
+                                subcardBg: "#1B2B46",
+                                borderColor: "#2A3E5E",
+                                inputBg: "#0E182A",
+                                glowColor: "#0EA5E9",
+                                cardRadius: 22,
+                              },
+                            }),
+                        },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={preset.apply}
+                        className="rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-700 transition hover:border-slate-900/20 dark:text-[#D1D5DB] dark:hover:border-white/20 cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Per-Element Color Pickers */}
+                <div className="space-y-2">
+                  <span className="block text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
+                    ปรับสีเฉพาะจุด (ว่าง = Auto ตามธีม)
+                  </span>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        { key: "canvasBg", label: "พื้นหลังหลัก (Canvas)", fallback: "#0B0C0E" },
+                        { key: "cardBg", label: "พื้นการ์ดหลัก (Card)", fallback: "#22252D" },
+                        { key: "subcardBg", label: "การ์ดย่อย / ปุ่มรอง", fallback: "#363A44" },
+                        { key: "borderColor", label: "เส้นขอบการ์ด (Border)", fallback: "#3F4452" },
+                        { key: "inputBg", label: "ช่องกรอกข้อมูล (Input)", fallback: "#14161C" },
+                        { key: "textColor", label: "สีตัวอักษรหลัก (Text)", fallback: "#F5F6F8" },
+                        { key: "glowColor", label: "สีแสงฟุ้งรอง (Glow)", fallback: settings.accentColor },
+                      ] as Array<{
+                        key: keyof Pick<
+                          AdvancedThemeSettings,
+                          | "canvasBg"
+                          | "cardBg"
+                          | "subcardBg"
+                          | "borderColor"
+                          | "inputBg"
+                          | "textColor"
+                          | "glowColor"
+                        >;
+                        label: string;
+                        fallback: string;
+                      }>
+                    ).map((item) => {
+                      const val = adv[item.key];
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/70 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/5"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="color"
+                              value={val || item.fallback}
+                              onChange={(e) =>
+                                updateAdvanced({ [item.key]: e.target.value })
+                              }
+                              aria-label={item.label}
+                              className="h-6 w-6 shrink-0 cursor-pointer rounded-md border-0 bg-transparent p-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-[11px] font-medium text-slate-800 dark:text-[#F5F6F8]">
+                                {item.label}
+                              </p>
+                              <p className="text-[10px] font-mono text-slate-400">
+                                {val || "Auto"}
+                              </p>
+                            </div>
+                          </div>
+                          {val && (
+                            <button
+                              type="button"
+                              onClick={() => updateAdvanced({ [item.key]: "" })}
+                              className="rounded-md px-1.5 py-0.5 text-[10px] text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+                            >
+                              Auto
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Shape, Glass & Font Scale Sliders */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-slate-200/70 pt-3 dark:border-white/10">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <span>ความโค้งมนการ์ด (Radius)</span>
+                      <span className="tabular-nums">{adv.cardRadius}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={8}
+                      max={32}
+                      value={adv.cardRadius}
+                      onChange={(e) =>
+                        updateAdvanced({ cardRadius: Number(e.target.value) })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <span>ความหนาเส้นขอบ (Border)</span>
+                      <span className="tabular-nums">{adv.borderWidth}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={0.5}
+                      value={adv.borderWidth}
+                      onChange={(e) =>
+                        updateAdvanced({ borderWidth: Number(e.target.value) })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <span>ความอิ่มสีกระจก (Saturate)</span>
+                      <span className="tabular-nums">{adv.glassSaturate}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={100}
+                      max={240}
+                      step={5}
+                      value={adv.glassSaturate}
+                      onChange={(e) =>
+                        updateAdvanced({ glassSaturate: Number(e.target.value) })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <span>ขนาดตัวอักษรรวม (Scale)</span>
+                      <span className="tabular-nums">{adv.fontScale}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={90}
+                      max={115}
+                      step={1}
+                      value={adv.fontScale}
+                      onChange={(e) =>
+                        updateAdvanced({ fontScale: Number(e.target.value) })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

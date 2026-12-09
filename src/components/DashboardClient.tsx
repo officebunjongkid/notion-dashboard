@@ -53,6 +53,7 @@ import {
   canViewExecutiveStats,
 } from "@/lib/rbac";
 import {
+  DEFAULT_ADVANCED_THEME,
   DEFAULT_SETTINGS,
   lightenHex,
   loadBgImage,
@@ -206,12 +207,51 @@ export function DashboardClient({
       document.body.classList.add("surface-image");
     }
 
+    const adv = { ...DEFAULT_ADVANCED_THEME, ...(settings.advanced ?? {}) };
+    const rootStyle = document.documentElement.style;
+    const bodyClass = document.body.classList;
+
+    const setOrClearColor = (
+      cssVar: string,
+      className: string,
+      val: string
+    ) => {
+      const trimmed = val.trim();
+      if (trimmed) {
+        rootStyle.setProperty(cssVar, trimmed);
+        bodyClass.add(className);
+      } else {
+        rootStyle.removeProperty(cssVar);
+        bodyClass.remove(className);
+      }
+    };
+
+    setOrClearColor("--custom-canvas-bg", "has-custom-canvas", adv.canvasBg);
+    setOrClearColor("--custom-card-bg", "has-custom-card", adv.cardBg);
+    setOrClearColor("--custom-subcard-bg", "has-custom-subcard", adv.subcardBg);
+    setOrClearColor("--custom-border-color", "has-custom-border", adv.borderColor);
+    setOrClearColor("--custom-input-bg", "has-custom-input", adv.inputBg);
+    setOrClearColor("--custom-text-color", "has-custom-text", adv.textColor);
+    setOrClearColor("--custom-glow-color", "has-custom-glow", adv.glowColor);
+
+    rootStyle.setProperty("--card-radius", `${adv.cardRadius}px`);
+    bodyClass.toggle("custom-radius", adv.cardRadius !== DEFAULT_ADVANCED_THEME.cardRadius);
+
+    rootStyle.setProperty("--card-border-width", `${adv.borderWidth}px`);
+    bodyClass.toggle("custom-border-width", adv.borderWidth !== DEFAULT_ADVANCED_THEME.borderWidth);
+
+    rootStyle.setProperty("--glass-saturate", `${adv.glassSaturate}%`);
+    bodyClass.toggle("custom-glass-sat", adv.glassSaturate !== DEFAULT_ADVANCED_THEME.glassSaturate);
+
+    rootStyle.fontSize = adv.fontScale === 100 ? "" : `${adv.fontScale}%`;
+
     return () => {
       mq.removeEventListener("change", applyTheme);
     };
   }, [
     bgImage,
     settings.accentColor,
+    settings.advanced,
     settings.glassBlur,
     settings.glassOpacity,
     settings.surfaceStyle,

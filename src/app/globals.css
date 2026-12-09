@@ -8,6 +8,8 @@
   --glass-opacity: 0.5;
   --glass-sub-opacity: 0.44;
   --glass-blur: 10px;
+  --glass-saturate: 165%;
+  --card-border-width: 1px;
 }
 
 html {
@@ -234,4 +236,88 @@ body {
 
 .accent-gradient {
   background: linear-gradient(180deg, var(--accent-light), var(--accent));
+}
+
+/* ========================================================================== */
+/* Advanced Theme Customizations (applied dynamically from Settings > Advance) */
+/* ========================================================================== */
+.custom-radius .bento-card {
+  border-radius: var(--card-radius) !important;
+}
+
+.custom-border-width .bento-card,
+.custom-border-width .bento-subcard {
+  border-width: var(--card-border-width) !important;
+}
+
+.custom-glass-sat .bento-card,
+.custom-glass-sat .bento-subcard {
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+.has-custom-canvas.bento-canvas,
+.dark .has-custom-canvas.bento-canvas {
+  background-color: var(--custom-canvas-bg) !important;
+}
+
+.has-custom-glow.surface-glow.bento-canvas,
+.dark .has-custom-glow.surface-glow.bento-canvas {
+  background-image:
+    radial-gradient(
+      at 12% 10%,
+      color-mix(in srgb, var(--accent) 18%, transparent) 0px,
+      transparent 44%
+    ),
+    radial-gradient(
+      at 88% 88%,
+      color-mix(in srgb, var(--custom-glow-color) 20%, transparent) 0px,
+      transparent 48%
+    ),
+    radial-gradient(
+      at 52% 45%,
+      color-mix(in srgb, var(--custom-glow-color) 10%, transparent) 0px,
+      transparent 60%
+    );
+}
+
+.has-custom-card .bento-card,
+.dark .has-custom-card .bento-card {
+  background-color: color-mix(
+    in srgb,
+    var(--custom-card-bg) calc(var(--glass-opacity) * 100%),
+    transparent
+  ) !important;
+  background-image: none !important;
+}
+
+.has-custom-subcard .bento-subcard,
+.dark .has-custom-subcard .bento-subcard {
+  background-color: color-mix(
+    in srgb,
+    var(--custom-subcard-bg) calc(var(--glass-sub-opacity) * 100%),
+    transparent
+  ) !important;
+  background-image: none !important;
+}
+
+.has-custom-border .bento-card,
+.dark .has-custom-border .bento-card,
+.has-custom-border .bento-subcard,
+.dark .has-custom-border .bento-subcard {
+  border-color: var(--custom-border-color) !important;
+}
+
+.has-custom-input .bento-input,
+.dark .has-custom-input .bento-input {
+  background-color: var(--custom-input-bg) !important;
+}
+
+.has-custom-text,
+.has-custom-text h1,
+.has-custom-text h2,
+.has-custom-text h3,
+.has-custom-text p,
+.has-custom-text span {
+  color: var(--custom-text-color);
 }
