@@ -67,6 +67,7 @@ import type {
 } from "@/types/phase5";
 
 interface ExecutiveDashboardViewProps {
+  currentUserId: string;
   projects: ProjectItem[];
   tasks: TaskItem[];
   team: TeamMemberWorkload[];
@@ -148,6 +149,7 @@ function getStartDateForPeriod(
 }
 
 export function ExecutiveDashboardView({
+  currentUserId,
   projects,
   tasks,
   team,
@@ -1417,6 +1419,7 @@ export function ExecutiveDashboardView({
 
           <ExecutiveOpsPanel
             mode={opsSub}
+            currentUserId={currentUserId}
             tasks={tasks}
             team={team}
             dailyReports={dailyReports}

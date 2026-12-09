@@ -14,12 +14,15 @@
 - **Environment Variables** (ตั้งใน `.env.local` และบน Vercel):
   - `NEXT_PUBLIC_SUPABASE_URL` → ดูที่ `Project Settings → Data API → Project URL`
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` → ดูที่ `Project Settings → API Keys → Publishable key` (ห้ามใช้ `service_role` หรือ `secret` key ในตัวแปร `NEXT_PUBLIC_`)
+  - `SUPABASE_SERVICE_ROLE_KEY` → ดูที่ `Project Settings → API Keys → Secret keys` (`sb_secret_...`) **ใช้ฝั่ง Server เท่านั้น** สำหรับฟีเจอร์เพิ่ม/ลบ/รีเซ็ตรหัสพนักงานในแอป (ห้ามตั้งชื่อขึ้นต้น `NEXT_PUBLIC_` และห้าม commit ขึ้น Git)
 
 ---
 
 ## 2. การเพิ่ม / ลบ / เปลี่ยนรหัสผ่านพนักงาน
 
-### 2.1 เพิ่มพนักงานใหม่ (หรือสร้างบัญชีผู้บริหารจริง)
+> **วิธีหลัก (ทำในแอป BUNJOGKID OS ได้เลย)**: ล็อกอินด้วยบัญชี `executive` → แท็บ **Executive (โล่) → จัดการทีม & LINE → จัดการทีม & ชื่อ Notion** → กด **+ เพิ่มพนักงานใหม่** (สร้างบัญชี+ยืนยันอีเมลให้อัตโนมัติ), กดไอคอนกุญแจเพื่อ **รีเซ็ตรหัสผ่าน**, หรือกดไอคอนถังขยะเพื่อ **ลบพนักงาน** (ระบบป้องกันไม่ให้ลบบัญชีตัวเองที่กำลังล็อกอินอยู่)
+
+### 2.1 เพิ่มพนักงานใหม่ผ่าน Supabase Dashboard (ทางเลือกสำรอง)
 1. ไปที่ **Authentication → Users** (https://supabase.com/dashboard/project/wtieohmnmcfihzvdnjfe/auth/users)
 2. กด **Add user → Create new user**
 3. กรอก **Email** จริง และ **Password** ที่ปลอดภัย

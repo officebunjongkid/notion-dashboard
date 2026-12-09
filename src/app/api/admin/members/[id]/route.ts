@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { updateTeamProfile } from "@/lib/phase4-store";
+import { deleteTeamMember, updateTeamProfile } from "@/lib/phase4-store";
 import { isExecutive } from "@/lib/rbac";
 import type { Department, UserRole } from "@/types/auth";
 
@@ -42,6 +42,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       notionName?: string | null;
       role?: UserRole;
       department?: Department;
+      newPassword?: string;
     };
 
     if (
@@ -57,6 +58,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     ) {
       return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
+    if (
+      body.newPassword !== undefined &&
+      (typeof body.newPassword !== "string" || body.newPassword.length < 6)
+    ) {
+      return NextResponse.json(
+        { error: "รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร" },
+        { status: 400 }
+      );
+    }
 
     const updated = await updateTeamProfile(user, id, {
       fullName: typeof body.fullName === "string" ? body.fullName : undefined,
@@ -66,6 +76,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           : undefined,
       role: body.role,
       department: body.department,
+      newPassword:
+        typeof body.newPassword === "string" ? body.newPassword : undefined,
     });
 
     if (!updated) {
@@ -74,8 +86,58 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ ok: true, member: updated }, { status: 200 });
   } catch (error) {
+    if (error instanceof Error && error.message === "ADMIN_KEY_MISSING") {
+      return NextResponse.json(
+        { error: "ยังไม่ได้ตั้งค่า SUPABASE_SERVICE_ROLE_KEY บนเซิร์ฟเวอร์" },
+        { status: 503 }
+      );
+    }
     const message =
       error instanceof Error ? error.message : "Failed to update member";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(_request: NextRequest, context: RouteContext) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!isExecutive(user)) {
+    return NextResponse.json(
+      { error: "Forbidden: จำกัดสิทธิ์ลบพนักงานเฉพาะผู้บริหาร (Executive)" },
+      { status: 403 }
+    );
+  }
+
+  const { id } = await context.params;
+  if (!id) {
+    return NextResponse.json({ error: "Missing member id" }, { status: 400 });
+  }
+
+  try {
+    const deleted = await deleteTeamMember(user, id);
+    if (!deleted) {
+      return NextResponse.json({ error: "Member not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true }, { status: 200 });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "CANNOT_DELETE_SELF") {
+        return NextResponse.json(
+          { error: "ไม่สามารถลบบัญชีตัวเองที่กำลังล็อกอินอยู่ได้" },
+          { status: 400 }
+        );
+      }
+      if (error.message === "ADMIN_KEY_MISSING") {
+        return NextResponse.json(
+          { error: "ยังไม่ได้ตั้งค่า SUPABASE_SERVICE_ROLE_KEY บนเซิร์ฟเวอร์" },
+          { status: 503 }
+        );
+      }
+    }
+    const message =
+      error instanceof Error ? error.message : "Failed to delete member";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

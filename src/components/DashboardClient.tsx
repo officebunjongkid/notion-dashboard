@@ -1022,6 +1022,7 @@ export function DashboardClient({
         {/* EXECUTIVE DASHBOARD (Executive Only) */}
         {activeTab === "executive" && currentUser.role === "executive" && (
           <ExecutiveDashboardView
+            currentUserId={currentUser.id}
             projects={data.projects}
             tasks={data.tasks}
             team={data.team}

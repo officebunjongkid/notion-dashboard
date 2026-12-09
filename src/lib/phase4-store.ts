@@ -5,7 +5,9 @@ import { DEMO_ACCOUNTS } from "@/lib/auth";
 import { toBangkokDateIso } from "@/lib/date";
 import { isExecutive } from "@/lib/rbac";
 import {
+  createSupabaseAdminClient,
   createSupabaseServerClient,
+  isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import type { AppUser, Department, UserRole } from "@/types/auth";
@@ -13,6 +15,7 @@ import type {
   CompanyResourceRecord,
   CreateCompanyResourceInput,
   CreateLeaveRequestInput,
+  CreateMemberInput,
   LeaveRequestRecord,
   LeaveStatus,
   LeaveType,
@@ -31,6 +34,8 @@ interface LocalPhase4Store {
       department?: Department;
     }
   >;
+  customMembers?: TeamProfileRecord[];
+  deletedMemberIds?: string[];
   leaveRequests: LeaveRequestRecord[];
   companyResources: CompanyResourceRecord[];
 }
@@ -142,6 +147,12 @@ async function readLocalStore(): Promise<LocalPhase4Store> {
     ) {
       return {
         memberOverrides: parsed.memberOverrides ?? {},
+        customMembers: Array.isArray(parsed.customMembers)
+          ? parsed.customMembers
+          : [],
+        deletedMemberIds: Array.isArray(parsed.deletedMemberIds)
+          ? parsed.deletedMemberIds
+          : [],
         leaveRequests: parsed.leaveRequests,
         companyResources: parsed.companyResources,
       };
@@ -186,7 +197,10 @@ export async function listTeamProfiles(
   }
 
   const store = await readLocalStore();
-  return DEMO_ACCOUNTS.map((acc) => {
+  const deletedSet = new Set(store.deletedMemberIds ?? []);
+  const demoList: TeamProfileRecord[] = DEMO_ACCOUNTS.filter(
+    (acc) => !deletedSet.has(acc.id)
+  ).map((acc) => {
     const ov = store.memberOverrides[acc.id];
     return {
       id: acc.id,
@@ -197,6 +211,144 @@ export async function listTeamProfiles(
       department: ov?.department ?? acc.department,
     };
   });
+  const customList: TeamProfileRecord[] = (store.customMembers ?? [])
+    .filter((m) => !deletedSet.has(m.id))
+    .map((m) => {
+      const ov = store.memberOverrides[m.id];
+      return {
+        ...m,
+        fullName: ov?.fullName ?? m.fullName,
+        notionName: ov?.notionName !== undefined ? ov.notionName : m.notionName,
+        role: ov?.role ?? m.role,
+        department: ov?.department ?? m.department,
+      };
+    });
+  return [...demoList, ...customList];
+}
+
+export async function createTeamMember(
+  actor: AppUser,
+  input: CreateMemberInput
+): Promise<TeamProfileRecord> {
+  if (!isExecutive(actor)) {
+    throw new Error("FORBIDDEN_MEMBER_CREATE");
+  }
+
+  const email = input.email.trim().toLowerCase();
+  const fullName = input.fullName.trim() || email.split("@")[0];
+  const notionName = input.notionName?.trim() || null;
+
+  if (useLiveSupabase(actor)) {
+    if (!isSupabaseAdminConfigured()) {
+      throw new Error("ADMIN_KEY_MISSING");
+    }
+    const admin = createSupabaseAdminClient();
+    const { data: createdAuth, error: authErr } =
+      await admin.auth.admin.createUser({
+        email,
+        password: input.password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: fullName,
+          notion_name: notionName,
+          role: input.role,
+          department: input.department,
+        },
+      });
+    if (authErr || !createdAuth.user) {
+      throw new Error(authErr?.message || "Failed to create auth user");
+    }
+
+    const userId = createdAuth.user.id;
+    const supabase = await createSupabaseServerClient();
+    const { data: profile, error: profErr } = await supabase
+      .from("profiles")
+      .update({
+        full_name: fullName,
+        notion_name: notionName,
+        role: input.role,
+        department: input.department,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", userId)
+      .select("id, email, full_name, notion_name, role, department")
+      .single();
+    if (profErr || !profile) {
+      await admin.auth.admin.deleteUser(userId).catch(() => {});
+      throw new Error(profErr?.message || "Failed to save member profile");
+    }
+
+    return {
+      id: String(profile.id),
+      email: String(profile.email),
+      fullName: String(profile.full_name ?? ""),
+      notionName: profile.notion_name ? String(profile.notion_name) : null,
+      role: profile.role === "executive" ? "executive" : "staff",
+      department: (profile.department as Department) || "graphic",
+    };
+  }
+
+  const store = await readLocalStore();
+  const existing = await listTeamProfiles(actor);
+  if (existing.some((m) => m.email.toLowerCase() === email)) {
+    throw new Error("EMAIL_ALREADY_EXISTS");
+  }
+
+  const created: TeamProfileRecord = {
+    id: crypto.randomUUID(),
+    email,
+    fullName,
+    notionName,
+    role: input.role,
+    department: input.department,
+  };
+  store.customMembers = [...(store.customMembers ?? []), created];
+  await writeLocalStore(store);
+  return created;
+}
+
+export async function deleteTeamMember(
+  actor: AppUser,
+  memberId: string
+): Promise<boolean> {
+  if (!isExecutive(actor)) {
+    throw new Error("FORBIDDEN_MEMBER_DELETE");
+  }
+  if (actor.id === memberId) {
+    throw new Error("CANNOT_DELETE_SELF");
+  }
+
+  if (useLiveSupabase(actor)) {
+    if (!isSupabaseAdminConfigured()) {
+      throw new Error("ADMIN_KEY_MISSING");
+    }
+    const admin = createSupabaseAdminClient();
+    const { error } = await admin.auth.admin.deleteUser(memberId);
+    if (error) {
+      if (error.message.toLowerCase().includes("not found")) return false;
+      throw new Error(error.message);
+    }
+    return true;
+  }
+
+  const store = await readLocalStore();
+  const isCustom = (store.customMembers ?? []).some((m) => m.id === memberId);
+  const isDemo = DEMO_ACCOUNTS.some((a) => a.id === memberId);
+  if (!isCustom && !isDemo) return false;
+
+  if (isCustom) {
+    store.customMembers = (store.customMembers ?? []).filter(
+      (m) => m.id !== memberId
+    );
+  }
+  if (isDemo) {
+    const nextDeleted = new Set(store.deletedMemberIds ?? []);
+    nextDeleted.add(memberId);
+    store.deletedMemberIds = Array.from(nextDeleted);
+  }
+  delete store.memberOverrides[memberId];
+  await writeLocalStore(store);
+  return true;
 }
 
 export async function updateTeamProfile(
@@ -210,6 +362,17 @@ export async function updateTeamProfile(
   }
 
   if (useLiveSupabase(actor)) {
+    if (input.newPassword && canEditAny) {
+      if (!isSupabaseAdminConfigured()) {
+        throw new Error("ADMIN_KEY_MISSING");
+      }
+      const admin = createSupabaseAdminClient();
+      const { error: pwErr } = await admin.auth.admin.updateUserById(memberId, {
+        password: input.newPassword,
+      });
+      if (pwErr) throw new Error(pwErr.message);
+    }
+
     const supabase = await createSupabaseServerClient();
     const patch: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
@@ -241,10 +404,12 @@ export async function updateTeamProfile(
     };
   }
 
-  const base = DEMO_ACCOUNTS.find((a) => a.id === memberId);
+  const store = await readLocalStore();
+  const base =
+    DEMO_ACCOUNTS.find((a) => a.id === memberId) ??
+    (store.customMembers ?? []).find((m) => m.id === memberId);
   if (!base) return null;
 
-  const store = await readLocalStore();
   const prev = store.memberOverrides[memberId] ?? {};
   const next = { ...prev };
   if (input.fullName !== undefined) next.fullName = input.fullName.trim();

@@ -4,11 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
+  KeyRound,
   MessageSquare,
+  Plus,
   RefreshCw,
   Save,
   Send,
+  Trash2,
   UserCog,
+  X,
 } from "lucide-react";
 import type { Department, UserRole } from "@/types/auth";
 import type { TaskItem, TeamMemberWorkload } from "@/types/dashboard";
@@ -17,6 +21,7 @@ import type { TeamProfileRecord } from "@/types/phase4";
 
 interface ExecutiveOpsPanelProps {
   mode: "members" | "digest";
+  currentUserId: string;
   tasks: TaskItem[];
   team: TeamMemberWorkload[];
   dailyReports: DailyReportRecord[];
@@ -26,6 +31,7 @@ interface ExecutiveOpsPanelProps {
 
 export function ExecutiveOpsPanel({
   mode,
+  currentUserId,
   tasks,
   team,
   dailyReports,
@@ -34,10 +40,23 @@ export function ExecutiveOpsPanel({
 }: ExecutiveOpsPanelProps) {
   // Members Admin state
   const [members, setMembers] = useState<TeamProfileRecord[]>([]);
+  const [adminReady, setAdminReady] = useState(true);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [memberError, setMemberError] = useState<string | null>(null);
+  const [memberNotice, setMemberNotice] = useState<string | null>(null);
+
+  // Add Member Form state
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newFullName, setNewFullName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newRole, setNewRole] = useState<UserRole>("staff");
+  const [newDept, setNewDept] = useState<Department>("graphic");
+  const [newNotionName, setNewNotionName] = useState("");
+  const [creatingMember, setCreatingMember] = useState(false);
 
   // LINE Digest state
   const [lineConfigured, setLineConfigured] = useState<boolean | null>(null);
@@ -66,10 +85,12 @@ export function ExecutiveOpsPanel({
       const res = await fetch("/api/admin/members", { cache: "no-store" });
       const json = (await res.json()) as {
         members?: TeamProfileRecord[];
+        adminReady?: boolean;
         error?: string;
       };
       if (!res.ok) throw new Error(json.error || "โหลดรายชื่อทีมไม่สำเร็จ");
       setMembers(json.members ?? []);
+      if (typeof json.adminReady === "boolean") setAdminReady(json.adminReady);
     } catch (err) {
       setMemberError(
         err instanceof Error ? err.message : "โหลดรายชื่อทีมไม่สำเร็จ"
@@ -186,6 +207,109 @@ export function ExecutiveOpsPanel({
     }
   }
 
+  async function handleCreateMember(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newEmail.trim() || newPassword.length < 6 || creatingMember) return;
+    setCreatingMember(true);
+    setMemberError(null);
+    setMemberNotice(null);
+    try {
+      const res = await fetch("/api/admin/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: newEmail.trim(),
+          password: newPassword,
+          fullName: newFullName.trim() || newEmail.split("@")[0],
+          notionName: newNotionName.trim() || null,
+          role: newRole,
+          department: newDept,
+        }),
+      });
+      const json = (await res.json()) as {
+        member?: TeamProfileRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.member) {
+        throw new Error(json.error || "เพิ่มพนักงานไม่สำเร็จ");
+      }
+      setMembers((prev) => [...prev, json.member!]);
+      setMemberNotice(`เพิ่มบัญชี "${json.member.fullName}" (${json.member.email}) เรียบร้อยแล้ว`);
+      setNewFullName("");
+      setNewEmail("");
+      setNewPassword("");
+      setNewNotionName("");
+      setNewRole("staff");
+      setNewDept("graphic");
+      setShowAddForm(false);
+    } catch (err) {
+      setMemberError(
+        err instanceof Error ? err.message : "เพิ่มพนักงานไม่สำเร็จ"
+      );
+    } finally {
+      setCreatingMember(false);
+    }
+  }
+
+  async function handleResetPassword(member: TeamProfileRecord) {
+    const pw = window.prompt(
+      `ตั้งรหัสผ่านใหม่ให้ "${member.fullName}" (${member.email})\n(อย่างน้อย 6 ตัวอักษร):`
+    );
+    if (!pw) return;
+    if (pw.length < 6) {
+      setMemberError("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+      return;
+    }
+    setSavingId(member.id);
+    setMemberError(null);
+    setMemberNotice(null);
+    try {
+      const res = await fetch(`/api/admin/members/${member.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPassword: pw }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "เปลี่ยนรหัสผ่านไม่สำเร็จ");
+      setMemberNotice(`เปลี่ยนรหัสผ่านให้ ${member.email} เรียบร้อยแล้ว`);
+    } catch (err) {
+      setMemberError(
+        err instanceof Error ? err.message : "เปลี่ยนรหัสผ่านไม่สำเร็จ"
+      );
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function handleDeleteMember(member: TeamProfileRecord) {
+    if (member.id === currentUserId) return;
+    if (
+      !window.confirm(
+        `ยืนยันลบบัญชีพนักงาน "${member.fullName}" (${member.email}) ออกจากระบบถาวร?`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(member.id);
+    setMemberError(null);
+    setMemberNotice(null);
+    try {
+      const res = await fetch(`/api/admin/members/${member.id}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "ลบบัญชีพนักงานไม่สำเร็จ");
+      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      setMemberNotice(`ลบบัญชี ${member.email} ออกจากระบบแล้ว`);
+    } catch (err) {
+      setMemberError(
+        err instanceof Error ? err.message : "ลบบัญชีพนักงานไม่สำเร็จ"
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleSendDigest() {
     if (!digestDraft.trim() || sendingDigest) return;
     setSendingDigest(true);
@@ -242,23 +366,167 @@ export function ExecutiveOpsPanel({
               จับคู่ชื่อพนักงานให้ตรงกับ Notion Assignee เพื่อให้หน้า &ldquo;งานของฉัน&rdquo; และสถิติรายคนดึงงานตรง 100%
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadMembers()}
-            disabled={loadingMembers}
-            className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1.5 text-xs text-slate-700 dark:text-[#F5F6F8]"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingMembers ? "animate-spin" : ""}`}
-            />
-            รีเฟรช
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadMembers()}
+              disabled={loadingMembers}
+              className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1.5 text-xs text-slate-700 dark:text-[#F5F6F8]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingMembers ? "animate-spin" : ""}`}
+              />
+              รีเฟรช
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
+              style={{ backgroundColor: accentColor }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              เพิ่มพนักงานใหม่
+            </button>
+          </div>
         </div>
+
+        {!adminReady && (
+          <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300">
+            หมายเหตุ: ยังไม่ได้ตั้งค่า SUPABASE_SERVICE_ROLE_KEY ใน .env.local / Vercel — จะแก้ไขโปรไฟล์ได้แต่ยังเพิ่ม/ลบ/รีเซ็ตรหัสจากหน้านี้ไม่ได้
+          </p>
+        )}
 
         {memberError && (
           <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
             {memberError}
           </p>
+        )}
+
+        {memberNotice && (
+          <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-300">
+            <span>{memberNotice}</span>
+            <button type="button" onClick={() => setMemberNotice(null)}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {showAddForm && (
+          <form
+            onSubmit={handleCreateMember}
+            className="rounded-2xl border border-slate-200/70 bg-white/60 p-4 space-y-3 dark:border-white/10 dark:bg-white/[0.03]"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                เพิ่มบัญชีพนักงานใหม่ (สร้างใน Supabase Auth + Profile อัตโนมัติ)
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-500">ชื่อที่แสดง *</label>
+                <input
+                  required
+                  type="text"
+                  value={newFullName}
+                  onChange={(e) => setNewFullName(e.target.value)}
+                  placeholder="เช่น พี่เต้ (Creative)"
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-500">อีเมลล็อกอิน *</label>
+                <input
+                  required
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="name@bunjogkid.com"
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-500">
+                  รหัสผ่านเริ่มต้น (อย่างน้อย 6 ตัว) *
+                </label>
+                <input
+                  required
+                  minLength={6}
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="ตั้งรหัสผ่านให้พนักงาน"
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-500">สิทธิ์ (Role)</label>
+                <select
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value as UserRole)}
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
+                >
+                  <option value="staff">ทีมงาน (Staff)</option>
+                  <option value="executive">ผู้บริหาร (Executive)</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-500">แผนก</label>
+                <select
+                  value={newDept}
+                  onChange={(e) => setNewDept(e.target.value as Department)}
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
+                >
+                  <option value="graphic">กราฟิก</option>
+                  <option value="creative">ครีเอทีฟ</option>
+                  <option value="ae">AE</option>
+                  <option value="accounting">บัญชี</option>
+                  <option value="executive">ผู้บริหาร</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-500">
+                  ชื่อใน Notion (Assignee)
+                </label>
+                <input
+                  type="text"
+                  list="notion-assignee-options"
+                  value={newNotionName}
+                  onChange={(e) => setNewNotionName(e.target.value)}
+                  placeholder="เลือกหรือพิมพ์ชื่อใน Notion..."
+                  className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                className="rounded-full bento-subcard px-4 py-1.5 text-xs text-slate-600 dark:text-[#A1A6B0]"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={creatingMember}
+                className="rounded-full px-5 py-1.5 text-xs font-semibold text-white shadow-sm disabled:opacity-50"
+                style={{ backgroundColor: accentColor }}
+              >
+                {creatingMember ? "กำลังสร้างบัญชี..." : "สร้างบัญชีพนักงาน"}
+              </button>
+            </div>
+          </form>
         )}
 
         <datalist id="notion-assignee-options">
@@ -357,25 +625,51 @@ export function ExecutiveOpsPanel({
                     />
                   </td>
                   <td className="py-2.5 text-right">
-                    <button
-                      type="button"
-                      disabled={savingId === m.id}
-                      onClick={() => void handleSaveMember(m)}
-                      className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
-                      style={{ backgroundColor: accentColor }}
-                    >
-                      {savedId === m.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          บันทึกแล้ว
-                        </>
-                      ) : (
-                        <>
-                          <Save className="h-3.5 w-3.5" />
-                          {savingId === m.id ? "กำลังบันทึก..." : "บันทึก"}
-                        </>
-                      )}
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={savingId === m.id}
+                        onClick={() => void handleSaveMember(m)}
+                        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                        style={{ backgroundColor: accentColor }}
+                      >
+                        {savedId === m.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            บันทึกแล้ว
+                          </>
+                        ) : (
+                          <>
+                            <Save className="h-3.5 w-3.5" />
+                            {savingId === m.id ? "กำลังบันทึก..." : "บันทึก"}
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingId === m.id}
+                        onClick={() => void handleResetPassword(m)}
+                        title="รีเซ็ตรหัสผ่าน"
+                        className="rounded-full bento-subcard p-1.5 text-slate-500 hover:text-slate-900 disabled:opacity-40 dark:text-[#A1A6B0] dark:hover:text-white"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={m.id === currentUserId || deletingId === m.id}
+                        onClick={() => void handleDeleteMember(m)}
+                        title={
+                          m.id === currentUserId
+                            ? "ไม่สามารถลบบัญชีตัวเองได้"
+                            : "ลบบัญชีพนักงาน"
+                        }
+                        className="rounded-full p-1.5 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-30"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

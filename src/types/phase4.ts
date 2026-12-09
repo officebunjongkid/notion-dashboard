@@ -9,11 +9,21 @@ export interface TeamProfileRecord {
   department: Department;
 }
 
+export interface CreateMemberInput {
+  email: string;
+  password: string;
+  fullName: string;
+  notionName?: string | null;
+  role: UserRole;
+  department: Department;
+}
+
 export interface UpdateMemberInput {
   fullName?: string;
   notionName?: string | null;
   role?: UserRole;
   department?: Department;
+  newPassword?: string;
 }
 
 export type LeaveType = "wfh" | "vacation" | "sick" | "personal";
