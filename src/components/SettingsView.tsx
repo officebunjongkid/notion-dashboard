@@ -38,6 +38,7 @@ interface SettingsViewProps {
   bgImage: string | null;
   onUpdate: (patch: Partial<DashboardSettings>) => void;
   onBgImageChange: (dataUrl: string | null) => void;
+  onAvatarChange: (avatarUrl: string | null) => void;
   onReset: () => void;
 }
 
@@ -66,11 +67,61 @@ export function SettingsView({
   bgImage,
   onUpdate,
   onBgImageChange,
+  onAvatarChange,
   onReset,
 }: SettingsViewProps) {
   const t = getDict(settings.locale).settings;
   const nav = getDict(settings.locale).nav;
   const bgInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Self-service avatar upload state
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarSuccess, setAvatarSuccess] = useState<string | null>(null);
+
+  async function saveAvatarToServer(nextUrl: string | null) {
+    setAvatarSaving(true);
+    setAvatarError(null);
+    setAvatarSuccess(null);
+    try {
+      const res = await fetch(`/api/admin/members/${currentUser.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: nextUrl }),
+      });
+      const json = (await res.json()) as {
+        member?: { avatarUrl?: string | null };
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || "อัปเดตรูปโปรไฟล์ไม่สำเร็จ");
+      }
+      onAvatarChange(json.member?.avatarUrl ?? nextUrl);
+      setAvatarSuccess(
+        nextUrl ? "อัปเดตรูปโปรไฟล์เรียบร้อยแล้ว" : "ลบรูปโปรไฟล์เรียบร้อยแล้ว"
+      );
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error ? err.message : "อัปเดตรูปโปรไฟล์ไม่สำเร็จ"
+      );
+    } finally {
+      setAvatarSaving(false);
+    }
+  }
+
+  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 256, 0.82);
+      await saveAvatarToServer(dataUrl);
+    } catch {
+      setAvatarError("ไม่สามารถอ่านไฟล์รูปภาพนี้ได้ กรุณาลองไฟล์ JPG หรือ PNG");
+    } finally {
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+    }
+  }
 
   // Self-service password change state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -579,19 +630,93 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* 2.5 Account Security — Self-Service Change Password */}
-      <div className="rounded-[24px] bento-card p-5 space-y-4">
+      {/* 2.5 Account Profile & Security — Avatar + Change Password */}
+      <div className="rounded-[24px] bento-card p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4" style={{ color: settings.accentColor }} />
             <h3 className="text-[15px] font-medium text-slate-900 dark:text-[#F5F6F8]">
-              เปลี่ยนรหัสผ่านบัญชีของฉัน
+              โปรไฟล์ & ความปลอดภัยบัญชี
             </h3>
           </div>
           <span className="rounded-full bento-subcard px-3 py-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
             {currentUser.email}
           </span>
         </div>
+
+        {/* Profile Avatar Upload */}
+        <div className="flex flex-wrap items-center gap-4 border-b border-slate-200/70 pb-4 dark:border-white/10">
+          {currentUser.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={currentUser.avatarUrl}
+              alt={currentUser.fullName}
+              className="h-16 w-16 rounded-full object-cover ring-2 ring-slate-200/80 dark:ring-white/15"
+            />
+          ) : (
+            <div
+              className="flex h-16 w-16 items-center justify-center rounded-full text-xl font-semibold text-white shadow-sm"
+              style={{ backgroundColor: settings.accentColor }}
+            >
+              {(currentUser.fullName || currentUser.email).slice(0, 1).toUpperCase()}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-slate-900 dark:text-[#F5F6F8]">
+              รูปโปรไฟล์ ({currentUser.fullName})
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+              รองรับ JPG / PNG / WebP ระบบจะย่อขนาดอัตโนมัติและแสดงบนแถบเมนูและตารางทีม
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handleAvatarUpload(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={avatarSaving}
+                onClick={() => avatarInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-900/20 disabled:opacity-50 dark:text-[#F5F6F8]"
+              >
+                {avatarSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ImagePlus className="h-3.5 w-3.5" />
+                )}
+                {avatarSaving ? "กำลังอัปโหลด..." : "เปลี่ยนรูปโปรไฟล์"}
+              </button>
+              {currentUser.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarSaving}
+                  onClick={() => void saveAvatarToServer(null)}
+                  className="inline-flex items-center gap-1 rounded-full border border-rose-500/25 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  ลบรูป
+                </button>
+              )}
+            </div>
+            {avatarError && (
+              <p className="text-[11px] text-rose-500">{avatarError}</p>
+            )}
+            {avatarSuccess && (
+              <p className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                <Check className="h-3 w-3" />
+                {avatarSuccess}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <p className="text-xs font-medium text-slate-700 dark:text-[#D1D5DB]">
+          เปลี่ยนรหัสผ่านบัญชีของฉัน
+        </p>
 
         {currentUser.isDemo ? (
           <p className="text-xs text-slate-500 dark:text-[#8E929B]">

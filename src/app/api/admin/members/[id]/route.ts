@@ -42,6 +42,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       notionName?: string | null;
       role?: UserRole;
       department?: Department;
+      avatarUrl?: string | null;
       allowedSections?: SectionKey[];
       newPassword?: string;
     };
@@ -69,6 +70,30 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
+    if (
+      body.avatarUrl !== undefined &&
+      body.avatarUrl !== null &&
+      typeof body.avatarUrl === "string"
+    ) {
+      const trimmed = body.avatarUrl.trim();
+      if (trimmed.length > 350_000) {
+        return NextResponse.json(
+          { error: "รูปโปรไฟล์มีขนาดใหญ่เกินไป กรุณาเลือกรูปที่เล็กลง" },
+          { status: 400 }
+        );
+      }
+      if (
+        trimmed &&
+        !trimmed.startsWith("data:image/") &&
+        !trimmed.startsWith("https://")
+      ) {
+        return NextResponse.json(
+          { error: "รูปแบบรูปโปรไฟล์ไม่ถูกต้อง" },
+          { status: 400 }
+        );
+      }
+    }
+
     const updated = await updateTeamProfile(user, id, {
       fullName: typeof body.fullName === "string" ? body.fullName : undefined,
       notionName:
@@ -77,6 +102,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           : undefined,
       role: body.role,
       department: body.department,
+      avatarUrl:
+        body.avatarUrl === null || typeof body.avatarUrl === "string"
+          ? body.avatarUrl
+          : undefined,
       allowedSections: Array.isArray(body.allowedSections)
         ? normalizeAllowedSections(body.allowedSections)
         : undefined,

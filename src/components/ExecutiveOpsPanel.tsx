@@ -550,19 +550,35 @@ export function ExecutiveOpsPanel({
               {members.map((m) => (
                 <tr key={m.id}>
                   <td className="py-2.5 pr-3">
-                    <input
-                      type="text"
-                      value={m.fullName}
-                      onChange={(e) =>
-                        setMembers((prev) =>
-                          prev.map((x) =>
-                            x.id === m.id ? { ...x, fullName: e.target.value } : x
-                          )
-                        )
-                      }
-                      className="w-48 rounded-lg bento-input px-2.5 py-1.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
-                    />
-                    <p className="mt-0.5 text-[10px] text-slate-400">{m.email}</p>
+                    <div className="flex items-center gap-2.5">
+                      {m.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={m.avatarUrl}
+                          alt={m.fullName}
+                          className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-white/15"
+                        />
+                      ) : (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200/80 text-xs font-semibold text-slate-600 dark:bg-white/10 dark:text-[#D1D5DB]">
+                          {(m.fullName || m.email).slice(0, 1).toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <input
+                          type="text"
+                          value={m.fullName}
+                          onChange={(e) =>
+                            setMembers((prev) =>
+                              prev.map((x) =>
+                                x.id === m.id ? { ...x, fullName: e.target.value } : x
+                              )
+                            )
+                          }
+                          className="w-44 rounded-lg bento-input px-2.5 py-1.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                        />
+                        <p className="mt-0.5 text-[10px] text-slate-400">{m.email}</p>
+                      </div>
+                    </div>
                     {m.role !== "executive" && (m.allowedSections?.length ?? 0) > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {m.allowedSections.map((sec) => (

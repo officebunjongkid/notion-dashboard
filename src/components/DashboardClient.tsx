@@ -91,10 +91,17 @@ function formatDate(iso: string | null): string {
 
 export function DashboardClient({
   appTitle,
-  currentUser,
+  currentUser: initialUser,
   initialData,
   initialError,
 }: DashboardClientProps) {
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(
+    initialUser.avatarUrl ?? null
+  );
+  const currentUser = useMemo(
+    () => ({ ...initialUser, avatarUrl: userAvatarUrl }),
+    [initialUser, userAvatarUrl]
+  );
   const router = useRouter();
   const [data, setData] = useState<DashboardData>(initialData);
   const [error, setError] = useState<string | null>(initialError);
@@ -595,19 +602,28 @@ export function DashboardClient({
               onClick={() => setActiveTab("my_overview")}
               className="hidden items-center gap-2.5 rounded-full bento-card px-3 py-1.5 text-left transition hover:border-slate-900/20 dark:hover:border-white/15 sm:inline-flex"
             >
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full ${
-                  currentUser.role === "executive"
-                    ? "bg-amber-500/15 text-amber-500"
-                    : "bg-blue-500/15 text-blue-500"
-                }`}
-              >
-                {currentUser.role === "executive" ? (
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                ) : (
-                  <User className="h-3.5 w-3.5" />
-                )}
-              </span>
+              {currentUser.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={currentUser.avatarUrl}
+                  alt={currentUser.fullName}
+                  className="h-7 w-7 rounded-full object-cover ring-1 ring-slate-200 dark:ring-white/15"
+                />
+              ) : (
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                    currentUser.role === "executive"
+                      ? "bg-amber-500/15 text-amber-500"
+                      : "bg-blue-500/15 text-blue-500"
+                  }`}
+                >
+                  {currentUser.role === "executive" ? (
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  ) : (
+                    <User className="h-3.5 w-3.5" />
+                  )}
+                </span>
+              )}
               <div className="pr-1">
                 <p className="text-xs font-medium leading-tight text-slate-900 dark:text-[#F5F6F8]">
                   {currentUser.fullName}
@@ -1124,6 +1140,7 @@ export function DashboardClient({
             bgImage={bgImage}
             onUpdate={updateSettings}
             onBgImageChange={handleBgImageChange}
+            onAvatarChange={setUserAvatarUrl}
             onReset={resetSettings}
           />
         )}

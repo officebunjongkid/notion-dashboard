@@ -95,6 +95,7 @@ export interface AppUser {
   notionName: string | null;
   role: UserRole;
   department: Department;
+  avatarUrl?: string | null;
   allowedSections?: SectionKey[];
   isDemo?: boolean;
 }

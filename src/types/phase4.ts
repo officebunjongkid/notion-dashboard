@@ -7,6 +7,7 @@ export interface TeamProfileRecord {
   notionName: string | null;
   role: UserRole;
   department: Department;
+  avatarUrl?: string | null;
   allowedSections: SectionKey[];
 }
 
@@ -25,6 +26,7 @@ export interface UpdateMemberInput {
   notionName?: string | null;
   role?: UserRole;
   department?: Department;
+  avatarUrl?: string | null;
   allowedSections?: SectionKey[];
   newPassword?: string;
 }

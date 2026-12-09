@@ -32,6 +32,7 @@ interface LocalPhase4Store {
       notionName?: string | null;
       role?: UserRole;
       department?: Department;
+      avatarUrl?: string | null;
       allowedSections?: SectionKey[];
     }
   >;
@@ -183,7 +184,7 @@ export async function listTeamProfiles(
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("profiles")
-      .select("id, email, full_name, notion_name, role, department, allowed_sections")
+      .select("id, email, full_name, notion_name, role, department, avatar_url, allowed_sections")
       .order("role", { ascending: true })
       .order("full_name", { ascending: true });
     if (error) throw new Error(error.message);
@@ -194,6 +195,7 @@ export async function listTeamProfiles(
       notionName: row.notion_name ? String(row.notion_name) : null,
       role: row.role === "executive" ? "executive" : "staff",
       department: (row.department as Department) || "graphic",
+      avatarUrl: typeof row.avatar_url === "string" ? row.avatar_url : null,
       allowedSections: normalizeAllowedSections(row.allowed_sections),
     }));
   }
@@ -211,6 +213,7 @@ export async function listTeamProfiles(
       notionName: ov?.notionName !== undefined ? ov.notionName : acc.notionName,
       role: ov?.role ?? acc.role,
       department: ov?.department ?? acc.department,
+      avatarUrl: ov?.avatarUrl !== undefined ? ov.avatarUrl : acc.avatarUrl ?? null,
       allowedSections: normalizeAllowedSections(ov?.allowedSections),
     };
   });
@@ -224,6 +227,7 @@ export async function listTeamProfiles(
         notionName: ov?.notionName !== undefined ? ov.notionName : m.notionName,
         role: ov?.role ?? m.role,
         department: ov?.department ?? m.department,
+        avatarUrl: ov?.avatarUrl !== undefined ? ov.avatarUrl : m.avatarUrl ?? null,
         allowedSections: normalizeAllowedSections(
           ov?.allowedSections ?? m.allowedSections
         ),
@@ -391,6 +395,9 @@ export async function updateTeamProfile(
     if (input.notionName !== undefined) {
       patch.notion_name = input.notionName?.trim() || null;
     }
+    if (input.avatarUrl !== undefined) {
+      patch.avatar_url = input.avatarUrl?.trim() || null;
+    }
     if (canEditAny) {
       if (input.role !== undefined) patch.role = input.role;
       if (input.department !== undefined) patch.department = input.department;
@@ -403,7 +410,7 @@ export async function updateTeamProfile(
       .from("profiles")
       .update(patch)
       .eq("id", memberId)
-      .select("id, email, full_name, notion_name, role, department, allowed_sections")
+      .select("id, email, full_name, notion_name, role, department, avatar_url, allowed_sections")
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return null;
@@ -414,6 +421,7 @@ export async function updateTeamProfile(
       notionName: data.notion_name ? String(data.notion_name) : null,
       role: data.role === "executive" ? "executive" : "staff",
       department: (data.department as Department) || "graphic",
+      avatarUrl: typeof data.avatar_url === "string" ? data.avatar_url : null,
       allowedSections: normalizeAllowedSections(data.allowed_sections),
     };
   }
@@ -429,6 +437,9 @@ export async function updateTeamProfile(
   if (input.fullName !== undefined) next.fullName = input.fullName.trim();
   if (input.notionName !== undefined) {
     next.notionName = input.notionName?.trim() || null;
+  }
+  if (input.avatarUrl !== undefined) {
+    next.avatarUrl = input.avatarUrl?.trim() || null;
   }
   if (canEditAny) {
     if (input.role !== undefined) next.role = input.role;
@@ -447,6 +458,7 @@ export async function updateTeamProfile(
     notionName: next.notionName !== undefined ? next.notionName : base.notionName,
     role: next.role ?? base.role,
     department: next.department ?? base.department,
+    avatarUrl: next.avatarUrl !== undefined ? next.avatarUrl : base.avatarUrl ?? null,
     allowedSections: normalizeAllowedSections(
       next.allowedSections ?? ("allowedSections" in base ? base.allowedSections : [])
     ),

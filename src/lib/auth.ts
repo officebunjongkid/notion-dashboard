@@ -128,7 +128,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("full_name, notion_name, role, department, allowed_sections")
+        .select("full_name, notion_name, role, department, avatar_url, allowed_sections")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -148,6 +148,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
         department: normalizeDepartment(
           profile?.department ?? meta.department
         ),
+        avatarUrl: typeof profile?.avatar_url === "string" ? profile.avatar_url : null,
         allowedSections: normalizeAllowedSections(profile?.allowed_sections),
         isDemo: false,
       };
@@ -181,6 +182,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
           notionName?: string | null;
           role?: UserRole;
           department?: Department;
+          avatarUrl?: string | null;
           allowedSections?: SectionKey[];
         }
       >;
@@ -196,6 +198,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
         department: ov.department
           ? normalizeDepartment(ov.department)
           : safeUser.department,
+        avatarUrl: ov.avatarUrl !== undefined ? ov.avatarUrl : safeUser.avatarUrl ?? null,
         allowedSections: normalizeAllowedSections(ov.allowedSections),
       };
     }
