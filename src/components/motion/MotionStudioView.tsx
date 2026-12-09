@@ -77,6 +77,35 @@ function isLogoFilename(name: string): boolean {
   return /logo|mark|icon|symbol/i.test(name);
 }
 
+async function downscaleDataUrlForAi(
+  dataUrl: string | undefined,
+  maxDim = 640,
+  quality = 0.72
+): Promise<string | undefined> {
+  if (!dataUrl || !dataUrl.startsWith("data:image/")) return dataUrl;
+  // Already small enough (< 120 KB)
+  if (dataUrl.length < 120_000 && !dataUrl.startsWith("data:image/svg")) {
+    return dataUrl;
+  }
+  try {
+    const img = await loadImageElement(dataUrl);
+    const natW = img.naturalWidth || img.width || 512;
+    const natH = img.naturalHeight || img.height || 512;
+    const scale = Math.min(1, maxDim / Math.max(natW, natH));
+    const w = Math.max(1, Math.round(natW * scale));
+    const h = Math.max(1, Math.round(natH * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", quality);
+  } catch {
+    return undefined;
+  }
+}
+
 async function readFileAsDataUrl(file: File): Promise<string> {
   if (file.name.toLowerCase().endsWith(".svgz")) {
     const buf = await file.arrayBuffer();
@@ -711,7 +740,25 @@ export function MotionStudioView({ locale }: MotionStudioViewProps) {
     if (creationMode === "bespoke") {
       setGeneratingBespoke(true);
       try {
-        const keptAssets = mockups.filter((m) => m.keep).slice(0, 16);
+        const keptAssets = mockups.filter((m) => m.keep).slice(0, 10);
+        const [compactLogoUrl, compactAssets] = await Promise.all([
+          downscaleDataUrlForAi(project.logo?.variants?.full, 512, 0.78),
+          Promise.all(
+            keptAssets.map(async (a) => ({
+              name: a.name,
+              dataUrl:
+                (await downscaleDataUrlForAi(a.dataUrl, 512, 0.7)) || "",
+              category: a.category,
+            }))
+          ),
+        ]);
+        const rawSvg = project.logo?.isSvg
+          ? project.logo.rawSvg || project.logo.variants?.svgFull
+          : undefined;
+        // Skip oversized raw SVG markup (>120KB) so Vercel 4.5MB body limit is never exceeded
+        const safeSvgMarkup =
+          rawSvg && rawSvg.length <= 120_000 ? rawSvg : undefined;
+
         const res = await fetch("/api/motion/bespoke-director", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -723,23 +770,27 @@ export function MotionStudioView({ locale }: MotionStudioViewProps) {
             aspectRatio,
             durationSec,
             headingFont: fontFamily,
-            logoDataUrl: project.logo?.variants?.full,
-            logoSvgMarkup: project.logo?.isSvg
-              ? project.logo.rawSvg || project.logo.variants?.svgFull
-              : undefined,
-            ciAssets: keptAssets.map((a) => ({
-              name: a.name,
-              dataUrl: a.dataUrl,
-              category: a.category,
-            })),
+            logoDataUrl: compactLogoUrl,
+            logoSvgMarkup: safeSvgMarkup,
+            ciAssets: compactAssets.filter((a) => Boolean(a.dataUrl)),
             creativeBrief: creativeBrief.trim() || undefined,
             clientApiKey: clientGeminiKey.trim() || undefined,
           }),
         });
-        const json = (await res.json()) as {
-          composition?: BespokeAiComposition;
-          error?: string;
-        };
+        const rawText = await res.text();
+        let json: { composition?: BespokeAiComposition; error?: string } = {};
+        try {
+          json = JSON.parse(rawText) as {
+            composition?: BespokeAiComposition;
+            error?: string;
+          };
+        } catch {
+          throw new Error(
+            res.status === 413
+              ? "ขนาดไฟล์ที่ส่งให้ AI ใหญ่เกินไป กรุณาลดจำนวนภาพหรือใช้ไฟล์ที่เล็กลง"
+              : `เซิร์ฟเวอร์ตอบกลับผิดพลาด (${res.status})`
+          );
+        }
         if (!res.ok || !json.composition) {
           throw new Error(json.error || "ไม่สามารถสร้าง Bespoke AI Showreel ได้");
         }
