@@ -726,6 +726,61 @@ create policy "Creative AE and Executives can manage decks"
     or public.has_section_access('slides')
   );
 
+-- 7. Live Online Presence (last_seen_at + safe RPCs for team avatar stack)
+alter table public.profiles
+  add column if not exists last_seen_at timestamptz;
+
+create or replace function public.heartbeat_presence()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    return;
+  end if;
+  update public.profiles
+  set last_seen_at = now()
+  where id = auth.uid();
+end;
+$$;
+
+create or replace function public.get_online_members(within_seconds integer default 180)
+returns table (
+  id uuid,
+  full_name text,
+  role text,
+  department text,
+  avatar_url text,
+  last_seen_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    p.id,
+    p.full_name,
+    p.role,
+    p.department,
+    p.avatar_url,
+    p.last_seen_at
+  from public.profiles p
+  where auth.uid() is not null
+    and p.last_seen_at is not null
+    and p.last_seen_at >= now() - make_interval(secs => greatest(30, least(within_seconds, 900)))
+  order by p.last_seen_at desc
+  limit 30;
+$$;
+
+revoke all on function public.heartbeat_presence() from public;
+grant execute on function public.heartbeat_presence() to authenticated;
+
+revoke all on function public.get_online_members(integer) from public;
+grant execute on function public.get_online_members(integer) to authenticated;
+
 -- ============================================================================
 -- Example: Promote an existing user to Executive (run after creating user)
 -- update public.profiles

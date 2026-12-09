@@ -42,6 +42,7 @@ import { SubmitWorkView } from "@/components/SubmitWorkView";
 import { BrandStudioView } from "@/components/brand/BrandStudioView";
 import { MotionStudioView } from "@/components/motion/MotionStudioView";
 import { DepartmentWorkspaceView } from "@/components/workspace/DepartmentWorkspaceView";
+import { OnlinePresenceBar } from "@/components/OnlinePresenceBar";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
 import type { StatusCategory } from "@/config/notion.config";
 import { formatBangkokTime, toBangkokDateIso } from "@/lib/date";
@@ -596,6 +597,11 @@ export function DashboardClient({
                 </button>
               )}
             </div>
+
+            <OnlinePresenceBar
+              currentUser={currentUser}
+              accentColor={settings.accentColor}
+            />
 
             <button
               type="button"
