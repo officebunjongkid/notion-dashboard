@@ -31,6 +31,7 @@ import type {
   PublicClientApprovalView,
   SalesDealConvertedIds,
   SalesDealRecord,
+  SlideElement,
   SlideItem,
   SlideThemeId,
   UpdatePresentationDeckInput,
@@ -1567,6 +1568,81 @@ export async function submitPublicClientApproval(
 // 4. SLIDE STUDIO (PRESENTATION DECKS)
 // ============================================================================
 
+function normalizeSlideElements(raw: unknown): SlideElement[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  return raw
+    .filter((item) => item && typeof item === "object")
+    .map((item, idx) => {
+      const e = item as Record<string, unknown>;
+      const type =
+        e.type === "text" || e.type === "image" || e.type === "shape"
+          ? e.type
+          : "text";
+      const out: SlideElement = {
+        id: typeof e.id === "string" && e.id ? e.id : `el-${idx + 1}`,
+        type,
+        x: Number.isFinite(Number(e.x)) ? Number(e.x) : 0,
+        y: Number.isFinite(Number(e.y)) ? Number(e.y) : 0,
+        w: Number.isFinite(Number(e.w)) ? Number(e.w) : 20,
+        h: Number.isFinite(Number(e.h)) ? Number(e.h) : 20,
+      };
+      if (e.zIndex !== undefined && Number.isFinite(Number(e.zIndex))) {
+        out.zIndex = Number(e.zIndex);
+      }
+      if (e.opacity !== undefined && Number.isFinite(Number(e.opacity))) {
+        out.opacity = Number(e.opacity);
+      }
+      if (typeof e.text === "string") out.text = e.text;
+      if (typeof e.fontFamily === "string") out.fontFamily = e.fontFamily;
+      if (e.fontSize !== undefined && Number.isFinite(Number(e.fontSize))) {
+        out.fontSize = Number(e.fontSize);
+      }
+      if (e.fontWeight !== undefined && Number.isFinite(Number(e.fontWeight))) {
+        out.fontWeight = Number(e.fontWeight);
+      }
+      if (
+        e.textAlign === "left" ||
+        e.textAlign === "center" ||
+        e.textAlign === "right"
+      ) {
+        out.textAlign = e.textAlign;
+      }
+      if (e.lineHeight !== undefined && Number.isFinite(Number(e.lineHeight))) {
+        out.lineHeight = Number(e.lineHeight);
+      }
+      if (
+        e.letterSpacing !== undefined &&
+        Number.isFinite(Number(e.letterSpacing))
+      ) {
+        out.letterSpacing = Number(e.letterSpacing);
+      }
+      if (typeof e.color === "string") out.color = e.color;
+      if (typeof e.imageUrl === "string") out.imageUrl = e.imageUrl;
+      if (e.objectFit === "cover" || e.objectFit === "contain") {
+        out.objectFit = e.objectFit;
+      }
+      if (typeof e.bgColor === "string") out.bgColor = e.bgColor;
+      if (typeof e.borderColor === "string") out.borderColor = e.borderColor;
+      if (
+        e.borderWidth !== undefined &&
+        Number.isFinite(Number(e.borderWidth))
+      ) {
+        out.borderWidth = Number(e.borderWidth);
+      }
+      if (
+        e.borderRadius !== undefined &&
+        Number.isFinite(Number(e.borderRadius))
+      ) {
+        out.borderRadius = Number(e.borderRadius);
+      }
+      if (e.padding !== undefined && Number.isFinite(Number(e.padding))) {
+        out.padding = Number(e.padding);
+      }
+      if (typeof e.shadow === "boolean") out.shadow = e.shadow;
+      return out;
+    });
+}
+
 function normalizeSlides(raw: unknown): SlideItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((item, idx) => {
@@ -1574,6 +1650,7 @@ function normalizeSlides(raw: unknown): SlideItem[] {
       string,
       unknown
     >;
+    const elements = normalizeSlideElements(s.elements);
     return {
       id: typeof s.id === "string" && s.id ? s.id : `slide-${idx + 1}`,
       layout: (typeof s.layout === "string"
@@ -1595,6 +1672,10 @@ function normalizeSlides(raw: unknown): SlideItem[] {
         : [],
       highlightStat: String(s.highlightStat ?? ""),
       speakerNotes: String(s.speakerNotes ?? ""),
+      ...(typeof s.bgColor === "string" && s.bgColor
+        ? { bgColor: s.bgColor }
+        : {}),
+      ...(elements ? { elements } : {}),
     };
   });
 }
