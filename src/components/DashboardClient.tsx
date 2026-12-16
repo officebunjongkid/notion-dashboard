@@ -577,10 +577,10 @@ export function DashboardClient({
       )}
       {/* Left Pill Sidebar (Smooth Collapse Rail <-> Expanded Pill Nav) */}
       <aside
-        className={`sticky top-3.5 hidden h-[calc(100vh-1.75rem)] shrink-0 flex-col justify-between bento-card py-4 transition-[width,border-radius,padding] duration-300 ease-out md:flex ${
+        className={`sticky top-3.5 hidden h-[calc(100vh-1.75rem)] shrink-0 flex-col justify-between bento-card py-5 transition-[width,border-radius,padding] duration-300 ease-out md:flex ${
           sidebarCollapsed
             ? "w-[74px] items-center rounded-[37px] px-2.5"
-            : "w-[228px] rounded-[28px] px-3"
+            : "w-[232px] rounded-[28px] px-3.5"
         }`}
         style={{
           backgroundImage: `radial-gradient(120% 45% at 30% 0%, ${settings.accentColor}${resolvedDark ? "2E" : "1C"} 0%, transparent 72%)`,
@@ -589,7 +589,7 @@ export function DashboardClient({
         {/* Top Brand + Collapse/Expand Toggle */}
         <div
           className={`relative flex w-full items-center ${
-            sidebarCollapsed ? "flex-col gap-2.5" : "justify-between px-1"
+            sidebarCollapsed ? "flex-col gap-3" : "justify-between px-1"
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -637,23 +637,23 @@ export function DashboardClient({
           );
           return (
             <nav
-              className={`my-3 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
+              className={`mt-6 mb-4 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
                 sidebarCollapsed ? "items-center" : "pr-0.5"
               }`}
               aria-label="Main"
             >
               <div
-                className={`relative flex w-full flex-col gap-1.5 ${
+                className={`relative flex w-full flex-col gap-2.5 ${
                   sidebarCollapsed ? "items-center" : ""
                 }`}
               >
                 {activeMainIndex >= 0 && (
                   <div
                     aria-hidden="true"
-                    className={`bjk-sidebar-indicator pointer-events-none absolute top-0 z-0 h-11 bg-[#111316] shadow-md dark:bg-white ${
+                    className={`bjk-sidebar-indicator pointer-events-none absolute top-0 z-0 h-10 rounded-full bg-[#111316] shadow-md dark:bg-white ${
                       sidebarCollapsed
-                        ? "left-1/2 w-11 -ml-[22px] rounded-full"
-                        : "left-0 w-[calc(100%+12px)] rounded-l-full rounded-r-2xl"
+                        ? "left-1/2 w-10 -ml-5"
+                        : "left-0 w-full"
                     }`}
                     style={{
                       transform: `translateY(${activeMainIndex * 50}px)`,
@@ -674,21 +674,19 @@ export function DashboardClient({
                       onClick={() => setActiveTab(item.id)}
                       title={item.label}
                       aria-label={item.label}
-                      className={`group relative z-10 flex shrink-0 items-center transition-colors duration-200 ${
+                      className={`group relative z-10 flex shrink-0 items-center rounded-full transition-colors duration-200 ${
                         sidebarCollapsed
-                          ? "h-11 w-11 justify-center rounded-full"
-                          : isActive
-                          ? "h-11 w-[calc(100%+12px)] -mr-3 gap-3 rounded-l-full rounded-r-2xl pl-3.5 pr-5 text-left text-xs font-semibold"
-                          : "h-11 w-full gap-3 rounded-full px-3.5 text-left text-xs font-medium"
+                          ? "h-10 w-10 justify-center"
+                          : "h-10 w-full gap-3 px-4 text-left text-xs"
                       } ${
                         isActive
-                          ? "text-white dark:text-[#111316]"
-                          : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
+                          ? "font-semibold text-white dark:text-[#111316]"
+                          : "font-medium bg-slate-900/[0.025] text-slate-600 hover:bg-slate-900/[0.07] hover:text-slate-900 dark:bg-white/[0.035] dark:text-[#C8CCD4] dark:hover:bg-white/[0.1] dark:hover:text-white"
                       }`}
                     >
                       <Icon
                         key={isActive ? `${item.id}-active` : item.id}
-                        className={`h-[18px] w-[18px] shrink-0 ${
+                        className={`h-[17px] w-[17px] shrink-0 ${
                           isActive ? "bjk-icon-pop" : "transition-transform duration-200 group-hover:scale-110"
                         }`}
                       />
@@ -705,7 +703,7 @@ export function DashboardClient({
 
         {/* Bottom Utility Pills */}
         <div
-          className={`flex w-full flex-col gap-1.5 border-t border-slate-200/70 pt-3 dark:border-white/10 ${
+          className={`flex w-full flex-col gap-2 border-t border-slate-200/70 pt-4 dark:border-white/10 ${
             sidebarCollapsed ? "items-center" : ""
           }`}
         >
