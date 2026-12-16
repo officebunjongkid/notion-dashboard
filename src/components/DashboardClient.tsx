@@ -656,7 +656,7 @@ export function DashboardClient({
                         : "left-0 w-full"
                     }`}
                     style={{
-                      transform: `translateY(${activeMainIndex * 50}px)`,
+                      transform: `translateY(calc(${activeMainIndex} * 3.125rem))`,
                     }}
                   />
                 )}
