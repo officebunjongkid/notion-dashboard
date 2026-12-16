@@ -637,7 +637,7 @@ export function DashboardClient({
           );
           return (
             <nav
-              className={`mt-6 mb-4 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
+              className={`mt-11 mb-4 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
                 sidebarCollapsed ? "items-center" : "pr-0.5"
               }`}
               aria-label="Main"
