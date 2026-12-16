@@ -24,6 +24,7 @@
 }
 
 html {
+  font-size: 14.5px;
   scrollbar-gutter: stable;
   overflow-y: scroll;
   color-scheme: light;
@@ -115,25 +116,31 @@ h1,
   font-weight: 600;
 }
 
-/* Comfortable Thai readability & line spacing across dense UI controls */
+/* Minimal modern typography scale & crisp heading tracking */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.015em;
+}
+
 .text-\[10px\] {
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.text-\[11px\] {
   font-size: 11px;
   line-height: 1.5;
 }
 
-.text-\[11px\] {
-  font-size: 12px;
-  line-height: 1.55;
-}
-
 .text-xs {
-  font-size: 0.8125rem;
-  line-height: 1.55;
+  font-size: 0.78rem;
+  line-height: 1.5;
 }
 
 .text-sm {
   font-size: 0.875rem;
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
 .bento-canvas {
