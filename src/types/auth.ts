@@ -14,6 +14,7 @@ export type SectionKey =
   | "approvals"
   | "slides"
   | "brand_kit"
+  | "video_studio"
   | "dept_accounting"
   | "dept_creative"
   | "dept_ae"
@@ -26,6 +27,7 @@ export const ALL_SECTION_KEYS: readonly SectionKey[] = [
   "approvals",
   "slides",
   "brand_kit",
+  "video_studio",
   "dept_accounting",
   "dept_creative",
   "dept_ae",
@@ -65,6 +67,11 @@ export const SECTION_META: Record<
     label: "Brand Kit & Motion",
     shortLabel: "Brand",
     defaultNote: "ผู้บริหาร, ครีเอทีฟ และกราฟิก เข้าถึงได้โดยอัตโนมัติ",
+  },
+  video_studio: {
+    label: "Video Studio",
+    shortLabel: "Video",
+    defaultNote: "ผู้บริหาร, ครีเอทีฟ, กราฟิก และ AE เข้าถึงได้โดยอัตโนมัติ",
   },
   dept_accounting: {
     label: "โซนแผนกบัญชี",

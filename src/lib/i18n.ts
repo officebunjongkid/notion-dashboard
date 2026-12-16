@@ -15,6 +15,7 @@ export const MESSAGES = {
       slides: "Slide Studio",
       brand: "Brand Kit",
       motion: "Brand Motion",
+      video: "Video Studio",
       settings: "ตั้งค่า",
     },
     header: {
@@ -158,6 +159,7 @@ export const MESSAGES = {
       slides: "Slide Studio",
       brand: "Brand Kit",
       motion: "Brand Motion",
+      video: "Video Studio",
       settings: "Settings",
     },
     header: {

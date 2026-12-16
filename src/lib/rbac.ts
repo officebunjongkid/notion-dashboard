@@ -48,6 +48,12 @@ export function hasDefaultSectionAccess(
       return department === "creative" || department === "ae";
     case "brand_kit":
       return department === "creative" || department === "graphic";
+    case "video_studio":
+      return (
+        department === "creative" ||
+        department === "graphic" ||
+        department === "ae"
+      );
     case "dept_accounting":
       return department === "accounting";
     case "dept_creative":
@@ -155,6 +161,10 @@ export function canAccessSlideStudio(
 
 export function canAccessBrandTools(user: AppUser | null | undefined): boolean {
   return hasSectionAccess(user, "brand_kit");
+}
+
+export function canAccessVideoStudio(user: AppUser | null | undefined): boolean {
+  return hasSectionAccess(user, "video_studio");
 }
 
 export function getAllowedWorkspaceDepartments(

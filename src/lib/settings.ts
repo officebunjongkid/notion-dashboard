@@ -17,6 +17,7 @@ export type NavTab =
   | "slides"
   | "brand"
   | "motion"
+  | "video"
   | "settings";
 
 export interface AdvancedThemeSettings {

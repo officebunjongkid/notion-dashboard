@@ -856,6 +856,7 @@ export function SettingsView({
                   <option value="hub">{nav.hub}</option>
                   <option value="slides">{nav.slides}</option>
                   <option value="brand">{nav.brand}</option>
+                  <option value="video">{nav.video}</option>
                 </select>
               </div>
 

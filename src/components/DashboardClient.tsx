@@ -7,6 +7,7 @@ import {
   Bell,
   BookOpen,
   Briefcase,
+  Clapperboard,
   Download,
   Film,
   FolderKanban,
@@ -41,6 +42,7 @@ import { SlideStudioView } from "@/components/slides/SlideStudioView";
 import { SubmitWorkView } from "@/components/SubmitWorkView";
 import { BrandStudioView } from "@/components/brand/BrandStudioView";
 import { MotionStudioView } from "@/components/motion/MotionStudioView";
+import { VideoStudioView } from "@/components/video/VideoStudioView";
 import { DepartmentWorkspaceView } from "@/components/workspace/DepartmentWorkspaceView";
 import { OnlinePresenceBar } from "@/components/OnlinePresenceBar";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
@@ -50,6 +52,7 @@ import { getDict } from "@/lib/i18n";
 import {
   canAccessBrandTools,
   canAccessSlideStudio,
+  canAccessVideoStudio,
   canViewExecutiveStats,
 } from "@/lib/rbac";
 import {
@@ -325,6 +328,7 @@ export function DashboardClient({
   const dict = getDict(settings.locale);
   const canAccessStudios = canAccessBrandTools(currentUser);
   const canUseSlides = canAccessSlideStudio(currentUser);
+  const canUseVideoStudio = canAccessVideoStudio(currentUser);
   const canUseExecutive = canViewExecutiveStats(currentUser);
 
   const navItems: Array<{ id: NavTab; label: string; icon: typeof Home }> =
@@ -359,9 +363,18 @@ export function DashboardClient({
               { id: "motion" as NavTab, label: dict.nav.motion, icon: Film },
             ]
           : []),
+        ...(canUseVideoStudio
+          ? [
+              {
+                id: "video" as NavTab,
+                label: dict.nav.video,
+                icon: Clapperboard,
+              },
+            ]
+          : []),
         { id: "settings", label: dict.nav.settings, icon: Settings },
       ],
-      [canAccessStudios, canUseExecutive, canUseSlides, dict]
+      [canAccessStudios, canUseExecutive, canUseSlides, canUseVideoStudio, dict]
     );
 
   const departmentOptions = useMemo(() => {
@@ -1173,6 +1186,25 @@ export function DashboardClient({
               </div>
             )}
             <MotionStudioView locale={settings.locale} />
+          </div>
+        )}
+
+        {/* VIDEO STUDIO (kept mounted when authorized to preserve local media & timeline) */}
+        {canUseVideoStudio && (
+          <div className={activeTab === "video" ? "block space-y-3" : "hidden"}>
+            {currentUser.role === "executive" && (
+              <div className="flex justify-end">
+                <SectionAccessButton
+                  section="video_studio"
+                  currentUser={currentUser}
+                />
+              </div>
+            )}
+            <VideoStudioView
+              projects={data.projects}
+              accentColor={settings.accentColor}
+              isActive={activeTab === "video"}
+            />
           </div>
         )}
 
