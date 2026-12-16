@@ -7,6 +7,8 @@ import {
   Bell,
   BookOpen,
   Briefcase,
+  ChevronLeft,
+  ChevronRight,
   Clapperboard,
   Download,
   Film,
@@ -142,6 +144,18 @@ export function DashboardClient({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
+  function toggleSidebar() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("bjk_sidebar_collapsed_v1", next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | StatusCategory>(
     "all"
@@ -186,6 +200,13 @@ export function DashboardClient({
         : fallbackTab;
     setActiveTab(resolvedTab);
     setBgImage(loadBgImage());
+    try {
+      if (window.localStorage.getItem("bjk_sidebar_collapsed_v1") === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
@@ -554,41 +575,64 @@ export function DashboardClient({
           />
         </div>
       )}
-      {/* Left Sidebar (Labeled + Collapsible for non-tech staff clarity) */}
+      {/* Left Pill Sidebar (Smooth Collapse Rail <-> Expanded Pill Nav) */}
       <aside
-        className={`sticky top-3.5 hidden h-[calc(100vh-1.75rem)] shrink-0 flex-col justify-between rounded-[24px] bento-card py-4 transition-all md:flex ${
-          sidebarCollapsed ? "w-[68px] items-center px-2" : "w-[210px] px-3"
+        className={`sticky top-3.5 hidden h-[calc(100vh-1.75rem)] shrink-0 flex-col justify-between bento-card py-4 transition-[width,border-radius,padding] duration-300 ease-out md:flex ${
+          sidebarCollapsed
+            ? "w-[74px] items-center rounded-[37px] px-2.5"
+            : "w-[228px] rounded-[28px] px-3"
         }`}
+        style={{
+          backgroundImage: `radial-gradient(120% 45% at 30% 0%, ${settings.accentColor}${resolvedDark ? "2E" : "1C"} 0%, transparent 72%)`,
+        }}
       >
-        <div className={`flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between px-1"}`}>
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            title={sidebarCollapsed ? "ขยายแถบเมนู" : "ย่อแถบเมนู"}
-            className="flex items-center gap-2.5 text-left"
-          >
+        {/* Top Brand + Collapse/Expand Toggle */}
+        <div
+          className={`relative flex w-full items-center ${
+            sidebarCollapsed ? "flex-col gap-2.5" : "justify-between px-1"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo-icon.png"
               alt={appTitle}
-              className="h-9 w-9 shrink-0 rounded-full object-cover shadow-sm"
+              className="h-10 w-10 shrink-0 rounded-full object-cover shadow-md ring-2 ring-slate-900/10 dark:ring-white/20"
             />
             {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
-                  {appTitle}
-                </p>
-                <p className="text-[10px] text-slate-400 dark:text-[#8E929B]">
-                  คลิกโลโก้เพื่อย่อเมนู
-                </p>
-              </div>
+              <p className="truncate text-xs font-semibold tracking-tight text-slate-900 dark:text-[#F5F6F8]">
+                {appTitle}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={
+              sidebarCollapsed
+                ? settings.locale === "th"
+                  ? "ขยายแถบเมนู"
+                  : "Expand sidebar"
+                : settings.locale === "th"
+                ? "ย่อแถบเมนู"
+                : "Collapse sidebar"
+            }
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900/[0.06] text-slate-600 transition hover:bg-slate-900/[0.12] hover:text-slate-900 dark:bg-white/[0.12] dark:text-[#E2E4E9] dark:hover:bg-white/[0.22] dark:hover:text-white"
+          >
+            {sidebarCollapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" />
             )}
           </button>
         </div>
 
+        {/* Main Pill Navigation */}
         <nav
-          className={`my-3 flex flex-1 flex-col gap-1 overflow-y-auto ${
-            sidebarCollapsed ? "items-center" : ""
+          className={`my-3 flex w-full flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-visible ${
+            sidebarCollapsed ? "items-center" : "pr-0.5"
           }`}
           aria-label="Main"
         >
@@ -605,17 +649,19 @@ export function DashboardClient({
                   onClick={() => setActiveTab(item.id)}
                   title={item.label}
                   aria-label={item.label}
-                  className={`flex items-center rounded-xl transition ${
+                  className={`group relative flex shrink-0 items-center transition-all duration-200 ${
                     sidebarCollapsed
-                      ? "h-10 w-10 justify-center"
-                      : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+                      ? "h-11 w-11 justify-center rounded-full"
+                      : isActive
+                      ? "h-11 w-[calc(100%+12px)] -mr-3 gap-3 rounded-l-full rounded-r-2xl pl-3.5 pr-5 text-left text-xs font-semibold"
+                      : "h-11 w-full gap-3 rounded-full px-3.5 text-left text-xs font-medium"
                   } ${
                     isActive
-                      ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
+                      ? "bg-[#111316] text-white shadow-md dark:bg-white dark:text-[#111316]"
+                      : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
                   }`}
                 >
-                  <Icon className="h-[17px] w-[17px] shrink-0" />
+                  <Icon className="h-[18px] w-[18px] shrink-0" />
                   {!sidebarCollapsed && (
                     <span className="truncate">{item.label}</span>
                   )}
@@ -624,8 +670,9 @@ export function DashboardClient({
             })}
         </nav>
 
+        {/* Bottom Utility Pills */}
         <div
-          className={`flex flex-col gap-1 border-t border-slate-200/70 pt-2.5 dark:border-white/10 ${
+          className={`flex w-full flex-col gap-1.5 border-t border-slate-200/70 pt-3 dark:border-white/10 ${
             sidebarCollapsed ? "items-center" : ""
           }`}
         >
@@ -634,14 +681,14 @@ export function DashboardClient({
             onClick={() => setActiveTab("settings")}
             title={dict.nav.settings}
             aria-label={dict.nav.settings}
-            className={`flex items-center rounded-xl transition ${
+            className={`flex items-center rounded-full transition-all duration-200 ${
               sidebarCollapsed
-                ? "h-9 w-9 justify-center"
-                : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+                ? "h-10 w-10 justify-center"
+                : "h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
             } ${
               activeTab === "settings"
-                ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
+                ? "bg-[#111316] text-white shadow-md dark:bg-white dark:text-[#111316]"
+                : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
             }`}
           >
             <Settings className="h-4 w-4 shrink-0" />
@@ -654,10 +701,10 @@ export function DashboardClient({
             disabled={refreshing}
             title={dict.header.refresh}
             aria-label={dict.header.refresh}
-            className={`flex items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-white ${
+            className={`flex items-center rounded-full bg-slate-900/[0.035] text-slate-600 transition hover:bg-slate-900/[0.08] hover:text-slate-900 disabled:opacity-50 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white ${
               sidebarCollapsed
-                ? "h-9 w-9 justify-center"
-                : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+                ? "h-10 w-10 justify-center"
+                : "h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
             }`}
           >
             <RefreshCw
@@ -672,10 +719,10 @@ export function DashboardClient({
             disabled={loggingOut}
             title={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
             aria-label={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
-            className={`flex items-center rounded-xl text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:text-[#8E929B] dark:hover:bg-rose-500/15 dark:hover:text-rose-400 ${
+            className={`flex items-center rounded-full bg-slate-900/[0.035] text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-500 disabled:opacity-50 dark:bg-white/[0.055] dark:text-[#8E929B] dark:hover:bg-rose-500/15 dark:hover:text-rose-400 ${
               sidebarCollapsed
-                ? "h-9 w-9 justify-center"
-                : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+                ? "h-10 w-10 justify-center"
+                : "h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
             }`}
           >
             <LogOut className="h-4 w-4 shrink-0" />
