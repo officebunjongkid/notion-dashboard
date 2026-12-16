@@ -629,46 +629,79 @@ export function DashboardClient({
           </button>
         </div>
 
-        {/* Main Pill Navigation */}
-        <nav
-          className={`my-3 flex w-full flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-visible ${
-            sidebarCollapsed ? "items-center" : "pr-0.5"
-          }`}
-          aria-label="Main"
-        >
-          {navItems
-            .filter((item) => item.id !== "settings")
-            .map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                item.id === "overview" ? isOverviewGroup : activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  title={item.label}
-                  aria-label={item.label}
-                  className={`group relative flex shrink-0 items-center transition-all duration-200 ${
-                    sidebarCollapsed
-                      ? "h-11 w-11 justify-center rounded-full"
-                      : isActive
-                      ? "h-11 w-[calc(100%+12px)] -mr-3 gap-3 rounded-l-full rounded-r-2xl pl-3.5 pr-5 text-left text-xs font-semibold"
-                      : "h-11 w-full gap-3 rounded-full px-3.5 text-left text-xs font-medium"
-                  } ${
-                    isActive
-                      ? "bg-[#111316] text-white shadow-md dark:bg-white dark:text-[#111316]"
-                      : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
-                  {!sidebarCollapsed && (
-                    <span className="truncate">{item.label}</span>
-                  )}
-                </button>
-              );
-            })}
-        </nav>
+        {/* Main Pill Navigation with Liquid-Spring Sliding Indicator */}
+        {(() => {
+          const mainNavItems = navItems.filter((item) => item.id !== "settings");
+          const activeMainIndex = mainNavItems.findIndex((item) =>
+            item.id === "overview" ? isOverviewGroup : activeTab === item.id
+          );
+          return (
+            <nav
+              className={`my-3 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
+                sidebarCollapsed ? "items-center" : "pr-0.5"
+              }`}
+              aria-label="Main"
+            >
+              <div
+                className={`relative flex w-full flex-col gap-1.5 ${
+                  sidebarCollapsed ? "items-center" : ""
+                }`}
+              >
+                {activeMainIndex >= 0 && (
+                  <div
+                    aria-hidden="true"
+                    className={`bjk-sidebar-indicator pointer-events-none absolute top-0 z-0 h-11 bg-[#111316] shadow-md dark:bg-white ${
+                      sidebarCollapsed
+                        ? "left-1/2 w-11 -ml-[22px] rounded-full"
+                        : "left-0 w-[calc(100%+12px)] rounded-l-full rounded-r-2xl"
+                    }`}
+                    style={{
+                      transform: `translateY(${activeMainIndex * 50}px)`,
+                    }}
+                  />
+                )}
+
+                {mainNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    item.id === "overview"
+                      ? isOverviewGroup
+                      : activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      title={item.label}
+                      aria-label={item.label}
+                      className={`group relative z-10 flex shrink-0 items-center transition-colors duration-200 ${
+                        sidebarCollapsed
+                          ? "h-11 w-11 justify-center rounded-full"
+                          : isActive
+                          ? "h-11 w-[calc(100%+12px)] -mr-3 gap-3 rounded-l-full rounded-r-2xl pl-3.5 pr-5 text-left text-xs font-semibold"
+                          : "h-11 w-full gap-3 rounded-full px-3.5 text-left text-xs font-medium"
+                      } ${
+                        isActive
+                          ? "text-white dark:text-[#111316]"
+                          : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
+                      }`}
+                    >
+                      <Icon
+                        key={isActive ? `${item.id}-active` : item.id}
+                        className={`h-[18px] w-[18px] shrink-0 ${
+                          isActive ? "bjk-icon-pop" : "transition-transform duration-200 group-hover:scale-110"
+                        }`}
+                      />
+                      {!sidebarCollapsed && (
+                        <span className="truncate">{item.label}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          );
+        })()}
 
         {/* Bottom Utility Pills */}
         <div
@@ -1299,21 +1332,23 @@ export function DashboardClient({
 
         {/* SUBMIT WORK */}
         {activeTab === "submit" && (
-          <SubmitWorkView
-            currentUser={currentUser}
-            tasks={data.tasks}
-            team={data.team}
-            todayIso={todayIso}
-            locale={settings.locale}
-            accentColor={settings.accentColor}
-            density={settings.density}
-            onSubmitted={handleRefresh}
-          />
+          <div className="bjk-view-enter">
+            <SubmitWorkView
+              currentUser={currentUser}
+              tasks={data.tasks}
+              team={data.team}
+              todayIso={todayIso}
+              locale={settings.locale}
+              accentColor={settings.accentColor}
+              density={settings.density}
+              onSubmitted={handleRefresh}
+            />
+          </div>
         )}
 
         {/* BRAND KIT STUDIO (kept mounted for Graphic/Creative/Executive/Granted) */}
         {canAccessStudios && (
-          <div className={activeTab === "brand" ? "block space-y-3" : "hidden"}>
+          <div className={activeTab === "brand" ? "bjk-view-enter block space-y-3" : "hidden"}>
             {currentUser.role === "executive" && (
               <div className="flex justify-end">
                 <SectionAccessButton section="brand_kit" currentUser={currentUser} />
@@ -1329,7 +1364,7 @@ export function DashboardClient({
 
         {/* STANDALONE BRAND MOTION STUDIO */}
         {canAccessStudios && activeTab === "motion" && (
-          <div className="space-y-3">
+          <div className="bjk-view-enter space-y-3">
             {currentUser.role === "executive" && (
               <div className="flex justify-end">
                 <SectionAccessButton section="brand_kit" currentUser={currentUser} />
@@ -1341,7 +1376,7 @@ export function DashboardClient({
 
         {/* VIDEO STUDIO (kept mounted when authorized to preserve local media & timeline) */}
         {canUseVideoStudio && (
-          <div className={activeTab === "video" ? "block space-y-3" : "hidden"}>
+          <div className={activeTab === "video" ? "bjk-view-enter block space-y-3" : "hidden"}>
             {currentUser.role === "executive" && (
               <div className="flex justify-end">
                 <SectionAccessButton
@@ -1360,17 +1395,19 @@ export function DashboardClient({
 
         {/* SETTINGS */}
         {activeTab === "settings" && (
-          <SettingsView
-            currentUser={currentUser}
-            settings={settings}
-            data={data}
-            filteredTasks={filteredTasks}
-            bgImage={bgImage}
-            onUpdate={updateSettings}
-            onBgImageChange={handleBgImageChange}
-            onAvatarChange={setUserAvatarUrl}
-            onReset={resetSettings}
-          />
+          <div className="bjk-view-enter">
+            <SettingsView
+              currentUser={currentUser}
+              settings={settings}
+              data={data}
+              filteredTasks={filteredTasks}
+              bgImage={bgImage}
+              onUpdate={updateSettings}
+              onBgImageChange={handleBgImageChange}
+              onAvatarChange={setUserAvatarUrl}
+              onReset={resetSettings}
+            />
+          </div>
         )}
       </main>
     </div>
