@@ -28,6 +28,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const body = (await request.json()) as {
       action?: "reset_pending";
       nextRound?: number;
+      deliverableUrl?: string;
+      previewNote?: string;
     };
 
     if (body.action !== "reset_pending") {
@@ -37,7 +39,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const approval = await resetClientApprovalToPending(
       auth.user,
       id,
-      typeof body.nextRound === "number" ? body.nextRound : undefined
+      typeof body.nextRound === "number" ? body.nextRound : undefined,
+      {
+        deliverableUrl:
+          typeof body.deliverableUrl === "string"
+            ? body.deliverableUrl
+            : undefined,
+        previewNote:
+          typeof body.previewNote === "string" ? body.previewNote : undefined,
+      }
     );
     if (!approval) {
       return NextResponse.json(

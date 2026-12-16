@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { toBangkokDateIso } from "@/lib/date";
 import {
@@ -7,7 +8,9 @@ import {
   canViewExecutiveStats,
 } from "@/lib/rbac";
 import {
+  createSupabaseAdminClient,
   createSupabaseServerClient,
+  isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import type { AppUser, Department } from "@/types/auth";
@@ -27,7 +30,9 @@ interface LocalPhase2Store {
   departmentItems: DepartmentItemRecord[];
 }
 
-const LOCAL_STORE_PATH = path.join(process.cwd(), "data", "phase2.local.json");
+const LOCAL_STORE_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), "bunjongkid-os", "phase2.local.json")
+  : path.join(process.cwd(), "data", "phase2.local.json");
 
 function useLiveSupabase(user: AppUser): boolean {
   return isSupabaseConfigured() && !user.isDemo;
@@ -535,16 +540,20 @@ export async function getDepartmentItemById(
 
 export async function createDepartmentItem(
   user: AppUser,
-  input: CreateDepartmentItemInput
+  input: CreateDepartmentItemInput,
+  options?: { bypassDepartmentRls?: boolean }
 ): Promise<DepartmentItemRecord> {
-  if (!canAccessDepartmentZone(user, input.department)) {
+  if (!options?.bypassDepartmentRls && !canAccessDepartmentZone(user, input.department)) {
     throw new Error("FORBIDDEN_DEPARTMENT");
   }
 
   const nowIso = new Date().toISOString();
 
   if (useLiveSupabase(user)) {
-    const supabase = await createSupabaseServerClient();
+    const supabase =
+      options?.bypassDepartmentRls && isSupabaseAdminConfigured()
+        ? createSupabaseAdminClient()
+        : await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("department_items")
       .insert({
@@ -709,7 +718,11 @@ export async function handoffDepartmentItem(
   const nowIso = new Date().toISOString();
 
   if (useLiveSupabase(actor)) {
-    const supabase = await createSupabaseServerClient();
+    const isCrossDept = target.department !== existing.department;
+    const supabase =
+      isCrossDept && isSupabaseAdminConfigured()
+        ? createSupabaseAdminClient()
+        : await createSupabaseServerClient();
     const { data: createdRow, error: insertErr } = await supabase
       .from("department_items")
       .insert({

@@ -253,6 +253,20 @@ export function ExecutiveCommandCenter({
 
   return (
     <div className="space-y-4">
+      {finance?.source === "demo" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+          <span>
+            <strong>ข้อมูลการเงินตัวอย่าง (Demo):</strong> ตัวเลขบิลค้างชำระ (AR) และรายจ่ายด้านล่างยังเป็นข้อมูลจำลอง — นำเข้าไฟล์ CSV จาก FlowAccount เพื่อดูยอดจริง
+          </span>
+          <button
+            type="button"
+            onClick={() => onJump({ pillar: "finance_hub", sub: "finance" })}
+            className="shrink-0 rounded-full bg-amber-500 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-600"
+          >
+            นำเข้า CSV การเงิน
+          </button>
+        </div>
+      )}
       {/* 5 Benchmarked Agency Health Scorecards */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {/* 1. Project Gross Margin */}

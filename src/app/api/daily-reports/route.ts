@@ -79,7 +79,10 @@ export async function POST(request: NextRequest) {
         projectTitle: item.projectTitle?.trim() || null,
         taskTitle: item.taskTitle?.trim() || null,
         summary,
-        submissionUrl: item.submissionUrl?.trim() || null,
+        submissionUrl:
+          item.submissionUrl && /^https?:\/\//i.test(item.submissionUrl.trim())
+            ? item.submissionUrl.trim()
+            : null,
         tomorrowPlan: item.tomorrowPlan?.trim() || null,
         lineSent: Boolean(item.lineSent),
         status: normalizeStatus(item.status),

@@ -446,6 +446,10 @@ export function BrandStudioView({
         blob,
         `${slugifyName(project.brandName)}-brand-presentation.pdf`
       );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "สร้างไฟล์ PDF Presentation ไม่สำเร็จ"
+      );
     } finally {
       setExporting(false);
       setExportProgress(null);
@@ -468,6 +472,10 @@ export function BrandStudioView({
         blob,
         `${slugifyName(project.brandName)}-logo-print-sheet.pdf`
       );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "สร้างไฟล์ Print Logo Sheet ไม่สำเร็จ"
+      );
     } finally {
       setExporting(false);
       setExportProgress(null);
@@ -488,6 +496,10 @@ export function BrandStudioView({
       triggerDownload(
         zipBlob,
         `${slugifyName(project.brandName)}-brand-kit.zip`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "สร้างไฟล์ Brand Kit ZIP ไม่สำเร็จ"
       );
     } finally {
       setExporting(false);
@@ -535,11 +547,20 @@ export function BrandStudioView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project, id: savedKitId ?? undefined }),
       });
-      const json = (await res.json()) as { id?: string; url?: string; error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        url?: string;
+        error?: string;
+      };
       if (res.ok && json.id) {
         setSavedKitId(json.id);
         if (json.url) setShareUrl(`${window.location.origin}${json.url}`);
         void fetchRecentKits();
+      } else {
+        setErrorMsg(
+          json.error ||
+            "บันทึกขึ้นเซิร์ฟเวอร์ไม่สำเร็จ (ดาวน์โหลดไฟล์ .brandkit.json เก็บไว้ในเครื่องให้แล้ว)"
+        );
       }
 
       const filePayload = JSON.stringify(

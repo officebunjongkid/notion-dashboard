@@ -227,7 +227,14 @@ drop policy if exists "Executives or owners can update leave requests" on public
 create policy "Executives or owners can update leave requests"
   on public.leave_requests
   for update
-  using (public.is_executive() or auth.uid() = user_id);
+  using (public.is_executive() or auth.uid() = user_id)
+  with check (
+    public.is_executive()
+    or (
+      auth.uid() = user_id
+      and status = (select l.status from public.leave_requests l where l.id = leave_requests.id)
+    )
+  );
 
 drop policy if exists "Executives or owners can delete leave requests" on public.leave_requests;
 create policy "Executives or owners can delete leave requests"
@@ -426,12 +433,21 @@ set search_path = public
 as $$
 declare
   rec public.client_approvals%rowtype;
+  prev_status text;
   now_ts timestamptz := now();
   next_item_status text;
   existing_item public.department_items%rowtype;
 begin
   if p_decision not in ('approved', 'changes_requested') then
     raise exception 'Invalid decision';
+  end if;
+
+  select status into prev_status from public.client_approvals where token = p_token;
+  if not found then
+    return null;
+  end if;
+  if prev_status <> 'pending' then
+    raise exception 'ALREADY_RESPONDED';
   end if;
 
   update public.client_approvals
@@ -441,7 +457,7 @@ begin
     client_reviewer_name = coalesce(nullif(trim(p_reviewer_name), ''), client_reviewer_name),
     responded_at = now_ts,
     updated_at = now_ts
-  where token = p_token
+  where token = p_token and status = 'pending'
   returning * into rec;
 
   if not found then
@@ -587,7 +603,7 @@ as $$
   );
 $$;
 
--- Prevent non-executives from self-modifying allowed_sections
+-- Prevent non-executives from self-modifying role, department, or allowed_sections
 drop policy if exists "Users can update own basic profile" on public.profiles;
 create policy "Users can update own basic profile"
   on public.profiles
@@ -596,6 +612,7 @@ create policy "Users can update own basic profile"
   with check (
     auth.uid() = id
     and role = (select p.role from public.profiles p where p.id = auth.uid())
+    and department = (select p.department from public.profiles p where p.id = auth.uid())
     and allowed_sections = (select p.allowed_sections from public.profiles p where p.id = auth.uid())
   );
 

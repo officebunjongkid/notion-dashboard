@@ -400,11 +400,23 @@ export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
   const monthBuckets = new Map<string, { label: string; revenue: number }>();
   for (const inv of invoices) {
     if (inv.status === "draft") continue;
-    const match = inv.issueDate.match(/^(\d{4})-(\d{2})/);
-    if (!match) continue;
-    const key = `${match[1]}-${match[2]}`;
-    const monthIdx = Math.max(0, Math.min(11, Number(match[2]) - 1));
-    const label = `${THAI_MONTHS[monthIdx]} ${match[1].slice(2)}`;
+    let year: number | null = null;
+    let month: number | null = null;
+    const isoMatch = inv.issueDate.match(/^(\d{4})[-/](\d{1,2})/);
+    const dmyMatch = inv.issueDate.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+    if (isoMatch) {
+      year = Number(isoMatch[1]);
+      month = Number(isoMatch[2]);
+    } else if (dmyMatch) {
+      month = Number(dmyMatch[2]);
+      year = Number(dmyMatch[3]);
+    }
+    if (!year || !month || month < 1 || month > 12) continue;
+    if (year > 2400) year -= 543; // Convert Buddhist Era (พ.ศ.) to CE
+    const mm = String(month).padStart(2, "0");
+    const key = `${year}-${mm}`;
+    const monthIdx = Math.max(0, Math.min(11, month - 1));
+    const label = `${THAI_MONTHS[monthIdx]} ${String(year).slice(2)}`;
     const prev = monthBuckets.get(key) ?? { label, revenue: 0 };
     prev.revenue += inv.total;
     monthBuckets.set(key, prev);

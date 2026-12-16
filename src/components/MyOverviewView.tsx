@@ -113,17 +113,27 @@ export function MyOverviewView({
   const [period, setPeriod] = useState<Period>("week");
   const isTh = locale === "th";
 
-  const matchKey = (currentUser.notionName || currentUser.fullName || "")
-    .trim()
-    .toLowerCase();
+  const matchKeys = useMemo(() => {
+    const keys = new Set<string>();
+    const add = (v?: string | null) => {
+      const cleaned = (v || "").trim().toLowerCase();
+      if (!cleaned) return;
+      keys.add(cleaned);
+      const beforeParen = cleaned.split("(")[0].trim();
+      if (beforeParen.length >= 2) keys.add(beforeParen);
+    };
+    add(currentUser.notionName);
+    add(currentUser.fullName);
+    return keys;
+  }, [currentUser.notionName, currentUser.fullName]);
 
   // Match tasks assigned to this user
   const myAllTasks = useMemo(() => {
-    if (!matchKey) return [];
+    if (matchKeys.size === 0) return [];
     return tasks.filter((t) =>
-      t.assignees.some((a) => a.trim().toLowerCase() === matchKey)
+      t.assignees.some((a) => matchKeys.has(a.trim().toLowerCase()))
     );
-  }, [tasks, matchKey]);
+  }, [tasks, matchKeys]);
 
   const range = useMemo(
     () => getPeriodRange(todayIso, period),
@@ -238,9 +248,9 @@ export function MyOverviewView({
     return projects.filter(
       (p) =>
         myProjectIds.has(p.id) ||
-        p.pms.some((pm) => pm.trim().toLowerCase() === matchKey)
+        p.pms.some((pm) => matchKeys.has(pm.trim().toLowerCase()))
     );
-  }, [projects, myAllTasks, matchKey]);
+  }, [projects, myAllTasks, matchKeys]);
 
   const upcomingOpenTasks = useMemo(() => {
     return periodTasks
@@ -261,16 +271,25 @@ export function MyOverviewView({
       {/* Personal Header + Period Selector */}
       <div className="flex flex-col gap-3 rounded-[22px] bento-card p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
-          <div
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm"
-            style={{ backgroundColor: accentColor }}
-          >
-            {currentUser.role === "executive" ? (
-              <ShieldCheck className="h-6 w-6" />
-            ) : (
-              <User className="h-6 w-6" />
-            )}
-          </div>
+          {currentUser.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={currentUser.avatarUrl}
+              alt={currentUser.fullName}
+              className="h-12 w-12 shrink-0 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200 dark:ring-white/15"
+            />
+          ) : (
+            <div
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm"
+              style={{ backgroundColor: accentColor }}
+            >
+              {currentUser.role === "executive" ? (
+                <ShieldCheck className="h-6 w-6" />
+              ) : (
+                <User className="h-6 w-6" />
+              )}
+            </div>
+          )}
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-[#F5F6F8]">
@@ -536,14 +555,36 @@ export function MyOverviewView({
                         {formatShortDate(task.dueDate)}
                       </span>
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                      <span>{task.status}</span>
-                      {task.projectTitles[0] && (
-                        <>
-                          <span>•</span>
-                          <span className="truncate">{task.projectTitles[0]}</span>
-                        </>
-                      )}
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span>{task.status}</span>
+                        {task.projectTitles[0] && (
+                          <>
+                            <span>•</span>
+                            <span className="truncate">{task.projectTitles[0]}</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {task.url && (
+                          <a
+                            href={task.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-300/70 dark:bg-white/10 dark:text-[#E2E4E9] dark:hover:bg-white/20"
+                          >
+                            Notion
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={onGoSubmit}
+                          className="rounded-full px-2 py-0.5 text-[10px] font-medium text-white hover:opacity-90"
+                          style={{ backgroundColor: accentColor }}
+                        >
+                          {isTh ? "ส่งงาน" : "Submit"}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

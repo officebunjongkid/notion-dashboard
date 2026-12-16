@@ -197,7 +197,15 @@ export function ExecutiveDashboardView({
     null
   );
   const [importedDataset, setImportedDataset] =
-    useState<FlowAccountDataset | null>(null);
+    useState<FlowAccountDataset | null>(() => {
+      if (typeof window === "undefined") return null;
+      try {
+        const raw = window.localStorage.getItem("bjk_flowaccount_csv_v1");
+        return raw ? (JSON.parse(raw) as FlowAccountDataset) : null;
+      } catch {
+        return null;
+      }
+    });
   const [importError, setImportError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -459,6 +467,11 @@ export function ExecutiveDashboardView({
       const text = await file.text();
       const parsed = parseFlowAccountCsv(text);
       setImportedDataset(parsed);
+      try {
+        window.localStorage.setItem("bjk_flowaccount_csv_v1", JSON.stringify(parsed));
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       setImportError(
         err instanceof Error ? err.message : "ไม่สามารถอ่านไฟล์ CSV ได้"

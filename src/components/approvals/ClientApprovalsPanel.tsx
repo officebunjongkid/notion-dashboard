@@ -52,6 +52,10 @@ export function ClientApprovalsPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [nextRoundItem, setNextRoundItem] = useState<ClientApprovalRecord | null>(null);
+  const [nextRoundUrl, setNextRoundUrl] = useState("");
+  const [nextRoundNote, setNextRoundNote] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   // Create form state
   const [showForm, setShowForm] = useState(false);
@@ -152,28 +156,57 @@ export function ClientApprovalsPanel({
     }
   }
 
-  async function handleNextRound(item: ClientApprovalRecord) {
-    const res = await fetch(`/api/approvals/${item.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "reset_pending",
-        nextRound: item.roundNumber + 1,
-      }),
-    });
-    const json = (await res.json()) as { approval?: ClientApprovalRecord };
-    if (res.ok && json.approval) {
+  function openNextRoundForm(item: ClientApprovalRecord) {
+    setNextRoundItem(item);
+    setNextRoundUrl(item.deliverableUrl || "");
+    setNextRoundNote(item.previewNote || "");
+    setError(null);
+  }
+
+  async function handleConfirmNextRound(item: ClientApprovalRecord) {
+    setBusyId(item.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/approvals/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reset_pending",
+          nextRound: item.roundNumber + 1,
+          deliverableUrl: nextRoundUrl.trim(),
+          previewNote: nextRoundNote.trim(),
+        }),
+      });
+      const json = (await res.json()) as { approval?: ClientApprovalRecord; error?: string };
+      if (!res.ok || !json.approval) {
+        throw new Error(json.error || "เปิดรอบตรวจงานถัดไปไม่สำเร็จ");
+      }
       setApprovals((prev) =>
         prev.map((a) => (a.id === json.approval!.id ? json.approval! : a))
       );
+      setNextRoundItem(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "เปิดรอบตรวจงานถัดไปไม่สำเร็จ");
+    } finally {
+      setBusyId(null);
     }
   }
 
   async function handleDelete(item: ClientApprovalRecord) {
     if (!window.confirm(`ลบลิงก์ตรวจงาน "${item.title}" ?`)) return;
-    const res = await fetch(`/api/approvals/${item.id}`, { method: "DELETE" });
-    if (res.ok) {
+    setBusyId(item.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/approvals/${item.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(json.error || "ลบลิงก์ตรวจงานไม่สำเร็จ");
+      }
       setApprovals((prev) => prev.filter((a) => a.id !== item.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ลบลิงก์ตรวจงานไม่สำเร็จ");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -463,14 +496,54 @@ export function ClientApprovalsPanel({
                 {item.status === "changes_requested" && (
                   <button
                     type="button"
-                    onClick={() => void handleNextRound(item)}
-                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-600 hover:bg-amber-500/25 dark:text-amber-300"
+                    disabled={busyId === item.id}
+                    onClick={() => openNextRoundForm(item)}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-600 hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-300"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    เปิดรอบที่ {item.roundNumber + 1}
+                    ส่งไฟล์รอบที่ {item.roundNumber + 1}
                   </button>
                 )}
               </div>
+
+              {nextRoundItem?.id === item.id && (
+                <div className="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    อัปเดตลิงก์ไฟล์สำหรับรอบที่ {item.roundNumber + 1}
+                  </p>
+                  <input
+                    type="url"
+                    value={nextRoundUrl}
+                    onChange={(e) => setNextRoundUrl(e.target.value)}
+                    placeholder="วางลิงก์ไฟล์ใหม่ (Google Drive / Figma / Frame.io)..."
+                    className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                  />
+                  <input
+                    type="text"
+                    value={nextRoundNote}
+                    onChange={(e) => setNextRoundNote(e.target.value)}
+                    placeholder="โน้ตสรุปจุดที่แก้แล้วให้ลูกค้าดู (ไม่บังคับ)"
+                    className="w-full rounded-xl bento-input px-3 py-2 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNextRoundItem(null)}
+                      className="rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleConfirmNextRound(item)}
+                      className="rounded-full bg-amber-500 px-3.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+                    >
+                      {busyId === item.id ? "กำลังเปิดรอบ..." : `ยืนยันเปิดรอบที่ ${item.roundNumber + 1}`}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}

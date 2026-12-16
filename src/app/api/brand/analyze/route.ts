@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-auth";
 
 interface AnalyzeApiRequest {
   brandName?: string;
@@ -10,6 +11,9 @@ interface AnalyzeApiRequest {
 }
 
 export async function POST(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   try {
     const body = (await req.json()) as AnalyzeApiRequest;
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -88,6 +92,7 @@ Return ONLY a valid JSON object matching this exact structure (no markdown):
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         contents: [
           {

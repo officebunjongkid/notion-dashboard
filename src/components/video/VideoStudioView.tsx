@@ -141,8 +141,22 @@ export function VideoStudioView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Pause-to-Edit inline tab settings & undo snapshot
-  const [autoOpenAiOnPause, setAutoOpenAiOnPause] = useState(true);
+  // Pause-to-Edit inline tab settings & undo snapshot (off by default so pausing doesn't jump tabs)
+  const [autoOpenAiOnPause, setAutoOpenAiOnPause] = useState(false);
+
+  // Warn before closing/refreshing tab when user has media or voiceovers in memory
+  useEffect(() => {
+    const hasUnsavedWork = scenes.some(
+      (s) => Boolean(s.mediaUrl) || Boolean(s.voiceAudioUrl)
+    );
+    if (!hasUnsavedWork) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [scenes]);
   const [aiUndoSnapshot, setAiUndoSnapshot] = useState<{
     scenes: VideoScene[];
     overlay: VideoOverlayConfig;
@@ -1702,7 +1716,7 @@ export function VideoStudioView({
           updateScene(id, { durationSec: nextDurationSec })
         }
         onSyncSceneToVoice={handleSyncSceneToVoice}
-        onOpenOverlayTab={() => setInspectorTab("voice")}
+        onOpenOverlayTab={() => setInspectorTab("brand")}
         onOpenVoiceTab={() => setInspectorTab("voice")}
         onOpenBgmTab={() => setInspectorTab("brand")}
       />

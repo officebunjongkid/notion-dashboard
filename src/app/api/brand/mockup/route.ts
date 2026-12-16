@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-auth";
 
 interface MockupApiRequest {
   prompt?: string;
@@ -12,6 +13,9 @@ interface MockupApiRequest {
 }
 
 export async function POST(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   try {
     const body = (await req.json()) as MockupApiRequest;
     const prompt = (body.prompt ?? "").trim();
@@ -82,6 +86,7 @@ export async function POST(req: NextRequest) {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(55_000),
         body: JSON.stringify({
           contents: [{ role: "user", parts }],
           generationConfig: {

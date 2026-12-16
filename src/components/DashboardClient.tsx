@@ -114,6 +114,15 @@ export function DashboardClient({
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function handleLogout() {
+    if (
+      !window.confirm(
+        settings.locale === "th"
+          ? "ต้องการออกจากระบบใช่หรือไม่?"
+          : "Are you sure you want to log out?"
+      )
+    ) {
+      return;
+    }
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -127,8 +136,11 @@ export function DashboardClient({
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
   const [bgImage, setBgImage] = useState<string | null>(null);
   const [resolvedDark, setResolvedDark] = useState(true);
-  const [activeTab, setActiveTab] = useState<NavTab>("overview");
+  const [activeTab, setActiveTab] = useState<NavTab>(
+    canViewExecutiveStats(currentUser) ? "executive" : "my_overview"
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | StatusCategory>(
@@ -145,7 +157,34 @@ export function DashboardClient({
   useEffect(() => {
     const loaded = loadSettings();
     setSettings(loaded);
-    setActiveTab(loaded.defaultTab);
+    const allowedIds = new Set<NavTab>([
+      "my_overview",
+      "overview",
+      "projects",
+      "tasks",
+      "team",
+      "submit",
+      "hub",
+      "settings",
+    ]);
+    if (canViewExecutiveStats(currentUser)) allowedIds.add("executive");
+    allowedIds.add("workspace");
+    if (canAccessSlideStudio(currentUser)) allowedIds.add("slides");
+    if (canAccessBrandTools(currentUser)) {
+      allowedIds.add("brand");
+      allowedIds.add("motion");
+    }
+    if (canAccessVideoStudio(currentUser)) allowedIds.add("video");
+    const fallbackTab: NavTab = canViewExecutiveStats(currentUser)
+      ? "executive"
+      : "my_overview";
+    const resolvedTab =
+      loaded.defaultTab && allowedIds.has(loaded.defaultTab)
+        ? loaded.defaultTab === "overview" && !canViewExecutiveStats(currentUser)
+          ? "my_overview"
+          : loaded.defaultTab
+        : fallbackTab;
+    setActiveTab(resolvedTab);
     setBgImage(loadBgImage());
 
     if ("serviceWorker" in navigator) {
@@ -515,17 +554,44 @@ export function DashboardClient({
           />
         </div>
       )}
-      {/* Left Icon-Only Sidebar Rail */}
-      <aside className="sticky top-3.5 hidden h-[calc(100vh-1.75rem)] w-[68px] shrink-0 flex-col items-center justify-between rounded-[24px] bento-card py-4 md:flex">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/logo-icon.png"
-          alt={appTitle}
-          title={appTitle}
-          className="h-10 w-10 rounded-full object-cover shadow-sm"
-        />
+      {/* Left Sidebar (Labeled + Collapsible for non-tech staff clarity) */}
+      <aside
+        className={`sticky top-3.5 hidden h-[calc(100vh-1.75rem)] shrink-0 flex-col justify-between rounded-[24px] bento-card py-4 transition-all md:flex ${
+          sidebarCollapsed ? "w-[68px] items-center px-2" : "w-[210px] px-3"
+        }`}
+      >
+        <div className={`flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between px-1"}`}>
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            title={sidebarCollapsed ? "ขยายแถบเมนู" : "ย่อแถบเมนู"}
+            className="flex items-center gap-2.5 text-left"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt={appTitle}
+              className="h-9 w-9 shrink-0 rounded-full object-cover shadow-sm"
+            />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                  {appTitle}
+                </p>
+                <p className="text-[10px] text-slate-400 dark:text-[#8E929B]">
+                  คลิกโลโก้เพื่อย่อเมนู
+                </p>
+              </div>
+            )}
+          </button>
+        </div>
 
-        <nav className="flex flex-col items-center gap-2.5" aria-label="Main">
+        <nav
+          className={`my-3 flex flex-1 flex-col gap-1 overflow-y-auto ${
+            sidebarCollapsed ? "items-center" : ""
+          }`}
+          aria-label="Main"
+        >
           {navItems
             .filter((item) => item.id !== "settings")
             .map((item) => {
@@ -539,31 +605,47 @@ export function DashboardClient({
                   onClick={() => setActiveTab(item.id)}
                   title={item.label}
                   aria-label={item.label}
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                  className={`flex items-center rounded-xl transition ${
+                    sidebarCollapsed
+                      ? "h-10 w-10 justify-center"
+                      : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+                  } ${
                     isActive
                       ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                      : "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
+                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
                   }`}
                 >
-                  <Icon className="h-[18px] w-[18px]" />
+                  <Icon className="h-[17px] w-[17px] shrink-0" />
+                  {!sidebarCollapsed && (
+                    <span className="truncate">{item.label}</span>
+                  )}
                 </button>
               );
             })}
         </nav>
 
-        <div className="flex flex-col items-center gap-2">
+        <div
+          className={`flex flex-col gap-1 border-t border-slate-200/70 pt-2.5 dark:border-white/10 ${
+            sidebarCollapsed ? "items-center" : ""
+          }`}
+        >
           <button
             type="button"
             onClick={() => setActiveTab("settings")}
             title={dict.nav.settings}
             aria-label={dict.nav.settings}
-            className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+            className={`flex items-center rounded-xl transition ${
+              sidebarCollapsed
+                ? "h-9 w-9 justify-center"
+                : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+            } ${
               activeTab === "settings"
                 ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                : "text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
             }`}
           >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span>{dict.nav.settings}</span>}
           </button>
 
           <button
@@ -572,11 +654,16 @@ export function DashboardClient({
             disabled={refreshing}
             title={dict.header.refresh}
             aria-label={dict.header.refresh}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-[#5E626B] dark:hover:bg-[#1A1C21] dark:hover:text-white"
+            className={`flex items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-white ${
+              sidebarCollapsed
+                ? "h-9 w-9 justify-center"
+                : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+            }`}
           >
             <RefreshCw
-              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              className={`h-4 w-4 shrink-0 ${refreshing ? "animate-spin" : ""}`}
             />
+            {!sidebarCollapsed && <span>{dict.header.refresh}</span>}
           </button>
 
           <button
@@ -585,9 +672,16 @@ export function DashboardClient({
             disabled={loggingOut}
             title={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
             aria-label={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:text-[#5E626B] dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+            className={`flex items-center rounded-xl text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-500 disabled:opacity-50 dark:text-[#8E929B] dark:hover:bg-rose-500/15 dark:hover:text-rose-400 ${
+              sidebarCollapsed
+                ? "h-9 w-9 justify-center"
+                : "w-full gap-2.5 px-3 py-2 text-left text-xs font-medium"
+            }`}
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && (
+              <span>{settings.locale === "th" ? "ออกจากระบบ" : "Log out"}</span>
+            )}
           </button>
         </div>
       </aside>
@@ -630,26 +724,28 @@ export function DashboardClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative min-w-[220px] flex-1 sm:w-72 sm:flex-initial">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#5E626B]" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={dict.header.searchPlaceholder}
-                className="w-full rounded-full bento-input py-2 pr-8 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-[#8E929B] dark:hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            {isOverviewGroup && (
+              <div className="relative min-w-[200px] flex-1 sm:w-64 sm:flex-initial">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#5E626B]" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={dict.header.searchPlaceholder}
+                  className="w-full rounded-full bento-input py-2 pr-8 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Clear search"
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-[#8E929B] dark:hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
 
             <OnlinePresenceBar
               currentUser={currentUser}
@@ -713,13 +809,20 @@ export function DashboardClient({
               onClick={() => {
                 setActiveTab("tasks");
                 setTaskScope("open");
+                setStatusFilter("all");
               }}
-              title={`${data.summary.overdueTasks} overdue`}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full bento-card text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
+              title={
+                settings.locale === "th"
+                  ? `งานเลยกำหนด ${data.summary.overdueTasks} รายการ — คลิกเพื่อดูรายการงาน`
+                  : `${data.summary.overdueTasks} overdue tasks`
+              }
+              className="relative flex h-9 items-center justify-center gap-1 rounded-full bento-card px-2.5 text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
             >
               <Bell className="h-4 w-4" />
               {settings.showOverdueBadge && data.summary.overdueTasks > 0 && (
-                <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[#EF4444] ring-2 ring-white dark:ring-[#131417]" />
+                <span className="rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                  {data.summary.overdueTasks}
+                </span>
               )}
             </button>
 
@@ -746,9 +849,9 @@ export function DashboardClient({
               onClick={() => setMobileMenuOpen(false)}
               aria-hidden="true"
             />
-            <aside className="relative z-10 flex h-full w-64 max-w-[80vw] flex-col justify-between rounded-r-[24px] bento-card p-4">
-              <div className="space-y-5">
-                <div className="flex items-center justify-between gap-2">
+            <aside className="relative z-10 flex h-full w-64 max-w-[80vw] flex-col justify-between overflow-hidden rounded-r-[24px] bento-card p-4">
+              <div className="flex min-h-0 flex-1 flex-col gap-4">
+                <div className="flex shrink-0 items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -775,7 +878,7 @@ export function DashboardClient({
                   </button>
                 </div>
 
-                <nav className="flex flex-col gap-1.5" aria-label="Mobile Main">
+                <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1" aria-label="Mobile Main">
                   {navItems.map((item) => {
                     const Icon = item.icon;
                     const isActive =

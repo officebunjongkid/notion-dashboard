@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-auth";
 import { listRecentBrandKits, saveBrandKit } from "@/lib/brand/storage";
 import type { BrandProject } from "@/lib/brand/types";
 
 const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
 export async function GET() {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   const kits = await listRecentBrandKits(20);
   return NextResponse.json({ kits });
 }
 
 export async function POST(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   try {
     const rawText = await req.text();
     if (Buffer.byteLength(rawText, "utf8") > MAX_PAYLOAD_BYTES) {

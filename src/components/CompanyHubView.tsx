@@ -769,6 +769,24 @@ export function CompanyHubView({
             <p className="py-8 text-center text-xs text-slate-500">
               กำลังโหลดคลังกลาง...
             </p>
+          ) : filteredResources.length === 0 ? (
+            <div className="rounded-[22px] bento-card p-8 text-center space-y-2">
+              <p className="text-xs text-slate-500 dark:text-[#8E929B]">
+                ไม่พบเอกสารหรือลิงก์ที่ตรงกับเงื่อนไขการค้นหา
+              </p>
+              {(resSearch || resCategoryFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResSearch("");
+                    setResCategoryFilter("all");
+                  }}
+                  className="rounded-full bento-subcard px-3.5 py-1.5 text-[11px] font-medium text-slate-700 dark:text-[#F5F6F8]"
+                >
+                  ล้างตัวกรอง
+                </button>
+              )}
+            </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
               {filteredResources.map((res) => {
@@ -830,9 +848,9 @@ export function CompanyHubView({
                       <span className="text-slate-400">
                         โดย {res.createdByName || "ทีมงาน"}
                       </span>
-                      {res.url && (
+                      {res.url && /^https?:\/\//i.test(res.url.trim()) && (
                         <a
-                          href={res.url}
+                          href={res.url.trim()}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 font-medium hover:underline"

@@ -32,6 +32,7 @@ export function PublicReviewPortal({
   const [submitting, setSubmitting] = useState<
     "approved" | "changes_requested" | null
   >(null);
+  const [imgFailed, setImgFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -45,6 +46,11 @@ export function PublicReviewPortal({
       return;
     }
 
+    if (decision === "approved") {
+      if (!window.confirm("ยืนยันการอนุมัติชิ้นงานนี้? (หลังอนุมัติแล้วจะล็อกผลไว้)")) {
+        return;
+      }
+    }
     setSubmitting(decision);
     try {
       const res = await fetch(`/api/public/review/${approval.token}`, {
@@ -167,12 +173,13 @@ export function PublicReviewPortal({
           )}
 
           {/* Direct Preview if Image + Link Button */}
-          {approval.deliverableUrl && isDirectImageUrl(approval.deliverableUrl) && (
+          {approval.deliverableUrl && isDirectImageUrl(approval.deliverableUrl) && !imgFailed && (
             <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-black/20 dark:border-white/10">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={approval.deliverableUrl}
                 alt={approval.title}
+                onError={() => setImgFailed(true)}
                 className="max-h-[420px] w-full object-contain"
               />
             </div>
@@ -245,59 +252,75 @@ export function PublicReviewPortal({
             </p>
           )}
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
-                ชื่อผู้ตรวจ / ผู้ตัดสินใจ (ไม่บังคับ)
-              </label>
-              <input
-                type="text"
-                value={reviewerName}
-                onChange={(e) => setReviewerName(e.target.value)}
-                placeholder="เช่น คุณต้น (Brand Director)"
-                className="w-full rounded-xl bento-input px-3.5 py-2.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
-                คอมเมนต์ / รายละเอียดที่ต้องการให้ปรับแก้ (จำเป็นกรณีขอแก้ไข)
-              </label>
-              <textarea
-                rows={3}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="ระบุจุดที่ชอบ หรือรายละเอียดที่ต้องการให้ปรับแก้เพิ่มเติม..."
-                className="w-full rounded-xl bento-input px-3.5 py-2.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-            <button
-              type="button"
-              disabled={submitting !== null}
-              onClick={() => void handleSubmit("changes_requested")}
-              className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-5 py-2.5 text-xs font-semibold text-rose-500 transition hover:bg-rose-500/20 disabled:opacity-50"
+          {approval.status !== "pending" ? (
+            <div
+              className={`rounded-2xl border p-4 text-xs ${
+                approval.status === "approved"
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+              }`}
             >
-              <MessageSquareWarning className="h-4 w-4" />
-              {submitting === "changes_requested"
-                ? "กำลังส่งคำขอแก้ไข..."
-                : "ขอแก้ไข (Request Changes)"}
-            </button>
+              {approval.status === "approved"
+                ? "ชิ้นงานนี้ได้รับการอนุมัติเรียบร้อยแล้ว ขอบคุณครับ หากต้องการปรับแก้เพิ่มเติมกรุณาแจ้งทีม AE โดยตรง"
+                : `ได้รับคำขอแก้ไขรอบที่ ${approval.roundNumber} เรียบร้อยแล้ว ทีมงานกำลังดำเนินการแก้ไขและจะส่งไฟล์รอบถัดไปให้ตรวจอีกครั้ง`}
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
+                    ชื่อผู้ตรวจ / ผู้ตัดสินใจ (ไม่บังคับ)
+                  </label>
+                  <input
+                    type="text"
+                    value={reviewerName}
+                    onChange={(e) => setReviewerName(e.target.value)}
+                    placeholder="เช่น คุณต้น (Brand Director)"
+                    className="w-full rounded-xl bento-input px-3.5 py-2.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                  />
+                </div>
 
-            <button
-              type="button"
-              disabled={submitting !== null}
-              onClick={() => void handleSubmit("approved")}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-6 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              {submitting === "approved"
-                ? "กำลังบันทึก..."
-                : "อนุมัติงาน (Approve)"}
-            </button>
-          </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
+                    คอมเมนต์ / รายละเอียดที่ต้องการให้ปรับแก้ (จำเป็นกรณีขอแก้ไข)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="ระบุจุดที่ชอบ หรือรายละเอียดที่ต้องการให้ปรับแก้เพิ่มเติม..."
+                    className="w-full rounded-xl bento-input px-3.5 py-2.5 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={submitting !== null}
+                  onClick={() => void handleSubmit("changes_requested")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-5 py-2.5 text-xs font-semibold text-rose-500 transition hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  <MessageSquareWarning className="h-4 w-4" />
+                  {submitting === "changes_requested"
+                    ? "กำลังส่งคำขอแก้ไข..."
+                    : "ขอแก้ไข (Request Changes)"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submitting !== null}
+                  onClick={() => void handleSubmit("approved")}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-6 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  {submitting === "approved"
+                    ? "กำลังบันทึก..."
+                    : "อนุมัติงาน (Approve)"}
+                </button>
+              </div>
+            </>
+          )}
         </section>
       </div>
     </div>

@@ -5,6 +5,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-auth";
 import {
   ASPECT_DIMENSIONS,
   MOTION_FONT_PRESETS,
@@ -29,7 +30,7 @@ import type {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 60;
 
 const RENDER_STORE_DIR = path.join(os.tmpdir(), "bunjongkid-hf-renders");
 const FONT_CACHE_DIR = path.join(os.tmpdir(), "bunjongkid-hf-font-cache");
@@ -367,6 +368,9 @@ async function cleanupExpiredRenders() {
 }
 
 export async function GET(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   const jobId = req.nextUrl.searchParams.get("jobId");
 
   if (jobId) {
@@ -405,6 +409,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   const env = checkLocalAvailability();
   if (!env.available || !env.hyperframesBin || !env.gsapPath || !env.ffmpegPath || !env.ffprobePath || !env.browserPath) {
     return NextResponse.json(

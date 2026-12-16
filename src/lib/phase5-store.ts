@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { toBangkokDateIso } from "@/lib/date";
 import {
@@ -46,7 +47,9 @@ interface LocalPhase5Store {
   presentationDecks: PresentationDeckRecord[];
 }
 
-const LOCAL_STORE_PATH = path.join(process.cwd(), "data", "phase5.local.json");
+const LOCAL_STORE_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), "bunjongkid-os", "phase5.local.json")
+  : path.join(process.cwd(), "data", "phase5.local.json");
 
 export const STAGE_DEFAULT_PROBABILITY: Record<DealStage, number> = {
   lead: 20,
@@ -805,57 +808,59 @@ export async function convertSalesDealToProject(
   const estimatedCost = Math.round(existing.estimatedValue * 0.45);
 
   // Create AE Kickoff Checklist + Accounting 50% Deposit Billing Item
-  // Note: AE user may not have direct department access to 'accounting' in phase2-store,
-  // so we perform cross-department conversion with an executive-elevated context ONLY after
-  // verifying canAccessCrm(user) above!
-  const systemActor: AppUser = {
-    ...user,
-    role: "executive",
-  };
-
-  const kickoffItem = await createDepartmentItem(systemActor, {
-    department: "ae",
-    module: "ae_kickoffs",
-    projectTitle: existing.dealTitle,
-    title: `[CRM Won] เปิดโปรเจกต์ ${existing.dealTitle}`,
-    status: "in_progress",
-    dueDate: today,
-    payload: {
-      clientName: existing.clientName,
-      checklist: {
-        quotationApproved: true,
-        depositReceived: false,
-        lineGroupCreated: false,
-        notionBoardReady: false,
-        teamBriefed: false,
+  // Note: AE user may not have direct department access to 'accounting' in RLS,
+  // so we pass bypassDepartmentRls: true ONLY after verifying canAccessCrm(user) above.
+  const kickoffItem = await createDepartmentItem(
+    user,
+    {
+      department: "ae",
+      module: "ae_kickoffs",
+      projectTitle: existing.dealTitle,
+      title: `[CRM Won] เปิดโปรเจกต์ ${existing.dealTitle}`,
+      status: "in_progress",
+      dueDate: today,
+      payload: {
+        clientName: existing.clientName,
+        checklist: {
+          quotationApproved: true,
+          depositReceived: false,
+          lineGroupCreated: false,
+          notionBoardReady: false,
+          teamBriefed: false,
+        },
+        note: `ปิดดีลจาก Sales Pipeline โดย ${user.fullName} · มูลค่า ฿${existing.estimatedValue.toLocaleString("th-TH")}${existing.serviceScope ? ` · ขอบเขต: ${existing.serviceScope}` : ""}`,
       },
-      note: `ปิดดีลจาก Sales Pipeline โดย ${user.fullName} · มูลค่า ฿${existing.estimatedValue.toLocaleString("th-TH")}${existing.serviceScope ? ` · ขอบเขต: ${existing.serviceScope}` : ""}`,
     },
-  });
+    { bypassDepartmentRls: true }
+  );
 
-  const accountingItem = await createDepartmentItem(systemActor, {
-    department: "accounting",
-    module: "accounting_docs",
-    projectTitle: existing.dealTitle,
-    title: `[ปิดดีลใหม่] ใบวางบิลมัดจำ 50% — ${existing.dealTitle}`,
-    status: "pending",
-    dueDate: today,
-    payload: {
-      docType: "ใบวางบิล",
-      counterparty: existing.clientName,
-      amount: String(depositAmount),
-      referenceNo: "",
-      docUrl: "",
-      checklist: {
-        receipt: false,
-        taxInvoice: false,
-        wht: false,
-        paid: false,
-        flowAccount: false,
+  const accountingItem = await createDepartmentItem(
+    user,
+    {
+      department: "accounting",
+      module: "accounting_docs",
+      projectTitle: existing.dealTitle,
+      title: `[ปิดดีลใหม่] ใบวางบิลมัดจำ 50% — ${existing.dealTitle}`,
+      status: "pending",
+      dueDate: today,
+      payload: {
+        docType: "ใบวางบิล",
+        counterparty: existing.clientName,
+        amount: String(depositAmount),
+        referenceNo: "",
+        docUrl: "",
+        checklist: {
+          receipt: false,
+          taxInvoice: false,
+          wht: false,
+          paid: false,
+          flowAccount: false,
+        },
+        note: `ส่งต่ออัตโนมัติจาก CRM (มูลค่ารวม ฿${existing.estimatedValue.toLocaleString("th-TH")}) โดย ${user.fullName}`,
       },
-      note: `ส่งต่ออัตโนมัติจาก CRM (มูลค่ารวม ฿${existing.estimatedValue.toLocaleString("th-TH")}) โดย ${user.fullName}`,
     },
-  });
+    { bypassDepartmentRls: true }
+  );
 
   const marginRecord = await createProjectMargin(user, {
     projectTitle: existing.dealTitle,
@@ -1396,13 +1401,22 @@ export async function deleteClientApproval(
 export async function resetClientApprovalToPending(
   user: AppUser,
   id: string,
-  nextRound?: number
+  nextRound?: number,
+  updates?: { deliverableUrl?: string; previewNote?: string }
 ): Promise<ClientApprovalRecord | null> {
   if (!canAccessApprovals(user)) {
     throw new Error("FORBIDDEN_APPROVALS");
   }
 
   const nowIso = new Date().toISOString();
+  const nextUrl =
+    updates?.deliverableUrl !== undefined
+      ? sanitizeHttpUrl(updates.deliverableUrl)
+      : undefined;
+  const nextNote =
+    updates?.previewNote !== undefined
+      ? updates.previewNote.trim()
+      : undefined;
 
   if (useLiveSupabase(user)) {
     const supabase = await createSupabaseServerClient();
@@ -1413,6 +1427,12 @@ export async function resetClientApprovalToPending(
     };
     if (typeof nextRound === "number" && nextRound >= 1) {
       patch.round_number = Math.round(nextRound);
+    }
+    if (nextUrl !== undefined) {
+      patch.deliverable_url = nextUrl;
+    }
+    if (nextNote !== undefined) {
+      patch.preview_note = nextNote;
     }
     const { data, error } = await supabase
       .from("client_approvals")
@@ -1435,6 +1455,10 @@ export async function resetClientApprovalToPending(
       typeof nextRound === "number" && nextRound >= 1
         ? Math.round(nextRound)
         : store.clientApprovals[idx].roundNumber,
+    deliverableUrl:
+      nextUrl !== undefined ? nextUrl : store.clientApprovals[idx].deliverableUrl,
+    previewNote:
+      nextNote !== undefined ? nextNote : store.clientApprovals[idx].previewNote,
     updatedAt: nowIso,
   };
   await writeLocalStore(store);
@@ -1491,6 +1515,9 @@ export async function submitPublicClientApproval(
 
   const nowIso = new Date().toISOString();
   const prev = store.clientApprovals[idx];
+  if (prev.status !== "pending") {
+    throw new Error("ALREADY_RESPONDED");
+  }
   const comment = (input.comment ?? "").trim();
   const reviewerName = (input.reviewerName ?? "").trim();
 
@@ -1507,8 +1534,7 @@ export async function submitPublicClientApproval(
   // Auto-update matching ProjectMargin revisionsUsed if client requests changes
   if (
     input.decision === "changes_requested" &&
-    prev.projectTitle.trim() &&
-    prev.status !== "changes_requested"
+    prev.projectTitle.trim()
   ) {
     const mIdx = store.projectMargins.findIndex(
       (m) =>

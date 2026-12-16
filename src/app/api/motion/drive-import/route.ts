@@ -1,5 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-auth";
 import { classifyAssetCategory } from "@/lib/motion/types";
 
 const HAKSA_FOLDER_ID = "1AdhEMSLWTYAVUhzIhGgEH0KXVmgbWm2J";
@@ -229,6 +230,9 @@ async function listPublicFolderViaEmbed(
 }
 
 export async function POST(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   try {
     const body = (await req.json()) as { url?: string };
     const parsed = parseGoogleDriveUrl(body?.url ?? "");

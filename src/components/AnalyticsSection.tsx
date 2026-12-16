@@ -1154,28 +1154,6 @@ export function AnalyticsSection({
           </button>
         </div>
       </div>
-
-      <div className="relative mt-2.5">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={getDict(locale).header.searchPlaceholder}
-          className="w-full rounded-full bento-input py-2 pr-9 pl-4 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
-        />
-        {search ? (
-          <button
-            type="button"
-            onClick={() => onSearchChange("")}
-            aria-label="Clear"
-            className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-[#8E929B] dark:hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        ) : (
-          <Send className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-[#5E626B]" />
-        )}
-      </div>
     </div>
   );
 

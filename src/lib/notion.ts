@@ -159,6 +159,7 @@ async function queryAllDatabasePages(
           "Notion-Version": NOTION_VERSION,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(20_000),
         body: JSON.stringify({
           page_size: 100,
           ...(cursor ? { start_cursor: cursor } : {}),
@@ -418,6 +419,7 @@ export async function updateNotionTasks(
       Authorization: `Bearer ${token}`,
       "Notion-Version": NOTION_VERSION,
     },
+    signal: AbortSignal.timeout(15_000),
     cache: "no-store",
   });
 
@@ -497,6 +499,7 @@ export async function updateNotionTasks(
         "Notion-Version": NOTION_VERSION,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ properties }),
       cache: "no-store",
     });

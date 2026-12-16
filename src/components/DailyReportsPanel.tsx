@@ -459,9 +459,9 @@ export function DailyReportsPanel({
                     ) : (
                       <span />
                     )}
-                    {report.submissionUrl && (
+                    {report.submissionUrl && /^https?:\/\//i.test(report.submissionUrl.trim()) && (
                       <a
-                        href={report.submissionUrl}
+                        href={report.submissionUrl.trim()}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium hover:underline"

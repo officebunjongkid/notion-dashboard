@@ -265,20 +265,25 @@ export function SalesPipelinePanel({
   }
 
   async function handleQuickStage(deal: SalesDealRecord, nextStage: DealStage) {
+    setError(null);
     try {
       const res = await fetch(`/api/crm/deals/${deal.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage: nextStage }),
+        body: JSON.stringify({
+          stage: nextStage,
+          probability: STAGE_META[nextStage].defaultProb,
+        }),
       });
-      const json = (await res.json()) as { deal?: SalesDealRecord };
-      if (res.ok && json.deal) {
-        setDeals((prev) =>
-          prev.map((d) => (d.id === json.deal!.id ? json.deal! : d))
-        );
+      const json = (await res.json()) as { deal?: SalesDealRecord; error?: string };
+      if (!res.ok || !json.deal) {
+        throw new Error(json.error || "อัปเดตสถานะดีลไม่สำเร็จ");
       }
-    } catch {
-      // Ignore transient error
+      setDeals((prev) =>
+        prev.map((d) => (d.id === json.deal!.id ? json.deal! : d))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "อัปเดตสถานะดีลไม่สำเร็จ");
     }
   }
 

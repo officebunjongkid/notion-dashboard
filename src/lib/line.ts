@@ -49,8 +49,7 @@ export function verifyLineSignature(
   signature: string | null
 ): boolean {
   const secret = process.env.LINE_CHANNEL_SECRET?.trim();
-  if (!secret) return true;
-  if (!signature) return false;
+  if (!secret || !signature) return false;
   const expected = crypto
     .createHmac("sha256", secret)
     .update(rawBody)
@@ -115,6 +114,7 @@ async function callLinePush(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ to, messages }),
   });
 
@@ -149,6 +149,7 @@ export async function replyLineText(
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
       replyToken,
       messages: [{ type: "text", text: text.slice(0, MAX_LINE_TEXT_LENGTH) }],

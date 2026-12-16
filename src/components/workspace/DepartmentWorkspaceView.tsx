@@ -87,6 +87,7 @@ export function DepartmentWorkspaceView({
     setAeSpecialTab(null);
     setShowForm(false);
     setEditingItem(null);
+    setSearchQuery("");
   }, [selectedDept]);
 
   const activeModule: WorkspaceModuleConfig | null = useMemo(
@@ -766,13 +767,7 @@ export function DepartmentWorkspaceView({
                 </div>
               </div>
 
-              <div
-              className={
-                filteredItems.length === 1
-                  ? "grid gap-3 grid-cols-1"
-                  : "grid gap-3 md:grid-cols-2"
-              }
-            >
+              <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]">
                     สถานะ
@@ -805,13 +800,7 @@ export function DepartmentWorkspaceView({
                 )}
               </div>
 
-              <div
-              className={
-                filteredItems.length === 1
-                  ? "grid gap-3 grid-cols-1"
-                  : "grid gap-3 md:grid-cols-2"
-              }
-            >
+              <div className="grid gap-3 md:grid-cols-2">
                 {activeModule.fields.map((field) => {
                   const val = String(formPayload[field.key] ?? "");
                   const isWide = field.type === "textarea";

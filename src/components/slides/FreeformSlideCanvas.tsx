@@ -239,7 +239,27 @@ export function FreeformSlideCanvas({
                 ) : (
                   editable &&
                   !compact && (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-black/40">
+                    <label
+                      onMouseDown={(e) => e.stopPropagation()}
+                      className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-black/45 transition hover:bg-black/5 hover:text-black/70"
+                    >
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === "string") {
+                              onUpdateElement?.(el.id, { imageUrl: reader.result });
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                          e.target.value = "";
+                        }}
+                      />
                       <ImagePlus
                         style={{
                           width: `${Math.max(12, 22 * scale)}px`,
@@ -254,7 +274,7 @@ export function FreeformSlideCanvas({
                       >
                         คลิกเพื่อใส่รูป
                       </span>
-                    </div>
+                    </label>
                   )
                 )}
               </div>

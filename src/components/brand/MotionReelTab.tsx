@@ -1367,6 +1367,18 @@ export function MotionReelTab({
                     setChatEditing(true);
                     setChatEditError(null);
                     try {
+                      const rawLogoSvg = project.logo?.isSvg
+                        ? project.logo.rawSvg || project.logo.variants?.svgFull
+                        : undefined;
+                      const safeLogoSvg =
+                        rawLogoSvg && rawLogoSvg.length <= 120_000
+                          ? rawLogoSvg
+                          : undefined;
+                      const safeLogoData =
+                        project.logo?.variants?.full &&
+                        project.logo.variants.full.length <= 600_000
+                          ? project.logo.variants.full
+                          : undefined;
                       const res = await fetch("/api/motion/bespoke-director", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
@@ -1378,13 +1390,11 @@ export function MotionReelTab({
                           aspectRatio: config.aspectRatio,
                           durationSec: config.durationSec,
                           headingFont: config.headingFont,
-                          logoDataUrl: project.logo?.variants?.full,
-                          logoSvgMarkup: project.logo?.isSvg
-                            ? project.logo.rawSvg || project.logo.variants?.svgFull
-                            : undefined,
-                          ciAssets: stagedCiAssets.slice(0, 16).map((a) => ({
+                          logoDataUrl: safeLogoData,
+                          logoSvgMarkup: safeLogoSvg,
+                          ciAssets: stagedCiAssets.slice(0, 8).map((a) => ({
                             name: a.name,
-                            dataUrl: a.relPath,
+                            dataUrl: a.relPath.length <= 280_000 ? a.relPath : "",
                             category: a.category,
                           })),
                           editInstruction: chatEditPrompt.trim(),
@@ -1392,10 +1402,19 @@ export function MotionReelTab({
                           clientApiKey: initialClientApiKey.trim() || undefined,
                         }),
                       });
-                      const json = (await res.json()) as {
+                      const rawText = await res.text();
+                      let json: {
                         composition?: BespokeAiComposition;
                         error?: string;
-                      };
+                      } = {};
+                      try {
+                        json = JSON.parse(rawText) as typeof json;
+                      } catch {
+                        if (res.status === 413) {
+                          throw new Error("ขนาดไฟล์ภาพรวมใหญ่เกินไป ลองลดจำนวนรูป CI แล้วลองใหม่");
+                        }
+                        throw new Error(`เซิร์ฟเวอร์ตอบกลับผิดพลาด (${res.status})`);
+                      }
                       if (!res.ok || !json.composition) {
                         throw new Error(json.error || "ไม่สามารถปรับแก้ช็อตได้");
                       }
@@ -1618,15 +1637,17 @@ export function MotionReelTab({
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400 dark:text-[#787D87]">
               {locale === "th" ? "แหล่งข้อมูล Brand CI" : "BRAND CI SOURCE"}
             </p>
-            <a
-              href={HAKSA_DRIVE_FOLDER_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 dark:text-[#9DA2AE] dark:hover:text-white"
-            >
-              <span>Drive Folder</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+            {project.brandName.toUpperCase().includes("HAKSA") && (
+              <a
+                href={HAKSA_DRIVE_FOLDER_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 dark:text-[#9DA2AE] dark:hover:text-white"
+              >
+                <span>Drive Folder</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
           </div>
 
           {onBackToSetup && (

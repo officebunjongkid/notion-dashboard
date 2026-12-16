@@ -67,6 +67,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    const existing = await getPublicClientApproval(token);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "ไม่พบลิงก์ตรวจงานนี้ หรือลิงก์ถูกยกเลิกแล้ว" },
+        { status: 404 }
+      );
+    }
+    if (existing.status === "approved") {
+      return NextResponse.json(
+        { error: "งานนี้ได้รับการอนุมัติเรียบร้อยแล้ว ไม่สามารถส่งคำตอบซ้ำได้" },
+        { status: 409 }
+      );
+    }
+    if (existing.status === "changes_requested") {
+      return NextResponse.json(
+        { error: "ส่งคำขอแก้ไขรอบนี้ไปแล้ว กรุณารอทีมงานส่งไฟล์รอบถัดไป" },
+        { status: 409 }
+      );
+    }
+
     const approval = await submitPublicClientApproval(token, {
       decision: body.decision,
       comment,

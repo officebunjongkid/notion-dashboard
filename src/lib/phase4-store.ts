@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { DEMO_ACCOUNTS } from "@/lib/auth";
 import { toBangkokDateIso } from "@/lib/date";
@@ -42,7 +43,9 @@ interface LocalPhase4Store {
   companyResources: CompanyResourceRecord[];
 }
 
-const LOCAL_STORE_PATH = path.join(process.cwd(), "data", "phase4.local.json");
+const LOCAL_STORE_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), "bunjongkid-os", "phase4.local.json")
+  : path.join(process.cwd(), "data", "phase4.local.json");
 
 function useLiveSupabase(user: AppUser): boolean {
   return isSupabaseConfigured() && !user.isDemo;

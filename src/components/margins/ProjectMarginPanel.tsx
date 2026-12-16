@@ -572,7 +572,15 @@ export function ProjectMarginPanel({
               ? Math.min(100, Math.round((m.revisionsUsed / m.revisionQuota) * 100))
               : 100;
 
-          const statusMeta = STATUS_META[m.status];
+          const effectiveStatus: MarginStatus =
+            m.status === "completed"
+              ? "completed"
+              : isOverRev
+              ? "over_scope"
+              : isOverBudget
+              ? "at_risk"
+              : m.status;
+          const statusMeta = STATUS_META[effectiveStatus];
 
           return (
             <div

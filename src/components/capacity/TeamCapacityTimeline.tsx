@@ -261,14 +261,16 @@ export function TeamCapacityTimeline({
 
     for (const p of filteredPeople) {
       const dayTasks = getPersonTasksForDate(p, todayIso);
+      const overdueCount = getPersonOverdueTasks(p).length;
       const dayLeaves = getPersonLeavesForDate(p, todayIso).filter(
         (l) => l.status === "approved"
       );
+      const effectiveLoad = dayTasks.length + overdueCount;
       if (dayLeaves.length > 0) {
         onLeaveOrWfh += 1;
-      } else if (dayTasks.length >= 3) {
+      } else if (effectiveLoad >= 3) {
         overloaded += 1;
-      } else if (dayTasks.length > 0) {
+      } else if (effectiveLoad > 0) {
         busy += 1;
       } else {
         available += 1;

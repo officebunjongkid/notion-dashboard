@@ -157,7 +157,7 @@ export function OnlinePresenceBar({
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xl z-40 dark:border-white/10 dark:bg-[#16181C]">
+        <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xl z-40 dark:border-white/10 dark:bg-[#16181C]">
           <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 dark:border-white/10">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />

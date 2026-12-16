@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireApiUser } from "@/lib/api-auth";
 import {
   ASPECT_DIMENSIONS,
   type MotionAspectRatio,
@@ -48,6 +49,9 @@ function extractInlineImage(
 }
 
 export async function GET() {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   const hasServerKey = Boolean(process.env.GEMINI_API_KEY?.trim());
   const model =
     process.env.GEMINI_MOTION_MODEL?.trim() ||
@@ -57,6 +61,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const { response } = await requireApiUser();
+  if (response) return response;
+
   try {
     const body = (await req.json()) as DirectorRequestBody;
     if (!body?.brandName) {

@@ -17,6 +17,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { getDict } from "@/lib/i18n";
+import {
+  canAccessBrandTools,
+  canAccessSlideStudio,
+  canAccessVideoStudio,
+  canViewExecutiveStats,
+} from "@/lib/rbac";
 import type { AppUser } from "@/types/auth";
 import {
   ACCENT_PRESETS,
@@ -850,13 +856,23 @@ export function SettingsView({
                   }
                   className="w-full rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
                 >
-                  <option value="overview">{nav.overview}</option>
                   <option value="my_overview">{nav.my_overview}</option>
-                  <option value="workspace">{nav.workspace}</option>
+                  <option value="overview">{nav.overview}</option>
+                  <option value="submit">{nav.submit}</option>
                   <option value="hub">{nav.hub}</option>
-                  <option value="slides">{nav.slides}</option>
-                  <option value="brand">{nav.brand}</option>
-                  <option value="video">{nav.video}</option>
+                  {canViewExecutiveStats(currentUser) && (
+                    <option value="executive">{nav.executive}</option>
+                  )}
+                  <option value="workspace">{nav.workspace}</option>
+                  {canAccessSlideStudio(currentUser) && (
+                    <option value="slides">{nav.slides}</option>
+                  )}
+                  {canAccessBrandTools(currentUser) && (
+                    <option value="brand">{nav.brand}</option>
+                  )}
+                  {canAccessVideoStudio(currentUser) && (
+                    <option value="video">{nav.video}</option>
+                  )}
                 </select>
               </div>
 
@@ -1125,7 +1141,17 @@ export function SettingsView({
 
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => {
+              if (
+                window.confirm(
+                  settings.locale === "th"
+                    ? "ต้องการคืนค่าการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้นใช่หรือไม่?"
+                    : "Reset all dashboard settings to defaults?"
+                )
+              ) {
+                onReset();
+              }
+            }}
             disabled={
               JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS)
             }

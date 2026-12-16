@@ -62,11 +62,14 @@ export async function POST(request: NextRequest) {
         ? body.category
         : "SOP";
 
+    const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
+    const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : "";
+
     const resource = await createCompanyResource(user, {
       category,
       department: body.department ?? "all",
       title,
-      url: typeof body.url === "string" ? body.url : "",
+      url: safeUrl,
       description: typeof body.description === "string" ? body.description : "",
       pinned: Boolean(body.pinned),
     });

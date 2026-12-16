@@ -224,29 +224,16 @@ export function SubmitWorkView({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tasks, team]);
 
-  // Auth & Profile state bound directly to authenticated currentUser
+  // Auth & Profile state bound directly to authenticated currentUser (no localStorage override)
   const defaultSubmitterName = currentUser.notionName || currentUser.fullName;
-  const [auth, setAuth] = useState<AuthSession | null>({
+  const auth: AuthSession = {
     name: defaultSubmitterName,
     loggedIn: true,
-  });
+  };
   const [submitTab, setSubmitTab] = useState<"notion" | "checkin" | "history">(
     "notion"
   );
   const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0);
-  const [loginName, setLoginName] = useState(defaultSubmitterName);
-  const [pin, setPin] = useState("");
-  const [loginError, setLoginError] = useState<string | null>(null);
-
-  const [profiles, setProfiles] = useState<Record<string, EmployeeProfile>>({});
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [profileDraft, setProfileDraft] = useState<EmployeeProfile>({
-    displayName: "",
-    role: "",
-    bio: "",
-    contact: "",
-    avatarDataUrl: null,
-  });
 
   // Multi-entry form state
   const [includeDone, setIncludeDone] = useState(false);
@@ -255,7 +242,7 @@ export function SubmitWorkView({
       id: "entry-1",
       project: "",
       taskId: "",
-      processStatus: "Waiting Review",
+      processStatus: "In progress",
       workUrl: "",
       note: "",
     },
@@ -286,26 +273,7 @@ export function SubmitWorkView({
   const nextEntryIdRef = useRef(2);
   const nextTomorrowIdRef = useRef(2);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const activeUrlsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    try {
-      const rawAuth = window.localStorage.getItem(STORAGE_AUTH_KEY);
-      if (rawAuth) {
-        const parsed = JSON.parse(rawAuth) as AuthSession;
-        if (parsed?.loggedIn && parsed.name) {
-          setAuth(parsed);
-        }
-      }
-      const rawProfiles = window.localStorage.getItem(STORAGE_PROFILES_KEY);
-      if (rawProfiles) {
-        setProfiles(JSON.parse(rawProfiles) as Record<string, EmployeeProfile>);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -325,12 +293,6 @@ export function SubmitWorkView({
   }, []);
 
   useEffect(() => {
-    if (!loginName && memberOptions.length > 0) {
-      setLoginName(memberOptions[0]);
-    }
-  }, [loginName, memberOptions]);
-
-  useEffect(() => {
     const urls = activeUrlsRef.current;
     return () => {
       for (const url of urls) {
@@ -340,87 +302,16 @@ export function SubmitWorkView({
     };
   }, []);
 
-  const currentProfile: EmployeeProfile = useMemo(() => {
-    if (!auth) return defaultProfileForMember("");
-    return profiles[auth.name] ?? defaultProfileForMember(auth.name);
-  }, [auth, profiles]);
-
-  function openProfileEditor() {
-    setProfileDraft({ ...currentProfile });
-    setEditingProfile(true);
-  }
-
-  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const dataUrl = await resizeImageToDataUrl(file, 256, 0.8);
-      setProfileDraft((prev) => ({ ...prev, avatarDataUrl: dataUrl }));
-    } catch {
-      // Ignore invalid image
-    } finally {
-      if (avatarInputRef.current) avatarInputRef.current.value = "";
-    }
-  }
-
-  function handleSaveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    if (!auth) return;
-    const cleaned: EmployeeProfile = {
-      ...profileDraft,
-      displayName:
-        profileDraft.displayName.trim() || auth.name.split(" - ")[0],
-      role: profileDraft.role.trim(),
-      bio: profileDraft.bio.trim(),
-      contact: profileDraft.contact.trim(),
-    };
-    const nextMap = { ...profiles, [auth.name]: cleaned };
-    setProfiles(nextMap);
-    setEditingProfile(false);
-    try {
-      window.localStorage.setItem(STORAGE_PROFILES_KEY, JSON.stringify(nextMap));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-
-  function handleLogin(e: React.FormEvent) {
-    e.preventDefault();
-    if (!loginName) {
-      setLoginError(isTh ? "กรุณาเลือกชื่อตัวเอง" : "Please select your name");
-      return;
-    }
-    if (!/^\d{4}$/.test(pin.trim())) {
-      setLoginError(
-        isTh
-          ? "ใส่ PIN 4 หลัก (ทดลองใส่เลขอะไรก็ได้ เช่น 1234)"
-          : "Enter any 4-digit PIN (e.g. 1234)"
-      );
-      return;
-    }
-    const session: AuthSession = { name: loginName, loggedIn: true };
-    setAuth(session);
-    setPin("");
-    setLoginError(null);
-    setEditingProfile(false);
-    try {
-      window.localStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(session));
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  function handleLogout() {
-    setAuth(null);
-    setEditingProfile(false);
-    setToastMessage(null);
-    setLastSubmitted(null);
-    try {
-      window.localStorage.removeItem(STORAGE_AUTH_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
+  const currentProfile: EmployeeProfile = useMemo(
+    () => ({
+      displayName: currentUser.fullName || defaultSubmitterName,
+      role: currentUser.department || "",
+      bio: currentUser.notionName ? `Notion: ${currentUser.notionName}` : "",
+      contact: currentUser.email || "",
+      avatarDataUrl: currentUser.avatarUrl ?? null,
+    }),
+    [currentUser, defaultSubmitterName]
+  );
 
   const employeeTasks = useMemo(() => {
     if (!auth) return [];
@@ -918,84 +809,7 @@ export function SubmitWorkView({
   }
 
   // ============================================================================
-  // SCREEN A: QUICK LOGIN
-  // ============================================================================
-  if (!auth) {
-    return (
-      <section className="mx-auto max-w-md py-6">
-        <form
-          onSubmit={handleLogin}
-          className="rounded-[24px] bento-card p-6 space-y-5"
-        >
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              <Sparkles className="h-3 w-3" />
-              {isTh ? "Prototype · โหมดทดลอง" : "Prototype Mode"}
-            </span>
-            <h2 className="text-lg font-medium text-slate-900 dark:text-[#F5F6F8]">
-              {isTh ? "เข้าสู่ระบบส่งงาน" : "Employee Sign In"}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-[#8E929B]">
-              {isTh
-                ? "เลือกชื่อตัวเองและใส่ PIN 4 หลัก เพื่อดูเฉพาะงานที่ถืออยู่"
-                : "Select your name and enter a 4-digit PIN to view your tasks"}
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-[#F5F6F8]">
-              <User className="h-3.5 w-3.5" style={{ color: accentColor }} />
-              {isTh ? "ชื่อพนักงาน" : "Your Name"}
-            </label>
-            <select
-              value={loginName}
-              onChange={(e) => setLoginName(e.target.value)}
-              className="w-full rounded-full bento-input px-4 py-2.5 text-xs text-slate-900 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
-            >
-              {memberOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-[#F5F6F8]">
-              <KeyRound className="h-3.5 w-3.5" style={{ color: accentColor }} />
-              {isTh ? "PIN 4 หลัก" : "4-Digit PIN"}
-            </label>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-              placeholder={isTh ? "ทดลองใส่ 1234" : "Try 1234"}
-              className="w-full rounded-full bento-input px-4 py-2.5 text-xs tracking-widest text-slate-900 placeholder:tracking-normal placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
-            />
-          </div>
-
-          {loginError && (
-            <p className="text-xs text-rose-600 dark:text-rose-400">
-              {loginError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="w-full rounded-full px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
-            style={{ backgroundColor: accentColor }}
-          >
-            {isTh ? "เข้าสู่ระบบส่งงาน" : "Sign In"}
-          </button>
-        </form>
-      </section>
-    );
-  }
-
-  // ============================================================================
-  // SCREEN B: PROFILE + MULTI-TASK SUBMIT FORM + LIVE LINE & NOTION PREVIEW
+  // PROFILE + MULTI-TASK SUBMIT FORM + LIVE LINE & NOTION PREVIEW
   // ============================================================================
   return (
     <section className="space-y-4">
@@ -1053,44 +867,23 @@ export function SubmitWorkView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              editingProfile ? setEditingProfile(false) : openProfileEditor()
-            }
-            className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:text-slate-900 dark:text-[#F5F6F8] dark:hover:text-white"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            {isTh ? "แก้ไขโปรไฟล์" : "Edit Profile"}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:text-slate-900 dark:text-[#8E929B] dark:hover:text-white"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            {isTh ? "เปลี่ยนชื่อ Notion" : "Switch Notion Name"}
-          </button>
-        </div>
       </div>
 
-      {/* Phase 2 Mode Switcher: Notion Submit | Direct DB Check-in | DB History */}
+      {/* Mode Switcher */}
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
             {
               id: "notion",
-              label: isTh ? "ส่งงาน Notion + LINE" : "Notion + LINE Submit",
+              label: isTh ? "ส่งงานประจำวัน" : "Daily Work Submit",
             },
             {
               id: "checkin",
-              label: isTh ? "เช็คอินรายวัน (ลง DB)" : "Daily Check-in (DB)",
+              label: isTh ? "เช็คอินรายวัน" : "Daily Check-in",
             },
             {
               id: "history",
-              label: isTh ? "ประวัติส่งงานย้อนหลัง (DB)" : "Report History (DB)",
+              label: isTh ? "ประวัติส่งงานย้อนหลัง" : "Report History",
             },
           ] as const
         ).map((tab) => {
@@ -1130,163 +923,6 @@ export function SubmitWorkView({
 
       {submitTab === "notion" && (
         <>
-
-      {/* Collapsible Profile Editor */}
-      {editingProfile && (
-        <form
-          onSubmit={handleSaveProfile}
-          className={`rounded-[24px] bento-card ${cardPad} space-y-4`}
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-              {isTh ? "ปรับแต่งโปรไฟล์" : "Customize Profile"}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setEditingProfile(false)}
-              className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="relative">
-              {profileDraft.avatarDataUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={profileDraft.avatarDataUrl}
-                  alt="Avatar"
-                  className="h-16 w-16 rounded-full border border-white/15 object-cover"
-                />
-              ) : (
-                <div
-                  className="flex h-16 w-16 items-center justify-center rounded-full text-lg font-semibold text-white"
-                  style={{ backgroundColor: accentColor }}
-                >
-                  {(profileDraft.displayName || auth.name)
-                    .slice(0, 1)
-                    .toUpperCase()}
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarUpload}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-[#F5F6F8]"
-              >
-                <Camera className="h-3.5 w-3.5" />
-                {isTh ? "อัปโหลดรูปโปรไฟล์" : "Upload Photo"}
-              </button>
-              {profileDraft.avatarDataUrl && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setProfileDraft((prev) => ({ ...prev, avatarDataUrl: null }))
-                  }
-                  className="rounded-full bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
-                >
-                  {isTh ? "ลบรูป" : "Remove"}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label className="block px-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                {isTh ? "ชื่อที่แสดง" : "Display Name"}
-              </label>
-              <input
-                type="text"
-                value={profileDraft.displayName}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({
-                    ...prev,
-                    displayName: e.target.value,
-                  }))
-                }
-                className="w-full rounded-full bento-input px-3.5 py-2 text-xs text-slate-900 focus:outline-none dark:text-[#F5F6F8]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block px-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                {isTh ? "ตำแหน่ง" : "Role / Position"}
-              </label>
-              <input
-                type="text"
-                value={profileDraft.role}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({ ...prev, role: e.target.value }))
-                }
-                placeholder={isTh ? "เช่น Senior Graphic Designer" : "e.g. Graphic Designer"}
-                className="w-full rounded-full bento-input px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block px-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                {isTh ? "คำอธิบาย / หน้าที่ (Description)" : "Description / Bio"}
-              </label>
-              <input
-                type="text"
-                value={profileDraft.bio}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({ ...prev, bio: e.target.value }))
-                }
-                placeholder={isTh ? "เช่น ดูแลงาน CI & Packaging" : "e.g. CI & Packaging"}
-                className="w-full rounded-full bento-input px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block px-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                {isTh ? "ช่องทางติดต่อ / อื่นๆ" : "Contact / Other"}
-              </label>
-              <input
-                type="text"
-                value={profileDraft.contact}
-                onChange={(e) =>
-                  setProfileDraft((prev) => ({
-                    ...prev,
-                    contact: e.target.value,
-                  }))
-                }
-                placeholder={isTh ? "เช่น LINE: @name / เบอร์โทร" : "e.g. LINE / Phone"}
-                className="w-full rounded-full bento-input px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8] dark:placeholder:text-[#5E626B]"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditingProfile(false)}
-              className="rounded-full bento-subcard px-4 py-1.5 text-xs font-medium text-slate-600 dark:text-[#8E929B]"
-            >
-              {isTh ? "ยกเลิก" : "Cancel"}
-            </button>
-            <button
-              type="submit"
-              className="rounded-full px-4 py-1.5 text-xs font-semibold text-white"
-              style={{ backgroundColor: accentColor }}
-            >
-              {isTh ? "บันทึกโปรไฟล์" : "Save Profile"}
-            </button>
-          </div>
-        </form>
-      )}
-
       {submitError && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
           <span className="flex items-center gap-2 font-medium">
@@ -1839,11 +1475,11 @@ export function SubmitWorkView({
                     ? "ส่งข้อความ + รูปแนบเข้ากลุ่มอัตโนมัติ (ข้อความ + สูงสุด 4 รูป นับเป็น 1 ครั้ง)"
                     : "Sends text + attached images automatically (text + up to 4 images = 1 push)"
                   : isTh
-                  ? "ส่งข้อความอัตโนมัติพร้อมใช้ · เพิ่ม BLOB_READ_WRITE_TOKEN เพื่อส่งรูปแนบด้วย"
-                  : "Text push ready · add BLOB_READ_WRITE_TOKEN to include images"
+                  ? "ส่งข้อความอัตโนมัติพร้อมใช้ (ยังไม่เปิดระบบส่งรูปแนบอัตโนมัติ)"
+                  : "Text push ready (automatic image upload not enabled)"
                 : isTh
-                ? "ใส่ LINE_CHANNEL_ACCESS_TOKEN และ LINE_GROUP_ID ใน .env.local เพื่อเปิดส่งออโต้ (ระหว่างนี้ใช้ปุ่มแชร์เข้า LINE ได้)"
-                : "Set LINE_CHANNEL_ACCESS_TOKEN and LINE_GROUP_ID in .env.local to enable auto-push"}
+                ? "ระบบส่ง LINE อัตโนมัติยังไม่เปิดใช้งาน (ใช้ปุ่มแชร์เข้า LINE ด้านขวาแทนได้)"
+                : "Automatic LINE push is not enabled yet (use Share LINE on the right)"}
             </p>
           </div>
 
@@ -1979,8 +1615,8 @@ export function SubmitWorkView({
         <div className={`rounded-[24px] bento-card ${cardPad} space-y-3`}>
           <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
             {isTh
-              ? `ประวัติการทดสอบส่งรอบนี้ (${submissions.length})`
-              : `Test History (${submissions.length})`}
+              ? `งานที่ส่งไปรอบนี้ (${submissions.length})`
+              : `Submitted This Session (${submissions.length})`}
           </h3>
           <div className="space-y-2">
             {submissions.map((item) => (
