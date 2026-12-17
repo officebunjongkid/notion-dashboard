@@ -116,15 +116,13 @@ export async function POST(request: NextRequest) {
 
     let lineResult: LinePushResult | null = null;
     if (body?.line?.send && body.line.message?.trim()) {
-      const senderLabel = user.department
-        ? `${user.fullName || user.email} · ${user.department}`
-        : user.fullName || user.email;
+      const senderName = (user.fullName || user.email.split("@")[0] || "").trim();
       lineResult = await pushLineSubmission({
         message: body.line.message.trim(),
         imageDataUrls: body.line.images,
         pdfs: uploadedPdfs,
         sender: {
-          name: senderLabel,
+          name: senderName,
           iconUrl: user.avatarUrl,
           userId: user.id,
         },
