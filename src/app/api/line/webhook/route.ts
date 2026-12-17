@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { toBangkokDateIso } from "@/lib/date";
 import { replyLineText, verifyLineSignature } from "@/lib/line";
+import {
+  formatLineNotionReply,
+  parseLineNotionCommand,
+} from "@/lib/line-notion-commands";
+import { getDashboardData } from "@/lib/notion";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +66,24 @@ export async function POST(request: NextRequest) {
             : `ห้องนี้เป็นแชทส่วนตัว (User ID):\n${event.source?.userId ?? "-"}`;
           console.info(`[LINE Webhook] /groupid requested -> ${targetId ?? event.source?.userId}`);
           await replyLineText(event.replyToken, reply);
+          continue;
+        }
+
+        const notionCmd = parseLineNotionCommand(event.message.text);
+        if (notionCmd) {
+          try {
+            const todayIso = toBangkokDateIso(new Date().toISOString());
+            const data =
+              notionCmd.kind === "help" ? null : await getDashboardData();
+            const reply = formatLineNotionReply(notionCmd, data, todayIso);
+            await replyLineText(event.replyToken, reply);
+          } catch (cmdErr) {
+            console.error("[LINE Webhook] Notion command failed:", cmdErr);
+            await replyLineText(
+              event.replyToken,
+              "ขออภัยครับ ดึงข้อมูลจาก Notion ไม่สำเร็จชั่วคราว กรุณาลองใหม่อีกครั้ง"
+            );
+          }
         }
       }
     }

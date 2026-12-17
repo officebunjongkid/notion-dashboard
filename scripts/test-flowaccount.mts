@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import {
   computeArAgingBuckets,
   detectFlowAccountCsvKind,
+  matchFlowAccountInvoicesForProject,
   mergeFlowAccountCsvImport,
   normalizeFlowAccountDate,
   parseFlowAccountCsv,
 } from "../src/lib/flowaccount-demo.ts";
+import {
+  formatLineNotionReply,
+  parseLineNotionCommand,
+} from "../src/lib/line-notion-commands.ts";
 
 // 1. Date normalization (CE, BE, DMY)
 assert.equal(normalizeFlowAccountDate("2569-11-05"), "2026-11-05");
@@ -53,4 +58,111 @@ assert.equal(merged.dataset.monthlySeries.length, 2);
 assert.equal(merged.dataset.monthlySeries[0]?.expense, 15000);
 assert.equal(merged.dataset.monthlySeries[1]?.expense, 45000);
 
-console.log("flowaccount-demo assertions passed (3 suites)");
+// 4. Project Margins <-> FlowAccount invoice matching
+const directMatch = matchFlowAccountInvoicesForProject(
+  "Rebrand",
+  "Haksa Coffee",
+  invDataset.invoices
+);
+assert.equal(directMatch.matchType, "project");
+assert.equal(directMatch.billedTotal, 107000);
+assert.equal(directMatch.paidTotal, 107000);
+
+const clientFallback = matchFlowAccountInvoicesForProject(
+  "Unmatched Project Name",
+  "Mola Beauty",
+  invDataset.invoices
+);
+assert.equal(clientFallback.matchType, "client");
+assert.equal(clientFallback.unpaidTotal, 85600);
+
+// 5. LINE Notion Bot command parsing & formatting
+assert.equal(parseLineNotionCommand("สวัสดีทุกคน"), null);
+assert.deepEqual(parseLineNotionCommand("/งานค้าง หมีพูห์"), {
+  kind: "open",
+  arg: "หมีพูห์",
+});
+assert.deepEqual(parseLineNotionCommand("!สรุปวันนี้"), {
+  kind: "today",
+  arg: "",
+});
+
+const mockDashboard = {
+  mode: "live" as const,
+  fetchedAt: "2026-12-17T09:00:00Z",
+  summary: {
+    totalProjects: 1,
+    activeProjects: 1,
+    completedProjects: 0,
+    totalTasks: 2,
+    openTasks: 2,
+    overdueTasks: 1,
+    dueThisWeekTasks: 1,
+  },
+  projects: [
+    {
+      id: "p1",
+      url: null,
+      title: "Haksa Coffee Rebrand",
+      statusPrimary: "In Progress",
+      statusStrategy: null,
+      statusComm: null,
+      statusCategory: "in_progress" as const,
+      progress: 65,
+      pms: [],
+      workTypes: [],
+      clientType: null,
+      startDate: null,
+      endDate: "2026-12-20",
+      taskTotal: 2,
+      taskDone: 0,
+    },
+  ],
+  tasks: [
+    {
+      id: "t1",
+      url: null,
+      title: "ส่ง Artwork ซองกาแฟ",
+      status: "In Progress",
+      statusCategory: "in_progress" as const,
+      done: false,
+      department: "Graphic",
+      projectIds: ["p1"],
+      projectTitles: ["Haksa Coffee Rebrand"],
+      assignees: ["หมีพูห์"],
+      dueDate: "2026-12-15",
+    },
+    {
+      id: "t2",
+      url: null,
+      title: "นัดประชุมลูกค้า",
+      status: "To Do",
+      statusCategory: "todo" as const,
+      done: false,
+      department: "AE",
+      projectIds: ["p1"],
+      projectTitles: ["Haksa Coffee Rebrand"],
+      assignees: ["พี่เทพ"],
+      dueDate: "2026-12-17",
+    },
+  ],
+  team: [],
+};
+
+const todayReply = formatLineNotionReply(
+  { kind: "today", arg: "" },
+  mockDashboard,
+  "2026-12-17"
+);
+assert.ok(todayReply.includes("ครบกำหนดวันนี้: 1 ชิ้น"));
+assert.ok(todayReply.includes("เลยกำหนด: 1 ชิ้น"));
+
+const filteredOpen = formatLineNotionReply(
+  { kind: "open", arg: "หมีพูห์" },
+  mockDashboard,
+  "2026-12-17"
+);
+assert.ok(filteredOpen.includes("ส่ง Artwork ซองกาแฟ"));
+assert.ok(!filteredOpen.includes("นัดประชุมลูกค้า"));
+
+console.log("flowaccount + line-notion assertions passed (5 suites)");

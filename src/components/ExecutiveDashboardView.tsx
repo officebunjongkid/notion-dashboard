@@ -741,7 +741,11 @@ export function ExecutiveDashboardView({
             />
           )}
           {commercialSub === "margins" && (
-            <ProjectMarginPanel projects={projects} accentColor={accentColor} />
+            <ProjectMarginPanel
+              projects={projects}
+              accentColor={accentColor}
+              flowAccountInvoices={activeFinance?.invoices}
+            />
           )}
           {commercialSub === "approvals" && (
             <ClientApprovalsPanel
@@ -1020,49 +1024,55 @@ export function ExecutiveDashboardView({
                     ? "(CSV Sync)"
                     : "(Demo)"}
                 </h3>
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={activeFinance.monthlySeries}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                      <XAxis
-                        dataKey="month"
-                        tick={{ fill: axisColor, fontSize: 11 }}
-                      />
-                      <YAxis
-                        tick={{ fill: axisColor, fontSize: 11 }}
-                        tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
-                      />
-                      <Tooltip
-                        formatter={(val) => formatBaht(Number(val ?? 0))}
-                        contentStyle={{
-                          backgroundColor: isDark ? "#16181C" : "#FFFFFF",
-                          borderColor: gridColor,
-                          borderRadius: 12,
-                          fontSize: 12,
-                        }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: 12 }} />
-                      <Bar
-                        dataKey="revenue"
-                        name="รายรับ"
-                        fill="#10B981"
-                        radius={[6, 6, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="expense"
-                        name="รายจ่าย"
-                        fill="#F43F5E"
-                        radius={[6, 6, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="profit"
-                        name="กำไร"
-                        fill={accentColor}
-                        radius={[6, 6, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+                {activeFinance.monthlySeries.length === 0 ? (
+                  <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 dark:border-white/10">
+                    ยังไม่มีข้อมูลรายเดือนที่ระบุวันที่ได้ — นำเข้า CSV หรือซิงก์ FlowAccount API
+                  </div>
+                ) : (
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={activeFinance.monthlySeries}>
+                        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                        <XAxis
+                          dataKey="month"
+                          tick={{ fill: axisColor, fontSize: 11 }}
+                        />
+                        <YAxis
+                          tick={{ fill: axisColor, fontSize: 11 }}
+                          tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
+                        />
+                        <Tooltip
+                          formatter={(val) => formatBaht(Number(val ?? 0))}
+                          contentStyle={{
+                            backgroundColor: isDark ? "#16181C" : "#FFFFFF",
+                            borderColor: gridColor,
+                            borderRadius: 12,
+                            fontSize: 12,
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: 12 }} />
+                        <Bar
+                          dataKey="revenue"
+                          name="รายรับ"
+                          fill="#10B981"
+                          radius={[6, 6, 0, 0]}
+                        />
+                        <Bar
+                          dataKey="expense"
+                          name="รายจ่าย"
+                          fill="#F43F5E"
+                          radius={[6, 6, 0, 0]}
+                        />
+                        <Bar
+                          dataKey="profit"
+                          name="กำไร"
+                          fill={accentColor}
+                          radius={[6, 6, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </div>
 
               {/* Invoices Table */}
@@ -1111,38 +1121,49 @@ export function ExecutiveDashboardView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/50 dark:divide-white/5">
-                    {filteredInvoices.map((inv) => {
-                      const meta = INVOICE_STATUS_META[inv.status];
-                      return (
-                        <tr
-                          key={inv.id}
-                          className="text-slate-700 hover:bg-slate-500/5 dark:text-[#D5D8E0]"
+                    {filteredInvoices.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-8 text-center text-xs text-slate-400"
                         >
-                          <td className="py-2.5 pr-3 font-mono text-[11px] font-medium text-slate-900 dark:text-[#F5F6F8]">
-                            {inv.documentNo}
-                          </td>
-                          <td className="py-2.5 pr-3 font-medium">
-                            {inv.clientName}
-                          </td>
-                          <td className="py-2.5 pr-3 text-slate-500">
-                            {inv.projectTitle}
-                          </td>
-                          <td className="py-2.5 pr-3 text-slate-400">
-                            {inv.dueDate}
-                          </td>
-                          <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-slate-900 dark:text-[#F5F6F8]">
-                            {formatBaht(inv.total)}
-                          </td>
-                          <td className="py-2.5 text-right">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-medium ${meta.className}`}
-                            >
-                              {meta.label}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                          ไม่พบรายการใบแจ้งหนี้ตามเงื่อนไขที่เลือก
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredInvoices.map((inv) => {
+                        const meta = INVOICE_STATUS_META[inv.status];
+                        return (
+                          <tr
+                            key={inv.id}
+                            className="text-slate-700 hover:bg-slate-500/5 dark:text-[#D5D8E0]"
+                          >
+                            <td className="py-2.5 pr-3 font-mono text-[11px] font-medium text-slate-900 dark:text-[#F5F6F8]">
+                              {inv.documentNo}
+                            </td>
+                            <td className="py-2.5 pr-3 font-medium">
+                              {inv.clientName}
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-500">
+                              {inv.projectTitle}
+                            </td>
+                            <td className="py-2.5 pr-3 text-slate-400">
+                              {inv.dueDate}
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-slate-900 dark:text-[#F5F6F8]">
+                              {formatBaht(inv.total)}
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-medium ${meta.className}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>

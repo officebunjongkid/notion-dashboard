@@ -771,3 +771,88 @@ export function computeArAgingBuckets(
 
   return [buckets.current, buckets["1_30"], buckets["31_60"], buckets["60_plus"]];
 }
+
+export interface ProjectFlowAccountMatch {
+  matchType: "project" | "client" | "none";
+  invoices: FlowAccountInvoice[];
+  billedTotal: number;
+  paidTotal: number;
+  unpaidTotal: number;
+}
+
+function normalizeMatchText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/co\.,?\s*ltd\.?|บริษัท|จำกัด|\(มหาชน\)/gi, "")
+    .replace(/[^a-z0-9\u0E00-\u0E7F]+/g, " ")
+    .trim();
+}
+
+/**
+ * Matches non-draft FlowAccount invoices to a project margin entry.
+ * Prefers direct project title overlap; falls back to client-level match.
+ */
+export function matchFlowAccountInvoicesForProject(
+  projectTitle: string,
+  clientName: string,
+  invoices: FlowAccountInvoice[]
+): ProjectFlowAccountMatch {
+  const activeInvoices = invoices.filter((inv) => inv.status !== "draft");
+  const normProject = normalizeMatchText(projectTitle);
+  const normClient = normalizeMatchText(clientName);
+
+  const projectTokens = normProject.split(" ").filter((t) => t.length >= 3);
+
+  const byProject = normProject
+    ? activeInvoices.filter((inv) => {
+        const invProj = normalizeMatchText(inv.projectTitle);
+        if (!invProj) return false;
+        if (invProj.includes(normProject) || normProject.includes(invProj)) {
+          return true;
+        }
+        if (projectTokens.length >= 2) {
+          const hits = projectTokens.filter((t) => invProj.includes(t)).length;
+          return hits >= 2;
+        }
+        return false;
+      })
+    : [];
+
+  let matched = byProject;
+  let matchType: ProjectFlowAccountMatch["matchType"] =
+    byProject.length > 0 ? "project" : "none";
+
+  if (matched.length === 0 && normClient.length >= 3) {
+    const byClient = activeInvoices.filter((inv) => {
+      const invClient = normalizeMatchText(inv.clientName);
+      return Boolean(
+        invClient &&
+          (invClient.includes(normClient) || normClient.includes(invClient))
+      );
+    });
+    if (byClient.length > 0) {
+      matched = byClient;
+      matchType = "client";
+    }
+  }
+
+  let billedTotal = 0;
+  let paidTotal = 0;
+  let unpaidTotal = 0;
+  for (const inv of matched) {
+    billedTotal += inv.total;
+    if (inv.status === "paid") {
+      paidTotal += inv.total;
+    } else if (inv.status === "pending" || inv.status === "overdue") {
+      unpaidTotal += inv.total;
+    }
+  }
+
+  return {
+    matchType,
+    invoices: matched,
+    billedTotal,
+    paidTotal,
+    unpaidTotal,
+  };
+}

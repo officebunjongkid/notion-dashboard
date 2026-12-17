@@ -13,12 +13,15 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { matchFlowAccountInvoicesForProject } from "@/lib/flowaccount-demo";
 import type { ProjectItem } from "@/types/dashboard";
+import type { FlowAccountInvoice } from "@/types/executive";
 import type { MarginStatus, ProjectMarginRecord } from "@/types/phase5";
 
 interface ProjectMarginPanelProps {
   projects: ProjectItem[];
   accentColor: string;
+  flowAccountInvoices?: FlowAccountInvoice[];
 }
 
 const STATUS_META: Record<MarginStatus, { label: string; badgeClass: string }> =
@@ -48,6 +51,7 @@ function formatBaht(val: number): string {
 export function ProjectMarginPanel({
   projects,
   accentColor,
+  flowAccountInvoices = [],
 }: ProjectMarginPanelProps) {
   const [margins, setMargins] = useState<ProjectMarginRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,6 +71,17 @@ export function ProjectMarginPanel({
   const [status, setStatus] = useState<MarginStatus>("on_track");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [syncingMarginId, setSyncingMarginId] = useState<string | null>(null);
+
+  const formFlowMatch = useMemo(() => {
+    if (!showForm || flowAccountInvoices.length === 0) return null;
+    const matched = matchFlowAccountInvoicesForProject(
+      projectTitle,
+      clientName,
+      flowAccountInvoices
+    );
+    return matched.matchType !== "none" ? matched : null;
+  }, [clientName, flowAccountInvoices, projectTitle, showForm]);
 
   const projectSuggestions = useMemo(
     () =>
@@ -239,6 +254,37 @@ export function ProjectMarginPanel({
       }
     } catch {
       // Ignore error
+    }
+  }
+
+  async function handleSyncSellingFromFlowAccount(
+    m: ProjectMarginRecord,
+    billedTotal: number
+  ) {
+    setSyncingMarginId(m.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/margins/${m.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sellingPrice: Math.round(billedTotal) }),
+      });
+      const json = (await res.json()) as {
+        margin?: ProjectMarginRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.margin) {
+        throw new Error(json.error || "อัปเดตราคาขายไม่สำเร็จ");
+      }
+      setMargins((prev) =>
+        prev.map((x) => (x.id === json.margin!.id ? json.margin! : x))
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "อัปเดตราคาขายจาก FlowAccount ไม่สำเร็จ"
+      );
+    } finally {
+      setSyncingMarginId(null);
     }
   }
 
@@ -448,7 +494,21 @@ export function ProjectMarginPanel({
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1">
-              <label className="text-[11px] text-slate-500">ราคาขาย (บาท)</label>
+              <div className="flex items-center justify-between gap-1">
+                <label className="text-[11px] text-slate-500">ราคาขาย (บาท)</label>
+                {formFlowMatch && formFlowMatch.billedTotal > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSellingPrice(String(Math.round(formFlowMatch.billedTotal)))
+                    }
+                    className="text-[10px] font-medium text-sky-500 hover:underline"
+                    title="ดึงยอดบิลจาก FlowAccount มาใส่เป็นราคาขาย"
+                  >
+                    ใช้บิล {formatBaht(formFlowMatch.billedTotal)}
+                  </button>
+                )}
+              </div>
               <input
                 type="number"
                 min={0}
@@ -549,7 +609,35 @@ export function ProjectMarginPanel({
       )}
 
       {/* Cards Grid */}
-      <div className="grid gap-3 md:grid-cols-2">
+      {!loading && displayedMargins.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-[24px] bento-card border border-dashed border-slate-200/80 p-10 text-center dark:border-white/10">
+          <Coins className="h-7 w-7 text-slate-400" />
+          <div className="space-y-0.5">
+            <p className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+              {filterMode === "alerts"
+                ? "ไม่มีโปรเจกต์ที่เกินงบหรือเกินรอบแก้"
+                : "ยังไม่มีรายการติดตาม Margin โปรเจกต์"}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-[#8E929B]">
+              {filterMode === "alerts"
+                ? "ทุกโปรเจกต์อยู่ในเกณฑ์ปกติ"
+                : "เพิ่มโปรเจกต์เพื่อคุมต้นทุน รอบแก้ไข และเชื่อมเทียบยอดบิล FlowAccount อัตโนมัติ"}
+            </p>
+          </div>
+          {filterMode !== "alerts" && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="mt-1 inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
+              style={{ backgroundColor: accentColor }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              เพิ่มโปรเจกต์แรก
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
         {displayedMargins.map((m) => {
           const isOverBudget =
             m.actualCost > m.estimatedCost || m.actualCost > m.sellingPrice;
@@ -581,6 +669,14 @@ export function ProjectMarginPanel({
               ? "at_risk"
               : m.status;
           const statusMeta = STATUS_META[effectiveStatus];
+          const flowMatch =
+            flowAccountInvoices.length > 0
+              ? matchFlowAccountInvoicesForProject(
+                  m.projectTitle,
+                  m.clientName,
+                  flowAccountInvoices
+                )
+              : null;
 
           return (
             <div
@@ -685,6 +781,53 @@ export function ProjectMarginPanel({
                 </div>
               </div>
 
+              {flowMatch && flowMatch.matchType !== "none" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/25 bg-sky-500/5 px-3 py-2 text-[11px]">
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-sky-700 dark:text-sky-300">
+                      FlowAccount{" "}
+                      {flowMatch.matchType === "project"
+                        ? `(ตรงโปรเจกต์ · ${flowMatch.invoices.length} บิล)`
+                        : `(รวมบิลลูกค้า · ${flowMatch.invoices.length} บิล)`}
+                    </p>
+                    <p className="text-[10px] text-slate-500 tabular-nums dark:text-[#A1A6B0]">
+                      ออกบิล {formatBaht(flowMatch.billedTotal)} · รับแล้ว{" "}
+                      <span className="text-emerald-500">
+                        {formatBaht(flowMatch.paidTotal)}
+                      </span>
+                      {flowMatch.unpaidTotal > 0 && (
+                        <>
+                          {" "}
+                          · ค้าง{" "}
+                          <span className="text-amber-500">
+                            {formatBaht(flowMatch.unpaidTotal)}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  {flowMatch.billedTotal > 0 &&
+                    Math.round(flowMatch.billedTotal) !==
+                      Math.round(m.sellingPrice) && (
+                      <button
+                        type="button"
+                        disabled={syncingMarginId === m.id}
+                        onClick={() =>
+                          void handleSyncSellingFromFlowAccount(
+                            m,
+                            flowMatch.billedTotal
+                          )
+                        }
+                        className="shrink-0 rounded-full bg-sky-500/15 px-2.5 py-1 text-[10px] font-semibold text-sky-600 transition hover:bg-sky-500/25 disabled:opacity-50 dark:text-sky-300"
+                      >
+                        {syncingMarginId === m.id
+                          ? "กำลังอัปเดต..."
+                          : "ดึงเป็นราคาขาย"}
+                      </button>
+                    )}
+                </div>
+              )}
+
               {/* Cost & Revision Bars */}
               <div className="space-y-2.5 text-xs">
                 <div>
@@ -779,7 +922,8 @@ export function ProjectMarginPanel({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

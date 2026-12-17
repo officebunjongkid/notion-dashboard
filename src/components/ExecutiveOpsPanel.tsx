@@ -787,6 +787,28 @@ export function ExecutiveOpsPanel({
             {sendingDigest ? "กำลังส่ง..." : "ส่งเข้ากลุ่ม LINE"}
           </button>
         </div>
+
+        <div className="rounded-2xl border border-slate-200/70 bg-slate-500/5 p-3.5 text-[11px] text-slate-600 dark:border-white/10 dark:text-[#A1A6B0]">
+          <p className="font-semibold text-slate-800 dark:text-[#F5F6F8]">
+            คำสั่ง LINE Bot 2 ทางในกลุ่ม (ดึงสดจาก Notion):
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px]">
+            {[
+              "/สรุปวันนี้",
+              "/งานค้าง [ชื่อคน/โปรเจกต์]",
+              "/เลยกำหนด",
+              "/โปรเจกต์",
+              "/help",
+            ].map((cmd) => (
+              <span
+                key={cmd}
+                className="rounded-full bg-white/80 px-2.5 py-0.5 text-slate-700 dark:bg-white/10 dark:text-slate-200"
+              >
+                {cmd}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
