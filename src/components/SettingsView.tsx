@@ -28,6 +28,7 @@ import {
   ACCENT_PRESETS,
   DEFAULT_ADVANCED_THEME,
   DEFAULT_SETTINGS,
+  LINE_CARD_BG_PRESETS,
   resizeImageToDataUrl,
   type AdvancedThemeSettings,
   type AutoRefreshSeconds,
@@ -1016,6 +1017,105 @@ export function SettingsView({
             )}
           </div>
         </div>
+
+        {/* Personal LINE Submission Card Background */}
+        {(() => {
+          const cardBg = settings.lineCardBg || "#FFFFFF";
+          const hex = cardBg.replace("#", "");
+          const r = parseInt(hex.slice(0, 2), 16) || 255;
+          const g = parseInt(hex.slice(2, 4), 16) || 255;
+          const b = parseInt(hex.slice(4, 6), 16) || 255;
+          const isDarkBg = (r * 299 + g * 587 + b * 114) / 1000 < 145;
+          return (
+            <div className="space-y-3 border-b border-slate-200/70 pb-4 dark:border-white/10">
+              <div>
+                <p className="text-xs font-medium text-slate-900 dark:text-[#F5F6F8]">
+                  สีพื้นหลังการ์ดส่งงาน LINE ของฉัน
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  เลือกสีพื้นหลังการ์ดส่งงานที่จะเด้งในกลุ่ม LINE (ระบบปรับสีตัวอักษรขาว/ดำให้อ่านง่ายอัตโนมัติ)
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {LINE_CARD_BG_PRESETS.map((preset) => {
+                  const active = cardBg.toLowerCase() === preset.hex.toLowerCase();
+                  return (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      onClick={() => onUpdate({ lineCardBg: preset.hex })}
+                      title={preset.name}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        active
+                          ? "border-slate-900 bg-slate-900/10 text-slate-900 dark:border-white dark:bg-white/15 dark:text-white"
+                          : "border-slate-200/80 text-slate-600 hover:border-slate-400 dark:border-white/10 dark:text-[#A1A6B0]"
+                      }`}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      <span>{preset.name}</span>
+                    </button>
+                  );
+                })}
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/80 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-400 dark:border-white/10 dark:text-[#A1A6B0]">
+                  <input
+                    type="color"
+                    value={cardBg}
+                    onChange={(e) => onUpdate({ lineCardBg: e.target.value })}
+                    className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <span>เลือกสีเอง ({cardBg.toUpperCase()})</span>
+                </label>
+              </div>
+
+              {/* Mini Live LINE Card Preview */}
+              <div className="flex items-start gap-2.5 rounded-2xl bg-slate-900/5 p-3 dark:bg-black/30">
+                {currentUser.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={currentUser.avatarUrl}
+                    alt={currentUser.fullName}
+                    className="h-8 w-8 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <div
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                    style={{ backgroundColor: settings.accentColor }}
+                  >
+                    {(currentUser.fullName || "U").slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-[10px] font-medium text-slate-500 dark:text-[#8E929B]">
+                    {currentUser.fullName}
+                  </p>
+                  <div
+                    className="max-w-xs rounded-2xl border border-black/10 p-3 shadow-sm"
+                    style={{
+                      backgroundColor: cardBg,
+                      color: isDarkBg ? "#F8FAFC" : "#1E293B",
+                    }}
+                  >
+                    <p className="text-[11px] font-semibold">[สรุปส่งงานวันนี้]</p>
+                    <p className="mt-1 text-[11px] opacity-90">
+                      1) ตัวอย่างงานโปรเจกต์ — [In progress]
+                    </p>
+                    <p
+                      className="mt-1.5 text-[10px]"
+                      style={{ color: isDarkBg ? "#94A3B8" : "#64748B" }}
+                    >
+                      ตัวอย่างการ์ดที่จะเด้งในกลุ่ม LINE
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         <p className="text-xs font-medium text-slate-700 dark:text-[#D1D5DB]">
           เปลี่ยนรหัสผ่านบัญชีของฉัน

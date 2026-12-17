@@ -42,6 +42,7 @@ interface SubmitWorkViewProps {
   locale: Locale;
   accentColor: string;
   density: DensityMode;
+  lineCardBg?: string;
   onSubmitted?: () => Promise<void>;
 }
 
@@ -215,6 +216,7 @@ export function SubmitWorkView({
   locale,
   accentColor,
   density,
+  lineCardBg = "#FFFFFF",
   onSubmitted,
 }: SubmitWorkViewProps) {
   const isTh = locale === "th";
@@ -783,6 +785,7 @@ export function SubmitWorkView({
                 send: true,
                 message: linePreviewText,
                 images: imageDataUrls,
+                cardBg: lineCardBg,
               }
             : undefined,
         }),

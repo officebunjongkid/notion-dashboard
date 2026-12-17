@@ -30,6 +30,7 @@ interface SubmitRequestBody {
     send?: boolean;
     message?: string;
     images?: string[];
+    cardBg?: string;
   };
 }
 
@@ -121,6 +122,7 @@ export async function POST(request: NextRequest) {
         message: body.line.message.trim(),
         imageDataUrls: body.line.images,
         pdfs: uploadedPdfs,
+        cardBg: body.line.cardBg,
         sender: {
           name: senderName,
           iconUrl: user.avatarUrl,

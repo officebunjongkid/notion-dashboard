@@ -61,8 +61,20 @@ export interface DashboardSettings {
   overviewLayout: OverviewLayout;
   autoRefreshSeconds: AutoRefreshSeconds;
   showOverdueBadge: boolean;
+  lineCardBg?: string;
   advanced?: AdvancedThemeSettings;
 }
+
+export const LINE_CARD_BG_PRESETS: Array<{ name: string; hex: string }> = [
+  { name: "ขาวคลีน", hex: "#FFFFFF" },
+  { name: "ครีมละมุน", hex: "#FAF7F2" },
+  { name: "มืดโมเดิร์น", hex: "#16181C" },
+  { name: "กรมท่า", hex: "#0F172A" },
+  { name: "เขียวมัทฉะ", hex: "#F0FDF4" },
+  { name: "ฟ้าพาสเทล", hex: "#EFF6FF" },
+  { name: "ชมพูอ่อน", hex: "#FFF1F2" },
+  { name: "เหลืองบรรจงคิด", hex: "#FEFCE8" },
+];
 
 export const ACCENT_PRESETS: Array<{ name: string; hex: string }> = [
   { name: "Cobalt", hex: "#4B8BF5" },
@@ -86,6 +98,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   overviewLayout: "bento",
   autoRefreshSeconds: 0,
   showOverdueBadge: true,
+  lineCardBg: "#FFFFFF",
   advanced: { ...DEFAULT_ADVANCED_THEME },
 };
 

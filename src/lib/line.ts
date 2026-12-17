@@ -257,19 +257,39 @@ async function resolveLineSender(input?: {
   };
 }
 
+function normalizeHexBg(value?: string | null): string | undefined {
+  const clean = (value ?? "").trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean.toUpperCase();
+  return undefined;
+}
+
+function isDarkHex(hex: string): boolean {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16) || 255;
+  const g = parseInt(h.slice(2, 4), 16) || 255;
+  const b = parseInt(h.slice(4, 6), 16) || 255;
+  return (r * 299 + g * 587 + b * 114) / 1000 < 145;
+}
+
 function buildCompactSubmissionFlex(input: {
   text: string;
   imageUrls: string[];
   pdfs: UploadedSubmissionPdf[];
+  cardBg?: string;
   sender?: LineSenderObject;
 }): LineMessageObject {
+  const bg = input.cardBg || "#FFFFFF";
+  const dark = isDarkHex(bg);
+  const textColor = dark ? "#F8FAFC" : "#1E293B";
+  const mutedColor = dark ? "#94A3B8" : "#64748B";
+
   const bodyContents: Array<Record<string, unknown>> = [
     {
       type: "text",
       text: input.text.slice(0, 2000),
       wrap: true,
       size: "sm",
-      color: "#1E293B",
+      color: textColor,
       lineSpacing: "4px",
     },
   ];
@@ -331,7 +351,7 @@ function buildCompactSubmissionFlex(input: {
       type: "text",
       text: `แตะที่รูปเพื่อดูขนาดเต็ม (${input.imageUrls.length} รูป)`,
       size: "xxs",
-      color: "#94A3B8",
+      color: mutedColor,
       align: "end",
       margin: "xs",
     });
@@ -374,6 +394,7 @@ function buildCompactSubmissionFlex(input: {
         type: "box",
         layout: "vertical",
         paddingAll: "14px",
+        backgroundColor: bg,
         contents: bodyContents,
       },
     },
@@ -385,6 +406,7 @@ export async function pushLineSubmission(input: {
   message: string;
   imageDataUrls?: string[];
   pdfs?: UploadedSubmissionPdf[];
+  cardBg?: string;
   sender?: {
     name?: string | null;
     iconUrl?: string | null;
@@ -449,15 +471,19 @@ export async function pushLineSubmission(input: {
   const uploadedUrls = uploadOutcome.urls;
   const skippedImages = uploadOutcome.skipped;
 
-  // Send 1 compact Flex bubble when images or PDFs are attached (saves chat space + LINE quota),
+  const safeCardBg = normalizeHexBg(input.cardBg);
+  const hasCustomCardBg = Boolean(safeCardBg && safeCardBg !== "#FFFFFF");
+
+  // Send 1 compact Flex bubble when images, PDFs, or a custom card BG are used (saves chat space + LINE quota),
   // otherwise send a single text message with the employee's sender profile.
   const allMessages: LineMessageObject[] =
-    uploadedUrls.length > 0 || pdfs.length > 0
+    uploadedUrls.length > 0 || pdfs.length > 0 || hasCustomCardBg
       ? [
           buildCompactSubmissionFlex({
             text,
             imageUrls: uploadedUrls,
             pdfs,
+            cardBg: safeCardBg,
             sender: resolvedSender,
           }),
         ]
