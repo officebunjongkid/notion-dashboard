@@ -407,7 +407,6 @@ export function DashboardClient({
           : []),
         { id: "workspace", label: dict.nav.workspace, icon: Briefcase },
         { id: "hub", label: dict.nav.hub, icon: BookOpen },
-        { id: "submit", label: dict.nav.submit, icon: Send },
         ...(canUseSlides
           ? [
               {
@@ -432,6 +431,7 @@ export function DashboardClient({
               },
             ]
           : []),
+        { id: "submit", label: dict.nav.submit, icon: Send },
         { id: "settings", label: dict.nav.settings, icon: Settings },
       ],
       [canAccessStudios, canUseExecutive, canUseSlides, canUseVideoStudio, dict]
