@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { getFlowAccountDemoData } from "@/lib/flowaccount-demo";
+import { isFlowAccountApiConfigured } from "@/lib/flowaccount-api";
+import { getActiveFlowAccountDataset } from "@/lib/flowaccount-store";
 import { listDailyReports } from "@/lib/phase2-store";
 import { listLeaveRequests, listTeamProfiles } from "@/lib/phase4-store";
 import {
@@ -36,7 +37,7 @@ export async function GET() {
       teamProfiles,
     ] = await Promise.all([
       listDailyReports(user),
-      Promise.resolve(getFlowAccountDemoData()),
+      getActiveFlowAccountDataset(user),
       listSalesDeals(user),
       listProjectMargins(user),
       listClientApprovals(user),
@@ -47,6 +48,7 @@ export async function GET() {
     return NextResponse.json(
       {
         flowAccount,
+        flowAccountApiConfigured: isFlowAccountApiConfigured(),
         dailyReports,
         salesDeals,
         projectMargins,

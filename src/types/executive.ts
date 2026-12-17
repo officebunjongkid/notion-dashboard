@@ -22,6 +22,17 @@ export interface FlowAccountInvoice {
   paymentMethod?: string;
 }
 
+export interface FlowAccountExpense {
+  id: string;
+  documentNo: string;
+  vendorName: string;
+  category: string;
+  description: string;
+  issueDate: string; // YYYY-MM-DD
+  total: number;
+  status: "paid" | "pending" | "draft";
+}
+
 export interface FlowAccountClient {
   id: string;
   name: string;
@@ -51,19 +62,24 @@ export interface FlowAccountSummary {
   netProfit: number;
   invoiceCount: number;
   clientCount: number;
+  expenseCount?: number;
 }
 
 export interface FlowAccountDataset {
-  source: "demo" | "csv_import";
+  source: "demo" | "csv_import" | "flowaccount_api";
   syncedAt: string;
+  expenseSource?: "actual" | "estimated";
+  apiError?: string | null;
   summary: FlowAccountSummary;
   monthlySeries: MonthlyFinancePoint[];
   invoices: FlowAccountInvoice[];
   clients: FlowAccountClient[];
+  expenses?: FlowAccountExpense[];
 }
 
 export interface ExecutiveOverviewResponse {
   flowAccount: FlowAccountDataset;
+  flowAccountApiConfigured?: boolean;
   dailyReports: DailyReportRecord[];
   salesDeals: SalesDealRecord[];
   projectMargins: ProjectMarginRecord[];

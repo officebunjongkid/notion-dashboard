@@ -45,10 +45,7 @@ import {
 import { ExecutiveOpsPanel } from "@/components/ExecutiveOpsPanel";
 import { ProjectMarginPanel } from "@/components/margins/ProjectMarginPanel";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
-import {
-  computeArAgingBuckets,
-  parseFlowAccountCsv,
-} from "@/lib/flowaccount-demo";
+import { computeArAgingBuckets } from "@/lib/flowaccount-demo";
 import type { AppUser } from "@/types/auth";
 import type {
   ProjectItem,
@@ -193,20 +190,12 @@ export function ExecutiveDashboardView({
   >([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestRecord[]>([]);
   const [teamProfiles, setTeamProfiles] = useState<TeamProfileRecord[]>([]);
-  const [demoDataset, setDemoDataset] = useState<FlowAccountDataset | null>(
-    null
-  );
-  const [importedDataset, setImportedDataset] =
-    useState<FlowAccountDataset | null>(() => {
-      if (typeof window === "undefined") return null;
-      try {
-        const raw = window.localStorage.getItem("bjk_flowaccount_csv_v1");
-        return raw ? (JSON.parse(raw) as FlowAccountDataset) : null;
-      } catch {
-        return null;
-      }
-    });
+  const [flowAccount, setFlowAccount] = useState<FlowAccountDataset | null>(null);
+  const [flowAccountApiConfigured, setFlowAccountApiConfigured] =
+    useState(false);
+  const [syncingFlowAccount, setSyncingFlowAccount] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -221,7 +210,8 @@ export function ExecutiveDashboardView({
       if (!res.ok) {
         throw new Error(json.error || "โหลดข้อมูล Executive ไม่สำเร็จ");
       }
-      setDemoDataset(json.flowAccount ?? null);
+      setFlowAccount(json.flowAccount ?? null);
+      setFlowAccountApiConfigured(Boolean(json.flowAccountApiConfigured));
       setDailyReports(json.dailyReports ?? []);
       setSalesDeals(json.salesDeals ?? []);
       setProjectMargins(json.projectMargins ?? []);
@@ -249,7 +239,7 @@ export function ExecutiveDashboardView({
     else if (target.pillar === "ops") setOpsSub(target.sub);
   }
 
-  const activeFinance = importedDataset ?? demoDataset;
+  const activeFinance = flowAccount;
 
   const periodStartIso = useMemo(
     () => getStartDateForPeriod(todayIso, period),
@@ -463,21 +453,101 @@ export function ExecutiveDashboardView({
     const file = e.target.files?.[0];
     if (!file) return;
     setImportError(null);
+    setImportSuccess(null);
+    setSyncingFlowAccount(true);
     try {
-      const text = await file.text();
-      const parsed = parseFlowAccountCsv(text);
-      setImportedDataset(parsed);
+      const csvText = await file.text();
+      const res = await fetch("/api/executive/flowaccount", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import_csv", csvText, kind: "auto" }),
+      });
+      const json = (await res.json()) as {
+        flowAccount?: FlowAccountDataset;
+        importedKind?: "invoices" | "expenses";
+        flowAccountApiConfigured?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !json.flowAccount) {
+        throw new Error(json.error || "ไม่สามารถอ่านไฟล์ CSV ได้");
+      }
+      setFlowAccount(json.flowAccount);
+      if (typeof json.flowAccountApiConfigured === "boolean") {
+        setFlowAccountApiConfigured(json.flowAccountApiConfigured);
+      }
+      setImportSuccess(
+        json.importedKind === "expenses"
+          ? `นำเข้าค่าใช้จ่าย ${json.flowAccount.expenses?.length ?? 0} รายการลงระบบกลางแล้ว`
+          : `นำเข้าใบแจ้งหนี้ ${json.flowAccount.invoices.length} รายการลงระบบกลางแล้ว`
+      );
       try {
-        window.localStorage.setItem("bjk_flowaccount_csv_v1", JSON.stringify(parsed));
+        window.localStorage.removeItem("bjk_flowaccount_csv_v1");
       } catch {
-        // Ignore storage quota errors
+        // Ignore storage errors
       }
     } catch (err) {
       setImportError(
         err instanceof Error ? err.message : "ไม่สามารถอ่านไฟล์ CSV ได้"
       );
     } finally {
+      setSyncingFlowAccount(false);
       e.target.value = "";
+    }
+  }
+
+  async function handleSyncFlowAccountApi() {
+    setImportError(null);
+    setImportSuccess(null);
+    setSyncingFlowAccount(true);
+    try {
+      const res = await fetch("/api/executive/flowaccount", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync_api" }),
+      });
+      const json = (await res.json()) as {
+        flowAccount?: FlowAccountDataset;
+        error?: string;
+      };
+      if (!res.ok || !json.flowAccount) {
+        throw new Error(json.error || "ซิงก์ FlowAccount API ไม่สำเร็จ");
+      }
+      setFlowAccount(json.flowAccount);
+      setImportSuccess(
+        `ซิงก์ FlowAccount API สำเร็จ (${json.flowAccount.invoices.length} บิล, ${json.flowAccount.expenses?.length ?? 0} รายจ่าย)`
+      );
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : "ซิงก์ FlowAccount API ไม่สำเร็จ"
+      );
+    } finally {
+      setSyncingFlowAccount(false);
+    }
+  }
+
+  async function handleResetFlowAccount() {
+    setImportError(null);
+    setImportSuccess(null);
+    setSyncingFlowAccount(true);
+    try {
+      const res = await fetch("/api/executive/flowaccount", {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as {
+        flowAccount?: FlowAccountDataset;
+        error?: string;
+      };
+      if (!res.ok || !json.flowAccount) {
+        throw new Error(json.error || "รีเซ็ตข้อมูลไม่สำเร็จ");
+      }
+      setFlowAccount(json.flowAccount);
+      setImportSuccess("ล้างข้อมูลที่ซิงก์แล้ว กลับสู่โหมด Demo");
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : "รีเซ็ตข้อมูลไม่สำเร็จ"
+      );
+    } finally {
+      setSyncingFlowAccount(false);
     }
   }
 
@@ -724,19 +794,56 @@ export function ExecutiveDashboardView({
 
           {financeSub === "finance" && (
             <div className="space-y-4">
-              {/* Demo Banner + CSV Import Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-amber-500/30 bg-amber-500/10 p-4">
+              {/* FlowAccount Sync Banner + Controls */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-[24px] border p-4 ${
+                  activeFinance.source === "flowaccount_api"
+                    ? "border-emerald-500/30 bg-emerald-500/10"
+                    : activeFinance.source === "csv_import"
+                    ? "border-sky-500/30 bg-sky-500/10"
+                    : "border-amber-500/30 bg-amber-500/10"
+                }`}
+              >
                 <div className="flex items-start gap-2.5">
-                  <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                  <FileSpreadsheet
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      activeFinance.source === "flowaccount_api"
+                        ? "text-emerald-500"
+                        : activeFinance.source === "csv_import"
+                        ? "text-sky-500"
+                        : "text-amber-500"
+                    }`}
+                  />
                   <div className="text-xs">
-                    <p className="font-semibold text-amber-800 dark:text-amber-200">
-                      {activeFinance.source === "demo"
-                        ? "โหมดเดโม่ (FlowAccount Mockup) — ยังไม่เชื่อม API จริง"
-                        : "แสดงข้อมูลจากไฟล์ CSV ที่นำเข้า (คำนวณกราฟรายเดือนจริงแล้ว)"}
+                    <p
+                      className={`font-semibold ${
+                        activeFinance.source === "flowaccount_api"
+                          ? "text-emerald-800 dark:text-emerald-200"
+                          : activeFinance.source === "csv_import"
+                          ? "text-sky-800 dark:text-sky-200"
+                          : "text-amber-800 dark:text-amber-200"
+                      }`}
+                    >
+                      {activeFinance.source === "flowaccount_api"
+                        ? "เชื่อมต่อ FlowAccount Open API แล้ว (บันทึกลงระบบกลาง)"
+                        : activeFinance.source === "csv_import"
+                        ? `ซิงก์จาก CSV แล้ว (บันทึกลงระบบกลาง · ${
+                            activeFinance.expenseSource === "actual"
+                              ? "ใช้รายจ่ายจริง"
+                              : "รายจ่ายยังประมาณการ 55%"
+                          })`
+                        : "โหมดเดโม่ (FlowAccount Mockup) — ยังไม่ซิงก์ข้อมูลจริง"}
                     </p>
-                    <p className="mt-0.5 text-amber-700/80 dark:text-amber-300/80">
-                      อัปโหลดไฟล์ CSV จาก FlowAccount เพื่อพรีวิวยอดขาย, AR Aging และกราฟรายเดือนได้ทันที
+                    <p className="mt-0.5 text-slate-600 dark:text-slate-300/80">
+                      อัปโหลดไฟล์ CSV จาก FlowAccount (รองรับทั้งใบแจ้งหนี้และค่าใช้จ่าย แยกอัปโหลดรวมกันได้) หรือกด Sync API
+                      {activeFinance.syncedAt &&
+                        ` · อัปเดตล่าสุด ${new Date(activeFinance.syncedAt).toLocaleString("th-TH")}`}
                     </p>
+                    {activeFinance.apiError && (
+                      <p className="mt-1 text-rose-500">
+                        หมายเหตุ API: {activeFinance.apiError}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -750,18 +857,38 @@ export function ExecutiveDashboardView({
                   />
                   <button
                     type="button"
+                    disabled={!flowAccountApiConfigured || syncingFlowAccount}
+                    onClick={() => void handleSyncFlowAccountApi()}
+                    title={
+                      flowAccountApiConfigured
+                        ? "ดึงข้อมูลล่าสุดจาก FlowAccount Open API"
+                        : "ตั้งค่า FLOWACCOUNT_CLIENT_ID และ FLOWACCOUNT_CLIENT_SECRET ก่อนใช้งาน"
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-45 dark:text-[#F5F6F8]"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${
+                        syncingFlowAccount ? "animate-spin" : ""
+                      }`}
+                    />
+                    {flowAccountApiConfigured ? "Sync API" : "API (รอตั้งค่า Env)"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={syncingFlowAccount}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
                     style={{ backgroundColor: accentColor }}
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    Import CSV
+                    Import CSV (บิล/รายจ่าย)
                   </button>
-                  {importedDataset && (
+                  {activeFinance.source !== "demo" && (
                     <button
                       type="button"
-                      onClick={() => setImportedDataset(null)}
-                      className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1.5 text-xs text-slate-700 dark:text-[#F5F6F8]"
+                      disabled={syncingFlowAccount}
+                      onClick={() => void handleResetFlowAccount()}
+                      className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1.5 text-xs text-slate-700 disabled:opacity-50 dark:text-[#F5F6F8]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       กลับใช้ข้อมูล Demo
@@ -769,6 +896,12 @@ export function ExecutiveDashboardView({
                   )}
                 </div>
               </div>
+
+              {importSuccess && (
+                <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-300">
+                  {importSuccess}
+                </p>
+              )}
 
               {importError && (
                 <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
@@ -806,14 +939,20 @@ export function ExecutiveDashboardView({
 
                 <div className="rounded-[20px] bento-card p-4">
                   <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#8E929B]">
-                    <span>ค่าใช้จ่ายประมาณการ</span>
+                    <span>
+                      {activeFinance.expenseSource === "actual"
+                        ? "ค่าใช้จ่ายจริง (FlowAccount)"
+                        : "ค่าใช้จ่ายประมาณการ"}
+                    </span>
                     <Wallet className="h-3.5 w-3.5 text-slate-400" />
                   </div>
                   <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums dark:text-[#F5F6F8]">
                     {formatBaht(activeFinance.summary.estimatedExpense)}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-400">
-                    เงินเดือน + ดำเนินการ
+                    {activeFinance.expenseSource === "actual"
+                      ? `จาก ${activeFinance.summary.expenseCount ?? activeFinance.expenses?.length ?? 0} รายการค่าใช้จ่าย`
+                      : "ประมาณการ 55% (นำเข้า CSV รายจ่ายเพื่อดูยอดจริง)"}
                   </p>
                 </div>
 
@@ -875,7 +1014,11 @@ export function ExecutiveDashboardView({
               <div className="rounded-[24px] bento-card p-5">
                 <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
                   รายรับ vs รายจ่าย 6 เดือนล่าสุด{" "}
-                  {activeFinance.source === "csv_import" ? "(CSV)" : "(Demo)"}
+                  {activeFinance.source === "flowaccount_api"
+                    ? "(FlowAccount API)"
+                    : activeFinance.source === "csv_import"
+                    ? "(CSV Sync)"
+                    : "(Demo)"}
                 </h3>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -1003,6 +1146,54 @@ export function ExecutiveDashboardView({
                   </tbody>
                 </table>
               </div>
+
+              {(activeFinance.expenses?.length ?? 0) > 0 && (
+                <div className="overflow-x-auto rounded-[24px] bento-card p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      รายการค่าใช้จ่ายที่ซิงก์แล้ว ({activeFinance.expenses?.length ?? 0})
+                    </h3>
+                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-300">
+                      Actual Expense
+                    </span>
+                  </div>
+                  <table className="w-full min-w-[640px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200/70 text-[11px] text-slate-500 dark:border-white/10 dark:text-[#8E929B]">
+                        <th className="py-2.5 pr-3">เลขที่เอกสาร</th>
+                        <th className="py-2.5 pr-3">ผู้ขาย / คู่ค้า</th>
+                        <th className="py-2.5 pr-3">หมวดหมู่</th>
+                        <th className="py-2.5 pr-3">วันที่</th>
+                        <th className="py-2.5 text-right">ยอดสุทธิ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/50 dark:divide-white/5">
+                      {(activeFinance.expenses ?? []).slice(0, 50).map((exp) => (
+                        <tr
+                          key={exp.id}
+                          className="text-slate-700 hover:bg-slate-500/5 dark:text-[#D5D8E0]"
+                        >
+                          <td className="py-2.5 pr-3 font-mono text-[11px] font-medium text-slate-900 dark:text-[#F5F6F8]">
+                            {exp.documentNo}
+                          </td>
+                          <td className="py-2.5 pr-3 font-medium">
+                            {exp.vendorName}
+                          </td>
+                          <td className="py-2.5 pr-3 text-slate-500">
+                            {exp.category}
+                          </td>
+                          <td className="py-2.5 pr-3 text-slate-400">
+                            {exp.issueDate}
+                          </td>
+                          <td className="py-2.5 text-right font-semibold tabular-nums text-rose-500">
+                            {formatBaht(exp.total)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 

@@ -1,6 +1,7 @@
 import type {
   FlowAccountClient,
   FlowAccountDataset,
+  FlowAccountExpense,
   FlowAccountInvoice,
   FlowAccountSummary,
   InvoiceStatus,
@@ -187,7 +188,8 @@ const DEMO_MONTHLY_SERIES: MonthlyFinancePoint[] = [
 export function summarizeFlowAccountInvoices(
   invoices: FlowAccountInvoice[],
   clientCount: number,
-  estimatedExpense = 402000
+  estimatedExpense = 402000,
+  expenseCount?: number
 ): FlowAccountSummary {
   let totalRevenue = 0;
   let paidAmount = 0;
@@ -217,13 +219,13 @@ export function summarizeFlowAccountInvoices(
     netProfit: paidAmount - estimatedExpense,
     invoiceCount: invoices.length,
     clientCount,
+    ...(typeof expenseCount === "number" ? { expenseCount } : {}),
   };
 }
 
 /**
  * FlowAccount Demo Provider.
- * Replace this implementation with FlowAccount Open API calls in a future phase
- * without changing ExecutiveDashboardView or /api/executive/overview contracts.
+ * Used as fallback when neither FlowAccount Open API nor CSV sync has data.
  */
 export function getFlowAccountDemoData(): FlowAccountDataset {
   const summary = summarizeFlowAccountInvoices(
@@ -232,11 +234,13 @@ export function getFlowAccountDemoData(): FlowAccountDataset {
   );
   return {
     source: "demo",
+    expenseSource: "estimated",
     syncedAt: new Date().toISOString(),
     summary,
     monthlySeries: DEMO_MONTHLY_SERIES,
     invoices: DEMO_INVOICES,
     clients: DEMO_CLIENTS,
+    expenses: [],
   };
 }
 
@@ -265,15 +269,70 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
+export function normalizeFlowAccountDate(raw: string | undefined | null): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed || trimmed === "-") return "-";
+
+  const isoPrefix = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoPrefix) {
+    let year = Number(isoPrefix[1]);
+    const month = Number(isoPrefix[2]);
+    const day = Number(isoPrefix[3]);
+    if (year > 2400) year -= 543;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+  }
+
+  const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (dmyMatch) {
+    const day = Number(dmyMatch[1]);
+    const month = Number(dmyMatch[2]);
+    let year = Number(dmyMatch[3]);
+    if (year > 2400) year -= 543;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+  }
+
+  return trimmed;
+}
+
+function getCurrentBangkokDateIso(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 function normalizeImportedStatus(raw: string): InvoiceStatus {
   const lower = raw.trim().toLowerCase();
-  if (lower.includes("paid") || lower.includes("ชำระแล้ว") || lower.includes("รับชำระ")) {
+  if (
+    lower.includes("paid") ||
+    lower.includes("completed") ||
+    lower.includes("ชำระแล้ว") ||
+    lower.includes("รับชำระ") ||
+    lower.includes("เก็บเงินแล้ว") ||
+    lower.includes("เปิดใบเสร็จ")
+  ) {
     return "paid";
   }
-  if (lower.includes("overdue") || lower.includes("เกินกำหนด") || lower.includes("เลยกำหนด")) {
+  if (
+    lower.includes("overdue") ||
+    lower.includes("เกินกำหนด") ||
+    lower.includes("เลยกำหนด")
+  ) {
     return "overdue";
   }
-  if (lower.includes("draft") || lower.includes("ร่าง")) {
+  if (
+    lower.includes("draft") ||
+    lower.includes("void") ||
+    lower.includes("cancel") ||
+    lower.includes("ร่าง") ||
+    lower.includes("ยกเลิก")
+  ) {
     return "draft";
   }
   return "pending";
@@ -285,11 +344,136 @@ function parseMoney(raw: string): number {
   return Number.isFinite(num) ? num : 0;
 }
 
-/**
- * Lightweight client/server CSV parser for FlowAccount invoice exports.
- * Supports common Thai & English FlowAccount header names.
- */
-export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
+const THAI_MONTHS = [
+  "ม.ค.",
+  "ก.พ.",
+  "มี.ค.",
+  "เม.ย.",
+  "พ.ค.",
+  "มิ.ย.",
+  "ก.ค.",
+  "ส.ค.",
+  "ก.ย.",
+  "ต.ค.",
+  "พ.ย.",
+  "ธ.ค.",
+];
+
+export function buildFlowAccountDataset(params: {
+  source: FlowAccountDataset["source"];
+  invoices: FlowAccountInvoice[];
+  clients: FlowAccountClient[];
+  expenses?: FlowAccountExpense[];
+  todayIso?: string;
+  apiError?: string | null;
+}): FlowAccountDataset {
+  const todayIso = params.todayIso ?? getCurrentBangkokDateIso();
+  const expenses = params.expenses ?? [];
+  const hasActualExpenses = expenses.length > 0;
+
+  const normalizedInvoices = params.invoices.map((inv) => {
+    const issueDate = normalizeFlowAccountDate(inv.issueDate);
+    const dueDate =
+      inv.dueDate && inv.dueDate !== "-"
+        ? normalizeFlowAccountDate(inv.dueDate)
+        : issueDate;
+    let status = inv.status;
+    if (
+      status === "pending" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(dueDate) &&
+      dueDate < todayIso
+    ) {
+      status = "overdue";
+    }
+    return { ...inv, issueDate, dueDate, status };
+  });
+
+  const nonDraftRevenue = normalizedInvoices
+    .filter((inv) => inv.status !== "draft")
+    .reduce((acc, inv) => acc + inv.total, 0);
+
+  const actualExpenseTotal = expenses
+    .filter((exp) => exp.status !== "draft")
+    .reduce((acc, exp) => acc + exp.total, 0);
+
+  const expenseAmount = hasActualExpenses
+    ? Math.round(actualExpenseTotal)
+    : Math.round(nonDraftRevenue * 0.55);
+
+  const summary = summarizeFlowAccountInvoices(
+    normalizedInvoices,
+    params.clients.length,
+    expenseAmount,
+    expenses.length
+  );
+
+  const monthBuckets = new Map<
+    string,
+    { label: string; revenue: number; expense: number }
+  >();
+
+  const ensureBucket = (isoDate: string) => {
+    const match = isoDate.match(/^(\d{4})-(\d{2})-\d{2}$/);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    if (month < 1 || month > 12) return null;
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const existing = monthBuckets.get(key);
+    if (existing) return existing;
+    const created = {
+      label: `${THAI_MONTHS[month - 1]} ${String(year).slice(2)}`,
+      revenue: 0,
+      expense: 0,
+    };
+    monthBuckets.set(key, created);
+    return created;
+  };
+
+  for (const inv of normalizedInvoices) {
+    if (inv.status === "draft") continue;
+    const bucket = ensureBucket(inv.issueDate);
+    if (bucket) bucket.revenue += inv.total;
+  }
+
+  for (const exp of expenses) {
+    if (exp.status === "draft") continue;
+    const bucket = ensureBucket(exp.issueDate);
+    if (bucket) bucket.expense += exp.total;
+  }
+
+  const monthlySeries: MonthlyFinancePoint[] = Array.from(
+    monthBuckets.entries()
+  )
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-6)
+    .map(([, val]) => {
+      const revenue = Math.round(val.revenue);
+      const expense = hasActualExpenses
+        ? Math.round(val.expense)
+        : Math.round(val.revenue * 0.55);
+      return {
+        month: val.label,
+        revenue,
+        expense,
+        profit: revenue - expense,
+      };
+    });
+
+  return {
+    source: params.source,
+    expenseSource: hasActualExpenses ? "actual" : "estimated",
+    syncedAt: new Date().toISOString(),
+    ...(params.apiError ? { apiError: params.apiError } : {}),
+    summary,
+    monthlySeries,
+    invoices: normalizedInvoices,
+    clients: params.clients,
+    expenses,
+  };
+}
+
+function splitCsvLines(csvText: string): { headers: string[]; lines: string[] } {
   const lines = csvText
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
@@ -301,15 +485,94 @@ export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
   }
 
   const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  return { headers, lines };
+}
+
+export function detectFlowAccountCsvKind(csvText: string): "invoices" | "expenses" {
+  const { headers } = splitCsvLines(csvText);
+  const joined = headers.join(" ");
+  if (
+    joined.includes("ผู้ขาย") ||
+    joined.includes("supplier") ||
+    joined.includes("vendor") ||
+    joined.includes("หมวดหมู่ค่าใช้จ่าย") ||
+    joined.includes("expense") ||
+    joined.includes("ค่าใช้จ่าย")
+  ) {
+    return "expenses";
+  }
+  return "invoices";
+}
+
+export function parseFlowAccountExpensesCsv(csvText: string): FlowAccountExpense[] {
+  const { headers, lines } = splitCsvLines(csvText);
   const findCol = (patterns: string[]) =>
     headers.findIndex((h) => patterns.some((p) => h.includes(p)));
 
-  const docIdx = findCol(["document", "doc", "invoice", "เลขที่"]);
+  const docIdx = findCol(["document", "doc", "เลขที่เอกสาร", "เลขที่"]);
+  const vendorIdx = findCol([
+    "vendor",
+    "supplier",
+    "contact",
+    "ผู้ขาย",
+    "คู่ค้า",
+    "ผู้รับเงิน",
+    "บริษัท",
+  ]);
+  const categoryIdx = findCol(["category", "หมวดหมู่", "ประเภท"]);
+  const descIdx = findCol(["description", "remark", "note", "รายละเอียด", "รายการ"]);
+  const dateIdx = findCol(["issue", "date", "วันที่เอกสาร", "วันที่จ่าย", "วันที่"]);
+  const totalIdx = findCol([
+    "grand total",
+    "net total",
+    "total",
+    "amount",
+    "ยอดสุทธิ",
+    "ยอดรวม",
+    "จำนวนเงิน",
+  ]);
+  const statusIdx = findCol(["status", "สถานะ"]);
+
+  const expenses: FlowAccountExpense[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseCsvLine(lines[i]);
+    const total = totalIdx >= 0 ? parseMoney(cols[totalIdx] ?? "0") : 0;
+    const rawStatus = statusIdx >= 0 ? normalizeImportedStatus(cols[statusIdx] ?? "") : "paid";
+    const status: FlowAccountExpense["status"] =
+      rawStatus === "draft" ? "draft" : rawStatus === "pending" ? "pending" : "paid";
+
+    expenses.push({
+      id: `csv-exp-${i}`,
+      documentNo:
+        (docIdx >= 0 ? cols[docIdx] : "") || `EXP-${String(i).padStart(3, "0")}`,
+      vendorName: (vendorIdx >= 0 ? cols[vendorIdx] : "") || `ผู้ขาย #${i}`,
+      category: (categoryIdx >= 0 ? cols[categoryIdx] : "") || "ค่าใช้จ่ายทั่วไป",
+      description: (descIdx >= 0 ? cols[descIdx] : "") || "Imported Expense",
+      issueDate: normalizeFlowAccountDate(dateIdx >= 0 ? cols[dateIdx] : "-"),
+      total,
+      status,
+    });
+  }
+
+  return expenses;
+}
+
+function parseInvoicesFromCsv(csvText: string): {
+  invoices: FlowAccountInvoice[];
+  clients: FlowAccountClient[];
+} {
+  const { headers, lines } = splitCsvLines(csvText);
+  const findCol = (patterns: string[]) =>
+    headers.findIndex((h) => patterns.some((p) => h.includes(p)));
+
+  const docIdx = findCol(["document", "doc", "invoice", "เลขที่เอกสาร", "เลขที่"]);
   const clientIdx = findCol(["customer", "client", "contact", "ลูกค้า", "บริษัท"]);
   const projectIdx = findCol(["project", "remark", "โปรเจกต์", "รายละเอียด"]);
-  const issueIdx = findCol(["issue", "date", "วันที่ออก", "วันที่"]);
+  const issueIdx = findCol(["issue", "published", "date", "วันที่ออก", "วันที่เอกสาร", "วันที่"]);
   const dueIdx = findCol(["due", "ครบกำหนด"]);
-  const totalIdx = findCol(["grand total", "total", "amount", "ยอดรวม", "จำนวนเงิน"]);
+  const subIdx = findCol(["subtotal", "sub total", "ก่อนภาษี"]);
+  const vatIdx = findCol(["vat", "ภาษีมูลค่าเพิ่ม"]);
+  const totalIdx = findCol(["grand total", "net total", "total", "amount", "ยอดรวม", "ยอดสุทธิ", "จำนวนเงิน"]);
   const statusIdx = findCol(["status", "สถานะ"]);
 
   const invoices: FlowAccountInvoice[] = [];
@@ -324,14 +587,25 @@ export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
       (docIdx >= 0 ? cols[docIdx] : "") || `CSV-${String(i).padStart(3, "0")}`;
     const projectTitle =
       (projectIdx >= 0 ? cols[projectIdx] : "") || "Imported from CSV";
-    const issueDate = (issueIdx >= 0 ? cols[issueIdx] : "") || "-";
-    const dueDate = (dueIdx >= 0 ? cols[dueIdx] : "") || issueDate;
+    const issueDate = normalizeFlowAccountDate(
+      issueIdx >= 0 ? cols[issueIdx] : "-"
+    );
+    const dueDateRaw = dueIdx >= 0 ? cols[dueIdx] : "";
+    const dueDate = dueDateRaw
+      ? normalizeFlowAccountDate(dueDateRaw)
+      : issueDate;
     const status =
       statusIdx >= 0
         ? normalizeImportedStatus(cols[statusIdx] ?? "")
         : "pending";
-    const subtotal = Math.round(total / 1.07);
-    const vat = Math.max(0, total - subtotal);
+    const subtotal =
+      subIdx >= 0 && cols[subIdx]
+        ? parseMoney(cols[subIdx])
+        : Math.round(total / 1.07);
+    const vat =
+      vatIdx >= 0 && cols[vatIdx]
+        ? parseMoney(cols[vatIdx])
+        : Math.max(0, total - subtotal);
 
     invoices.push({
       id: `csv-inv-${i}`,
@@ -353,7 +627,7 @@ export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
       existing.activeProjects += 1;
       existing.totalRevenue += total;
       existing.outstandingAmount += outstandingAdd;
-      existing.lastInvoiceDate = issueDate;
+      if (issueDate !== "-") existing.lastInvoiceDate = issueDate;
     } else {
       clientMap.set(clientName, {
         id: `csv-cli-${clientMap.size + 1}`,
@@ -373,78 +647,55 @@ export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
   const clients = Array.from(clientMap.values()).sort(
     (a, b) => b.totalRevenue - a.totalRevenue
   );
-  const estimatedExpense = Math.round(
-    invoices.reduce((acc, inv) => acc + inv.total, 0) * 0.55
-  );
-  const summary = summarizeFlowAccountInvoices(
-    invoices,
-    clients.length,
-    estimatedExpense
-  );
+  return { invoices, clients };
+}
 
-  // Build real monthly series from imported invoice dates (fallback to demo series only if dates unparseable)
-  const THAI_MONTHS = [
-    "ม.ค.",
-    "ก.พ.",
-    "มี.ค.",
-    "เม.ย.",
-    "พ.ค.",
-    "มิ.ย.",
-    "ก.ค.",
-    "ส.ค.",
-    "ก.ย.",
-    "ต.ค.",
-    "พ.ย.",
-    "ธ.ค.",
-  ];
-  const monthBuckets = new Map<string, { label: string; revenue: number }>();
-  for (const inv of invoices) {
-    if (inv.status === "draft") continue;
-    let year: number | null = null;
-    let month: number | null = null;
-    const isoMatch = inv.issueDate.match(/^(\d{4})[-/](\d{1,2})/);
-    const dmyMatch = inv.issueDate.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-    if (isoMatch) {
-      year = Number(isoMatch[1]);
-      month = Number(isoMatch[2]);
-    } else if (dmyMatch) {
-      month = Number(dmyMatch[2]);
-      year = Number(dmyMatch[3]);
-    }
-    if (!year || !month || month < 1 || month > 12) continue;
-    if (year > 2400) year -= 543; // Convert Buddhist Era (พ.ศ.) to CE
-    const mm = String(month).padStart(2, "0");
-    const key = `${year}-${mm}`;
-    const monthIdx = Math.max(0, Math.min(11, month - 1));
-    const label = `${THAI_MONTHS[monthIdx]} ${String(year).slice(2)}`;
-    const prev = monthBuckets.get(key) ?? { label, revenue: 0 };
-    prev.revenue += inv.total;
-    monthBuckets.set(key, prev);
-  }
-
-  const monthlySeries: MonthlyFinancePoint[] =
-    monthBuckets.size > 0
-      ? Array.from(monthBuckets.entries())
-          .sort(([a], [b]) => a.localeCompare(b))
-          .slice(-6)
-          .map(([, val]) => {
-            const expense = Math.round(val.revenue * 0.55);
-            return {
-              month: val.label,
-              revenue: Math.round(val.revenue),
-              expense,
-              profit: Math.round(val.revenue - expense),
-            };
-          })
-      : DEMO_MONTHLY_SERIES;
-
-  return {
+/**
+ * Lightweight client/server CSV parser for FlowAccount invoice exports.
+ * Supports common Thai & English FlowAccount header names.
+ */
+export function parseFlowAccountCsv(csvText: string): FlowAccountDataset {
+  const { invoices, clients } = parseInvoicesFromCsv(csvText);
+  return buildFlowAccountDataset({
     source: "csv_import",
-    syncedAt: new Date().toISOString(),
-    summary,
-    monthlySeries,
     invoices,
     clients,
+  });
+}
+
+/**
+ * Auto-detects Invoice vs Expense CSV and merges with existing CSV dataset
+ * so users can import invoices and expenses independently without overwriting each other.
+ */
+export function mergeFlowAccountCsvImport(
+  csvText: string,
+  existingDataset?: FlowAccountDataset | null,
+  kindOverride: "auto" | "invoices" | "expenses" = "auto"
+): { dataset: FlowAccountDataset; importedKind: "invoices" | "expenses" } {
+  const importedKind =
+    kindOverride === "auto" ? detectFlowAccountCsvKind(csvText) : kindOverride;
+
+  const keepPrevious = existingDataset?.source === "csv_import";
+  let invoices = keepPrevious ? existingDataset.invoices : [];
+  let clients = keepPrevious ? existingDataset.clients : [];
+  let expenses = keepPrevious ? existingDataset.expenses ?? [] : [];
+
+  if (importedKind === "expenses") {
+    expenses = parseFlowAccountExpensesCsv(csvText);
+  } else {
+    const parsed = parseInvoicesFromCsv(csvText);
+    invoices = parsed.invoices;
+    clients = parsed.clients;
+  }
+
+  return {
+    importedKind,
+    dataset: buildFlowAccountDataset({
+      source: "csv_import",
+      invoices,
+      clients,
+      expenses,
+    }),
   };
 }
 
