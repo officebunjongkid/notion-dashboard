@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { upload as uploadToVercelBlob } from "@vercel/blob/client";
 import {
   AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Database,
   ExternalLink,
@@ -137,7 +140,7 @@ interface AttachedPdf {
 
 const MAX_IMAGES = 6;
 const MAX_PDFS = 3;
-const MAX_PDF_BYTES = 3 * 1024 * 1024;
+const MAX_PDF_BYTES = 25 * 1024 * 1024; // 25 MB via direct Vercel Blob upload
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -298,6 +301,7 @@ export function SubmitWorkView({
     null
   );
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>([]);
+  const [showSessionHistory, setShowSessionHistory] = useState(false);
 
   const nextEntryIdRef = useRef(2);
   const nextTomorrowIdRef = useRef(2);
@@ -586,8 +590,8 @@ export function SubmitWorkView({
     if (oversizedNames.length > 0) {
       setSubmitError(
         isTh
-          ? `ไฟล์ PDF ใหญ่เกิน 3 MB (${oversizedNames.join(", ")}) — กรุณาบีบอัดหรือวางลิงก์ Google Drive แทน`
-          : `PDF exceeds 3 MB limit (${oversizedNames.join(", ")})`
+          ? `ไฟล์ PDF ใหญ่เกิน 25 MB (${oversizedNames.join(", ")}) — กรุณาบีบอัดหรือวางลิงก์ Google Drive แทน`
+          : `PDF exceeds 25 MB limit (${oversizedNames.join(", ")})`
       );
     }
     if (fileInputRef.current) {
@@ -752,22 +756,44 @@ export function SubmitWorkView({
           .map((r) => r.value);
       }
 
-      let uploadedPdfPayloads: Array<{ name: string; dataUrl: string }> = [];
+      const directUploadedPdfs: Array<{ name: string; url: string }> = [];
+      const fallbackPdfPayloads: Array<{ name: string; dataUrl: string }> = [];
       if (pdfFiles.length > 0 && lineStatus?.hasBlobStorage) {
-        const readResults = await Promise.allSettled(
-          pdfFiles.map(async (p) => ({
-            name: p.name,
-            dataUrl: await readFileAsDataUrl(p.file),
-          }))
-        );
-        uploadedPdfPayloads = readResults
-          .filter(
-            (
-              r
-            ): r is PromiseFulfilledResult<{ name: string; dataUrl: string }> =>
-              r.status === "fulfilled"
-          )
-          .map((r) => r.value);
+        for (const p of pdfFiles) {
+          const safeName =
+            p.name
+              .replace(/\.pdf$/i, "")
+              .replace(/[^a-zA-Z0-9._-]+/g, "-")
+              .replace(/^-+|-+$/g, "")
+              .slice(0, 60) || "document";
+          try {
+            const blob = await uploadToVercelBlob(
+              `line-submissions/pdf-${Date.now()}-${safeName}.pdf`,
+              p.file,
+              {
+                access: "public",
+                handleUploadUrl: "/api/submit/blob-upload",
+              }
+            );
+            directUploadedPdfs.push({ name: p.name, url: blob.url });
+          } catch {
+            // Fallback to base64 if direct client upload fails and file <= 3 MB
+            if (p.sizeBytes <= 3 * 1024 * 1024) {
+              try {
+                const dataUrl = await readFileAsDataUrl(p.file);
+                fallbackPdfPayloads.push({ name: p.name, dataUrl });
+              } catch {
+                // Ignore read failure
+              }
+            } else {
+              throw new Error(
+                isTh
+                  ? `อัปโหลดไฟล์ PDF "${p.name}" ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง`
+                  : `Failed to upload PDF "${p.name}"`
+              );
+            }
+          }
+        }
       }
 
       const res = await fetch("/api/submit", {
@@ -783,7 +809,10 @@ export function SubmitWorkView({
             note: item.note.trim(),
           })),
           tomorrowPlan: validTomorrowLines.join("\n"),
-          pdfs: uploadedPdfPayloads.length > 0 ? uploadedPdfPayloads : undefined,
+          uploadedPdfs:
+            directUploadedPdfs.length > 0 ? directUploadedPdfs : undefined,
+          pdfs:
+            fallbackPdfPayloads.length > 0 ? fallbackPdfPayloads : undefined,
           line: shouldPushLine
             ? {
                 send: true,
@@ -1735,14 +1764,34 @@ export function SubmitWorkView({
         </div>
       </div>
 
-      {/* Session History */}
+      {/* Session History (Collapsible) */}
       {submissions.length > 0 && (
         <div className={`rounded-[24px] bento-card ${cardPad} space-y-3`}>
-          <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
-            {isTh
-              ? `งานที่ส่งไปรอบนี้ (${submissions.length})`
-              : `Submitted This Session (${submissions.length})`}
-          </h3>
+          <button
+            type="button"
+            onClick={() => setShowSessionHistory((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 text-left"
+          >
+            <h3 className="text-sm font-medium text-slate-900 dark:text-[#F5F6F8]">
+              {isTh
+                ? `งานที่ส่งไปรอบนี้ (${submissions.length})`
+                : `Submitted This Session (${submissions.length})`}
+            </h3>
+            <span className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]">
+              {showSessionHistory ? (
+                <>
+                  {isTh ? "พับเก็บ" : "Collapse"}
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  {isTh ? "ขยายดูทั้งหมด" : "Expand"}
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </>
+              )}
+            </span>
+          </button>
+          {showSessionHistory && (
           <div className="space-y-2">
             {submissions.map((item) => (
               <div
@@ -1841,6 +1890,7 @@ export function SubmitWorkView({
               </div>
             ))}
           </div>
+          )}
         </div>
       )}
         </>

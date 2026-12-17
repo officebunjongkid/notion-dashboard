@@ -1328,23 +1328,21 @@ export function DashboardClient({
           </div>
         )}
 
-        {/* SUBMIT WORK */}
-        {activeTab === "submit" && (
-          <div className="bjk-view-enter">
-            <SubmitWorkView
-              currentUser={currentUser}
-              tasks={data.tasks}
-              team={data.team}
-              todayIso={todayIso}
-              locale={settings.locale}
-              accentColor={settings.accentColor}
-              density={settings.density}
-              lineCardBg={settings.lineCardBg || "#FFFFFF"}
-              lineCardStyle={settings.lineCardStyle}
-              onSubmitted={handleRefresh}
-            />
-          </div>
-        )}
+        {/* SUBMIT WORK (kept mounted so switching tabs preserves form drafts, images, and PDFs) */}
+        <div className={activeTab === "submit" ? "bjk-view-enter block" : "hidden"}>
+          <SubmitWorkView
+            currentUser={currentUser}
+            tasks={data.tasks}
+            team={data.team}
+            todayIso={todayIso}
+            locale={settings.locale}
+            accentColor={settings.accentColor}
+            density={settings.density}
+            lineCardBg={settings.lineCardBg || "#FFFFFF"}
+            lineCardStyle={settings.lineCardStyle}
+            onSubmitted={handleRefresh}
+          />
+        </div>
 
         {/* BRAND KIT STUDIO (kept mounted for Graphic/Creative/Executive/Granted) */}
         {canAccessStudios && (

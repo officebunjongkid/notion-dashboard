@@ -27,6 +27,7 @@ interface SubmitRequestBody {
   items?: SubmitItemInput[];
   tomorrowPlan?: string;
   pdfs?: Array<{ name: string; dataUrl: string }>;
+  uploadedPdfs?: Array<{ name: string; url: string }>;
   line?: {
     send?: boolean;
     message?: string;
@@ -89,11 +90,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Upload any attached PDFs to Vercel Blob first so links can be stored in Notion + sent in LINE
+    // Collect PDFs pre-uploaded directly to Vercel Blob (up to 25 MB each), plus fallback base64 uploads
     const uploadedPdfs: UploadedSubmissionPdf[] = [];
-    if (Array.isArray(body?.pdfs) && body.pdfs.length > 0) {
+    if (Array.isArray(body?.uploadedPdfs)) {
+      for (const p of body.uploadedPdfs.slice(0, 3)) {
+        const cleanUrl = typeof p?.url === "string" ? p.url.trim() : "";
+        const cleanName = typeof p?.name === "string" ? p.name.trim().slice(0, 120) : "document.pdf";
+        if (cleanUrl.startsWith("https://")) {
+          uploadedPdfs.push({ name: cleanName || "document.pdf", url: cleanUrl });
+        }
+      }
+    }
+    if (uploadedPdfs.length < 3 && Array.isArray(body?.pdfs) && body.pdfs.length > 0) {
       const pdfResults = await Promise.allSettled(
-        body.pdfs.slice(0, 3).map((pdf) => uploadSubmissionPdf(pdf))
+        body.pdfs.slice(0, 3 - uploadedPdfs.length).map((pdf) => uploadSubmissionPdf(pdf))
       );
       for (const r of pdfResults) {
         if (r.status === "fulfilled" && r.value) {
