@@ -103,6 +103,43 @@ async function uploadSubmissionImage(
   return blob.url;
 }
 
+export interface UploadedSubmissionPdf {
+  name: string;
+  url: string;
+}
+
+export async function uploadSubmissionPdf(input: {
+  name: string;
+  dataUrl: string;
+}): Promise<UploadedSubmissionPdf | null> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) return null;
+  const match = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(
+    input.dataUrl.trim()
+  );
+  if (!match) return null;
+
+  const buffer = Buffer.from(match[1], "base64");
+  // Guard against oversized payloads (Vercel function body limit is 4.5 MB)
+  if (buffer.length === 0 || buffer.length > 4 * 1024 * 1024) return null;
+
+  const cleanLabel = (input.name || "document.pdf").trim().slice(0, 120);
+  const safeSlug = cleanLabel
+    .replace(/\.pdf$/i, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "document";
+  const stamp = Date.now();
+  const rand = crypto.randomBytes(4).toString("hex");
+  const pathname = `line-submissions/pdf-${stamp}-${rand}-${safeSlug}.pdf`;
+
+  const blob = await put(pathname, buffer, {
+    access: "public",
+    addRandomSuffix: false,
+    contentType: "application/pdf",
+  });
+  return { name: cleanLabel, url: blob.url };
+}
+
 async function callLinePush(
   token: string,
   to: string,

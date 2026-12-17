@@ -9,6 +9,7 @@ import {
   Copy,
   Database,
   ExternalLink,
+  FileText,
   ImagePlus,
   KeyRound,
   Link2,
@@ -123,7 +124,28 @@ interface SubmissionRecord {
 
 const STORAGE_AUTH_KEY = "notion_dashboard_submit_auth_v1";
 const STORAGE_PROFILES_KEY = "notion_dashboard_employee_profiles_v1";
+interface AttachedPdf {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  file: File;
+}
+
 const MAX_IMAGES = 6;
+const MAX_PDFS = 3;
+const MAX_PDF_BYTES = 3 * 1024 * 1024;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Read failed"));
+    reader.onerror = () => reject(new Error("Read failed"));
+    reader.readAsDataURL(file);
+  });
+}
 
 const FALLBACK_STATUS_OPTIONS = [
   "Not started",
@@ -258,6 +280,7 @@ export function SubmitWorkView({
     },
   ]);
   const [images, setImages] = useState<AttachedImage[]>([]);
+  const [pdfFiles, setPdfFiles] = useState<AttachedPdf[]>([]);
   const [lineStatus, setLineStatus] = useState<LineConfigStatus | null>(null);
   const [sendToLineOa, setSendToLineOa] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -510,28 +533,64 @@ export function SubmitWorkView({
 
   function handleFilesSelected(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
-    const remaining = MAX_IMAGES - images.length;
-    if (remaining <= 0) return;
+    let remainingImages = MAX_IMAGES - images.length;
+    let remainingPdfs = MAX_PDFS - pdfFiles.length;
 
-    const added: AttachedImage[] = [];
-    for (let i = 0; i < Math.min(fileList.length, remaining); i++) {
+    const addedImages: AttachedImage[] = [];
+    const addedPdfs: AttachedPdf[] = [];
+    const oversizedNames: string[] = [];
+
+    for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i];
-      if (!file.type.startsWith("image/")) continue;
-      const previewUrl = URL.createObjectURL(file);
-      activeUrlsRef.current.add(previewUrl);
-      added.push({
-        id: `${Date.now()}-${i}-${file.name}`,
-        name: file.name,
-        previewUrl,
-        file,
-      });
+      const isPdf =
+        file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      if (isPdf) {
+        if (remainingPdfs <= 0) continue;
+        if (file.size > MAX_PDF_BYTES) {
+          oversizedNames.push(file.name);
+          continue;
+        }
+        addedPdfs.push({
+          id: `pdf-${Date.now()}-${i}-${file.name}`,
+          name: file.name,
+          sizeBytes: file.size,
+          file,
+        });
+        remainingPdfs--;
+      } else if (file.type.startsWith("image/")) {
+        if (remainingImages <= 0) continue;
+        const previewUrl = URL.createObjectURL(file);
+        activeUrlsRef.current.add(previewUrl);
+        addedImages.push({
+          id: `${Date.now()}-${i}-${file.name}`,
+          name: file.name,
+          previewUrl,
+          file,
+        });
+        remainingImages--;
+      }
     }
-    if (added.length > 0) {
-      setImages((prev) => [...prev, ...added]);
+
+    if (addedImages.length > 0) {
+      setImages((prev) => [...prev, ...addedImages]);
+    }
+    if (addedPdfs.length > 0) {
+      setPdfFiles((prev) => [...prev, ...addedPdfs]);
+    }
+    if (oversizedNames.length > 0) {
+      setSubmitError(
+        isTh
+          ? `ไฟล์ PDF ใหญ่เกิน 3 MB (${oversizedNames.join(", ")}) — กรุณาบีบอัดหรือวางลิงก์ Google Drive แทน`
+          : `PDF exceeds 3 MB limit (${oversizedNames.join(", ")})`
+      );
     }
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+  }
+
+  function removePdf(id: string) {
+    setPdfFiles((prev) => prev.filter((p) => p.id !== id));
   }
 
   function removeImage(id: string) {
@@ -687,6 +746,24 @@ export function SubmitWorkView({
           .map((r) => r.value);
       }
 
+      let uploadedPdfPayloads: Array<{ name: string; dataUrl: string }> = [];
+      if (pdfFiles.length > 0 && lineStatus?.hasBlobStorage) {
+        const readResults = await Promise.allSettled(
+          pdfFiles.map(async (p) => ({
+            name: p.name,
+            dataUrl: await readFileAsDataUrl(p.file),
+          }))
+        );
+        uploadedPdfPayloads = readResults
+          .filter(
+            (
+              r
+            ): r is PromiseFulfilledResult<{ name: string; dataUrl: string }> =>
+              r.status === "fulfilled"
+          )
+          .map((r) => r.value);
+      }
+
       const res = await fetch("/api/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -700,6 +777,7 @@ export function SubmitWorkView({
             note: item.note.trim(),
           })),
           tomorrowPlan: validTomorrowLines.join("\n"),
+          pdfs: uploadedPdfPayloads.length > 0 ? uploadedPdfPayloads : undefined,
           line: shouldPushLine
             ? {
                 send: true,
@@ -713,6 +791,7 @@ export function SubmitWorkView({
         error?: string;
         updated?: number;
         line?: LinePushResponse | null;
+        uploadedPdfs?: Array<{ name: string; url: string }>;
       };
 
       if (!res.ok) {
@@ -768,8 +847,11 @@ export function SubmitWorkView({
         },
       ]);
       setImages([]);
+      setPdfFiles([]);
 
       const count = json.updated ?? record.items.length;
+      const pdfCount = json.uploadedPdfs?.length ?? 0;
+      const pdfSuffix = pdfCount > 0 ? ` (+${pdfCount} PDF)` : "";
       if (lineRes?.sent) {
         const imgSuffix =
           lineRes.uploadedImages > 0
@@ -779,7 +861,7 @@ export function SubmitWorkView({
             : "";
         setToastMessage(
           isTh
-            ? `อัปเดต Notion แล้ว ${count} รายการ · ส่งเข้ากลุ่ม LINE OA เรียบร้อย${imgSuffix}`
+            ? `อัปเดต Notion แล้ว ${count} รายการ · ส่งเข้ากลุ่ม LINE OA เรียบร้อย${imgSuffix}${pdfSuffix}`
             : `Updated ${count} task(s) in Notion · Sent to LINE OA group${imgSuffix}`
         );
       } else if (lineRes?.error) {
@@ -1213,23 +1295,25 @@ export function SubmitWorkView({
               : "Add Another Task"}
           </button>
 
-          {/* 2. Shared Image Upload (For LINE Group) */}
+          {/* 2. Shared Image & PDF Upload (For LINE Group + Notion Link) */}
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-[#F5F6F8]">
                 {isTh
-                  ? "2. แนบรูปงาน (ส่งเฉพาะ LINE ไม่ลง Notion)"
-                  : "2. Attach Images (LINE only)"}
+                  ? "2. แนบรูป หรือ ไฟล์ PDF (ส่งเข้า LINE + แนบลิงก์ลง Notion)"
+                  : "2. Attach Images or PDFs (LINE + Notion link)"}
               </label>
               <span className="text-[11px] text-slate-400 dark:text-[#5E626B]">
-                {images.length}/{MAX_IMAGES}
+                {isTh
+                  ? `รูป ${images.length}/${MAX_IMAGES} · PDF ${pdfFiles.length}/${MAX_PDFS}`
+                  : `Img ${images.length}/${MAX_IMAGES} · PDF ${pdfFiles.length}/${MAX_PDFS}`}
               </span>
             </div>
 
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/*,application/pdf,.pdf"
               multiple
               onChange={(e) => handleFilesSelected(e.target.files)}
               className="hidden"
@@ -1258,17 +1342,42 @@ export function SubmitWorkView({
                 </div>
               ))}
 
-              {images.length < MAX_IMAGES && (
+              {(images.length < MAX_IMAGES || pdfFiles.length < MAX_PDFS) && (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex h-20 w-28 flex-col items-center justify-center gap-1 rounded-[14px] border border-dashed border-slate-300 text-[11px] font-medium text-slate-500 transition hover:border-slate-400 hover:text-slate-700 dark:border-white/15 dark:text-[#8E929B] dark:hover:border-white/30 dark:hover:text-white"
+                  className="flex h-20 w-32 flex-col items-center justify-center gap-1 rounded-[14px] border border-dashed border-slate-300 text-[11px] font-medium text-slate-500 transition hover:border-slate-400 hover:text-slate-700 dark:border-white/15 dark:text-[#8E929B] dark:hover:border-white/30 dark:hover:text-white"
                 >
                   <ImagePlus className="h-4 w-4" />
-                  <span>{isTh ? "เลือกรูป" : "Add Image"}</span>
+                  <span>{isTh ? "เลือกรูป / PDF" : "Add Image / PDF"}</span>
                 </button>
               )}
             </div>
+
+            {pdfFiles.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {pdfFiles.map((pdf) => (
+                  <div
+                    key={pdf.id}
+                    className="inline-flex max-w-full items-center gap-2 rounded-full bento-subcard px-3 py-1.5 text-[11px] text-slate-700 dark:text-[#F5F6F8]"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                    <span className="truncate max-w-[200px]">{pdf.name}</span>
+                    <span className="shrink-0 text-[10px] text-slate-400">
+                      {(pdf.sizeBytes / 1024).toFixed(0)} KB
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removePdf(pdf.id)}
+                      aria-label="Remove PDF"
+                      className="text-slate-400 hover:text-rose-500"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* 3. Structured Tomorrow Plan (LINE only) */}

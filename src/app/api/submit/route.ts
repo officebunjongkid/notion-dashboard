@@ -3,7 +3,9 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   getLineConfigStatus,
   pushLineSubmission,
+  uploadSubmissionPdf,
   type LinePushResult,
+  type UploadedSubmissionPdf,
 } from "@/lib/line";
 import { updateNotionTasks, type UpdateTaskInput } from "@/lib/notion";
 import { createDailyReports } from "@/lib/phase2-store";
@@ -23,6 +25,7 @@ interface SubmitItemInput extends UpdateTaskInput {
 interface SubmitRequestBody {
   items?: SubmitItemInput[];
   tomorrowPlan?: string;
+  pdfs?: Array<{ name: string; dataUrl: string }>;
   line?: {
     send?: boolean;
     message?: string;
@@ -83,7 +86,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { updated, results } = await updateNotionTasks(items);
+    // Upload any attached PDFs to Vercel Blob first so links can be stored in Notion + sent in LINE
+    const uploadedPdfs: UploadedSubmissionPdf[] = [];
+    if (Array.isArray(body?.pdfs) && body.pdfs.length > 0) {
+      const pdfResults = await Promise.allSettled(
+        body.pdfs.slice(0, 3).map((pdf) => uploadSubmissionPdf(pdf))
+      );
+      for (const r of pdfResults) {
+        if (r.status === "fulfilled" && r.value) {
+          uploadedPdfs.push(r.value);
+        }
+      }
+    }
+
+    const firstPdfUrl = uploadedPdfs[0]?.url || "";
+    const enrichedItems: SubmitItemInput[] = items.map((item) => ({
+      ...item,
+      workUrl: item.workUrl?.trim() || firstPdfUrl,
+    }));
+
+    const { updated, results } = await updateNotionTasks(enrichedItems);
 
     if (updated === 0) {
       const firstError =
@@ -97,8 +119,14 @@ export async function POST(request: NextRequest) {
 
     let lineResult: LinePushResult | null = null;
     if (body?.line?.send && body.line.message?.trim()) {
+      const pdfSection =
+        uploadedPdfs.length > 0
+          ? `\n\nไฟล์ PDF แนบ:\n${uploadedPdfs
+              .map((p) => `- ${p.name}: ${p.url}`)
+              .join("\n")}`
+          : "";
       lineResult = await pushLineSubmission({
-        message: body.line.message,
+        message: `${body.line.message.trim()}${pdfSection}`,
         imageDataUrls: body.line.images,
       });
     }
@@ -106,7 +134,7 @@ export async function POST(request: NextRequest) {
     let savedReports: DailyReportRecord[] = [];
     try {
       const tomorrowPlan = body?.tomorrowPlan?.trim() || null;
-      const reportInputs: CreateDailyReportInput[] = items.map((item) => {
+      const reportInputs: CreateDailyReportInput[] = enrichedItems.map((item) => {
         const title = item.taskTitle?.trim() || item.taskId;
         const noteText = item.note?.trim();
         const summary = noteText
@@ -130,7 +158,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { ok: true, updated, results, line: lineResult, savedReports },
+      { ok: true, updated, results, line: lineResult, savedReports, uploadedPdfs },
       { status: 200 }
     );
   } catch (error) {
