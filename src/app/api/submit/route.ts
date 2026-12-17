@@ -100,12 +100,9 @@ export async function POST(request: NextRequest) {
     }
 
     const firstPdfUrl = uploadedPdfs[0]?.url || "";
-    const enrichedItems: SubmitItemInput[] = items.map((item) => ({
-      ...item,
-      workUrl: item.workUrl?.trim() || firstPdfUrl,
-    }));
 
-    const { updated, results } = await updateNotionTasks(enrichedItems);
+    // Do NOT push uploaded PDF/image URLs into Notion — update only task status/details
+    const { updated, results } = await updateNotionTasks(items);
 
     if (updated === 0) {
       const firstError =
@@ -134,7 +131,7 @@ export async function POST(request: NextRequest) {
     let savedReports: DailyReportRecord[] = [];
     try {
       const tomorrowPlan = body?.tomorrowPlan?.trim() || null;
-      const reportInputs: CreateDailyReportInput[] = enrichedItems.map((item) => {
+      const reportInputs: CreateDailyReportInput[] = items.map((item) => {
         const title = item.taskTitle?.trim() || item.taskId;
         const noteText = item.note?.trim();
         const summary = noteText
@@ -146,7 +143,7 @@ export async function POST(request: NextRequest) {
           projectTitle: item.projectTitle?.trim() || null,
           taskTitle: title,
           summary,
-          submissionUrl: item.workUrl?.trim() || null,
+          submissionUrl: item.workUrl?.trim() || firstPdfUrl || null,
           tomorrowPlan,
           lineSent: Boolean(lineResult?.sent),
           status: mapProcessStatusToReportStatus(item.status),

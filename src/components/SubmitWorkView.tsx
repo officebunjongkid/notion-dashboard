@@ -1300,8 +1300,8 @@ export function SubmitWorkView({
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-slate-700 dark:text-[#F5F6F8]">
                 {isTh
-                  ? "2. แนบรูป หรือ ไฟล์ PDF (ส่งเข้า LINE + แนบลิงก์ลง Notion)"
-                  : "2. Attach Images or PDFs (LINE + Notion link)"}
+                  ? "2. แนบรูป หรือ ไฟล์ PDF (ส่งเฉพาะ LINE ไม่ลง Notion)"
+                  : "2. Attach Images or PDFs (LINE only)"}
               </label>
               <span className="text-[11px] text-slate-400 dark:text-[#5E626B]">
                 {isTh
