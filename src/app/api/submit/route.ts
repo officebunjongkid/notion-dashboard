@@ -116,15 +116,18 @@ export async function POST(request: NextRequest) {
 
     let lineResult: LinePushResult | null = null;
     if (body?.line?.send && body.line.message?.trim()) {
-      const pdfSection =
-        uploadedPdfs.length > 0
-          ? `\n\nไฟล์ PDF แนบ:\n${uploadedPdfs
-              .map((p) => `- ${p.name}: ${p.url}`)
-              .join("\n")}`
-          : "";
+      const senderLabel = user.department
+        ? `${user.fullName || user.email} · ${user.department}`
+        : user.fullName || user.email;
       lineResult = await pushLineSubmission({
-        message: `${body.line.message.trim()}${pdfSection}`,
+        message: body.line.message.trim(),
         imageDataUrls: body.line.images,
+        pdfs: uploadedPdfs,
+        sender: {
+          name: senderLabel,
+          iconUrl: user.avatarUrl,
+          userId: user.id,
+        },
       });
     }
 

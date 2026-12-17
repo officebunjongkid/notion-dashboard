@@ -22,12 +22,24 @@ export interface LinePushResult {
   error?: string;
 }
 
+export interface LineSenderObject {
+  name?: string;
+  iconUrl?: string;
+}
+
 type LineMessageObject =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; sender?: LineSenderObject }
   | {
       type: "image";
       originalContentUrl: string;
       previewImageUrl: string;
+      sender?: LineSenderObject;
+    }
+  | {
+      type: "flex";
+      altText: string;
+      contents: Record<string, unknown>;
+      sender?: LineSenderObject;
     };
 
 export function getLineConfigStatus(): LineConfigStatus {
@@ -195,9 +207,189 @@ export async function replyLineText(
   return res.ok;
 }
 
+async function resolveLineSender(input?: {
+  name?: string | null;
+  iconUrl?: string | null;
+  userId?: string | null;
+}): Promise<LineSenderObject | undefined> {
+  if (!input) return undefined;
+  const cleanName = (input.name ?? "").trim().slice(0, 20);
+  let resolvedIcon: string | undefined;
+
+  const rawIcon = (input.iconUrl ?? "").trim();
+  if (rawIcon.startsWith("https://") && rawIcon.length <= 2000) {
+    resolvedIcon = rawIcon;
+  } else if (
+    rawIcon.startsWith("data:image/") &&
+    process.env.BLOB_READ_WRITE_TOKEN?.trim()
+  ) {
+    try {
+      const parsed = parseImageDataUrl(rawIcon);
+      if (parsed) {
+        const hash = crypto
+          .createHash("sha1")
+          .update(parsed.buffer)
+          .digest("hex")
+          .slice(0, 12);
+        const uid = (input.userId || "staff")
+          .replace(/[^a-zA-Z0-9_-]/g, "")
+          .slice(0, 24);
+        const pathname = `line-avatars/${uid}-${hash}.${parsed.ext}`;
+        const blob = await put(pathname, parsed.buffer, {
+          access: "public",
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          contentType: parsed.contentType,
+        });
+        if (blob.url.startsWith("https://")) {
+          resolvedIcon = blob.url;
+        }
+      }
+    } catch {
+      // Fallback to name-only sender if avatar upload fails
+    }
+  }
+
+  if (!cleanName && !resolvedIcon) return undefined;
+  return {
+    ...(cleanName ? { name: cleanName } : {}),
+    ...(resolvedIcon ? { iconUrl: resolvedIcon } : {}),
+  };
+}
+
+function buildCompactSubmissionFlex(input: {
+  text: string;
+  imageUrls: string[];
+  pdfs: UploadedSubmissionPdf[];
+  sender?: LineSenderObject;
+}): LineMessageObject {
+  const bodyContents: Array<Record<string, unknown>> = [
+    {
+      type: "text",
+      text: input.text.slice(0, 2000),
+      wrap: true,
+      size: "sm",
+      color: "#1E293B",
+      lineSpacing: "4px",
+    },
+  ];
+
+  // Compact multi-photo grid inside the same bubble (tap any photo to open full-size)
+  if (input.imageUrls.length === 1) {
+    bodyContents.push({
+      type: "image",
+      url: input.imageUrls[0],
+      size: "full",
+      aspectRatio: "16:10",
+      aspectMode: "cover",
+      margin: "md",
+      action: { type: "uri", uri: input.imageUrls[0] },
+    });
+  } else if (input.imageUrls.length >= 2) {
+    const cols = input.imageUrls.length >= 5 ? 3 : 2;
+    const aspectRatio = cols === 3 ? "1:1" : "4:3";
+    const rows: Array<Record<string, unknown>> = [];
+
+    for (let i = 0; i < input.imageUrls.length; i += cols) {
+      const slice = input.imageUrls.slice(i, i + cols);
+      const rowItems: Array<Record<string, unknown>> = slice.map((url) => ({
+        type: "box",
+        layout: "vertical",
+        flex: 1,
+        cornerRadius: "md",
+        contents: [
+          {
+            type: "image",
+            url,
+            size: "full",
+            aspectRatio,
+            aspectMode: "cover",
+            action: { type: "uri", uri: url },
+          },
+        ],
+      }));
+      // Pad last row so thumbnails keep uniform grid sizing
+      while (rowItems.length < cols) {
+        rowItems.push({ type: "filler", flex: 1 });
+      }
+      rows.push({
+        type: "box",
+        layout: "horizontal",
+        spacing: "xs",
+        contents: rowItems,
+      });
+    }
+
+    bodyContents.push({
+      type: "box",
+      layout: "vertical",
+      spacing: "xs",
+      margin: "md",
+      contents: rows,
+    });
+    bodyContents.push({
+      type: "text",
+      text: `แตะที่รูปเพื่อดูขนาดเต็ม (${input.imageUrls.length} รูป)`,
+      size: "xxs",
+      color: "#94A3B8",
+      align: "end",
+      margin: "xs",
+    });
+  }
+
+  // Clickable PDF buttons if attached
+  if (input.pdfs.length > 0) {
+    bodyContents.push({
+      type: "separator",
+      margin: "md",
+    });
+    for (const pdf of input.pdfs) {
+      bodyContents.push({
+        type: "button",
+        style: "secondary",
+        height: "sm",
+        margin: "sm",
+        action: {
+          type: "uri",
+          label: `PDF: ${pdf.name}`.slice(0, 40),
+          uri: pdf.url,
+        },
+      });
+    }
+  }
+
+  const firstLine = input.text.split("\n")[0] || "สรุปส่งงาน";
+  const altText = `${input.sender?.name ? `${input.sender.name}: ` : ""}${firstLine}`.slice(
+    0,
+    390
+  );
+
+  return {
+    type: "flex",
+    altText,
+    contents: {
+      type: "bubble",
+      size: "mega",
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "14px",
+        contents: bodyContents,
+      },
+    },
+    ...(input.sender ? { sender: input.sender } : {}),
+  };
+}
+
 export async function pushLineSubmission(input: {
   message: string;
   imageDataUrls?: string[];
+  pdfs?: UploadedSubmissionPdf[];
+  sender?: {
+    name?: string | null;
+    iconUrl?: string | null;
+    userId?: string | null;
+  };
 }): Promise<LinePushResult> {
   const status = getLineConfigStatus();
   if (!status.configured) {
@@ -227,35 +419,55 @@ export async function pushLineSubmission(input: {
   const rawImages = Array.isArray(input.imageDataUrls)
     ? input.imageDataUrls.slice(0, 6)
     : [];
+  const pdfs = Array.isArray(input.pdfs) ? input.pdfs.slice(0, 3) : [];
 
-  const uploadedUrls: string[] = [];
-  let skippedImages = 0;
-
-  if (rawImages.length > 0) {
-    if (!status.hasBlobStorage) {
-      skippedImages = rawImages.length;
-    } else {
-      const results = await Promise.allSettled(
-        rawImages.map((dataUrl, idx) => uploadSubmissionImage(dataUrl, idx))
-      );
-      for (const r of results) {
-        if (r.status === "fulfilled" && r.value) {
-          uploadedUrls.push(r.value);
+  const [resolvedSender, uploadOutcome] = await Promise.all([
+    resolveLineSender(input.sender),
+    (async () => {
+      const urls: string[] = [];
+      let skipped = 0;
+      if (rawImages.length > 0) {
+        if (!status.hasBlobStorage) {
+          skipped = rawImages.length;
         } else {
-          skippedImages++;
+          const results = await Promise.allSettled(
+            rawImages.map((dataUrl, idx) => uploadSubmissionImage(dataUrl, idx))
+          );
+          for (const r of results) {
+            if (r.status === "fulfilled" && r.value) {
+              urls.push(r.value);
+            } else {
+              skipped++;
+            }
+          }
         }
       }
-    }
-  }
+      return { urls, skipped };
+    })(),
+  ]);
 
-  const allMessages: LineMessageObject[] = [
-    { type: "text", text },
-    ...uploadedUrls.map((url) => ({
-      type: "image" as const,
-      originalContentUrl: url,
-      previewImageUrl: url,
-    })),
-  ];
+  const uploadedUrls = uploadOutcome.urls;
+  const skippedImages = uploadOutcome.skipped;
+
+  // Send 1 compact Flex bubble when images or PDFs are attached (saves chat space + LINE quota),
+  // otherwise send a single text message with the employee's sender profile.
+  const allMessages: LineMessageObject[] =
+    uploadedUrls.length > 0 || pdfs.length > 0
+      ? [
+          buildCompactSubmissionFlex({
+            text,
+            imageUrls: uploadedUrls,
+            pdfs,
+            sender: resolvedSender,
+          }),
+        ]
+      : [
+          {
+            type: "text",
+            text,
+            ...(resolvedSender ? { sender: resolvedSender } : {}),
+          },
+        ];
 
   // LINE Messaging API allows up to 5 message objects per push request
   for (let i = 0; i < allMessages.length; i += MAX_MESSAGES_PER_PUSH) {
