@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Bell,
   Calendar,
   CheckCircle2,
   Clock,
   FolderKanban,
   Send,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
   User,
 } from "lucide-react";
@@ -28,6 +30,7 @@ import {
   type AppUser,
 } from "@/types/auth";
 import type { ProjectItem, TaskItem } from "@/types/dashboard";
+import type { LeaveRequestRecord } from "@/types/phase4";
 
 type Period = "week" | "month" | "year";
 
@@ -111,7 +114,32 @@ export function MyOverviewView({
   onGoSubmit,
 }: MyOverviewViewProps) {
   const [period, setPeriod] = useState<Period>("week");
+  const [myLeaves, setMyLeaves] = useState<LeaveRequestRecord[]>([]);
   const isTh = locale === "th";
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/leaves", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { leaves?: LeaveRequestRecord[] } | null) => {
+        if (!active || !json?.leaves) return;
+        setMyLeaves(
+          json.leaves
+            .filter(
+              (l) =>
+                l.userId === currentUser.id &&
+                (l.status === "approved" || l.status === "rejected")
+            )
+            .slice(0, 3)
+        );
+      })
+      .catch(() => {
+        // Ignore non-critical notification fetch errors
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser.id]);
 
   const matchKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -263,11 +291,121 @@ export function MyOverviewView({
       });
   }, [periodTasks]);
 
+  const myDayFocus = useMemo(() => {
+    const open = myAllTasks.filter((t) => t.statusCategory !== "done");
+    const overdue = open.filter(
+      (t) => Boolean(t.dueDate) && (t.dueDate as string).slice(0, 10) < todayIso
+    );
+    const dueToday = open.filter(
+      (t) => Boolean(t.dueDate) && (t.dueDate as string).slice(0, 10) === todayIso
+    );
+    return { overdue, dueToday, openCount: open.length };
+  }, [myAllTasks, todayIso]);
+
   const roleLabel = ROLE_LABELS[currentUser.role][locale];
   const deptLabel = DEPARTMENT_LABELS[currentUser.department][locale];
 
   return (
     <div className="space-y-4">
+      {/* My Day Focus + In-App Notifications */}
+      <div className="rounded-[22px] bento-card border border-slate-200/70 p-4 space-y-3 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4" style={{ color: accentColor }} />
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+              {isTh ? `วันนี้ของฉัน (My Day · ${todayIso})` : `My Day Focus (${todayIso})`}
+            </h3>
+            <span className="rounded-full bg-slate-500/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+              {isTh
+                ? `ครบกำหนดวันนี้ ${myDayFocus.dueToday.length} · เลยกำหนด ${myDayFocus.overdue.length}`
+                : `Due today ${myDayFocus.dueToday.length} · Overdue ${myDayFocus.overdue.length}`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onGoSubmit}
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
+            style={{ backgroundColor: accentColor }}
+          >
+            <Send className="h-3.5 w-3.5" />
+            {isTh ? "ไปส่งงานทันที" : "Submit Work"}
+          </button>
+        </div>
+
+        {(myDayFocus.overdue.length > 0 || myDayFocus.dueToday.length > 0) && (
+          <div className="grid gap-2 md:grid-cols-2">
+            {myDayFocus.overdue.slice(0, 3).map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-slate-900 dark:text-white">
+                    {t.title}
+                  </p>
+                  <p className="text-[10px] text-rose-500">
+                    เลยกำหนด ({formatShortDate(t.dueDate)})
+                    {t.projectTitles[0] ? ` · ${t.projectTitles[0]}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onGoSubmit}
+                  className="shrink-0 rounded-full bg-rose-500 px-2.5 py-1 text-[10px] font-semibold text-white"
+                >
+                  ส่งงาน
+                </button>
+              </div>
+            ))}
+            {myDayFocus.dueToday.slice(0, 3).map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-slate-900 dark:text-white">
+                    {t.title}
+                  </p>
+                  <p className="text-[10px] text-amber-600 dark:text-amber-300">
+                    ครบกำหนดวันนี้
+                    {t.projectTitles[0] ? ` · ${t.projectTitles[0]}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onGoSubmit}
+                  className="shrink-0 rounded-full bento-subcard px-2.5 py-1 text-[10px] font-semibold text-slate-700 dark:text-white"
+                >
+                  ส่งงาน
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {myLeaves.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/60 pt-2.5 text-[11px] dark:border-white/10">
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-500 dark:text-[#8E929B]">
+              <Bell className="h-3 w-3" />
+              แจ้งเตือนใบลา:
+            </span>
+            {myLeaves.map((lv) => (
+              <span
+                key={lv.id}
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                  lv.status === "approved"
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                    : "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                }`}
+              >
+                {lv.leaveType.toUpperCase()} ({lv.startDate}):{" "}
+                {lv.status === "approved" ? "อนุมัติแล้ว" : "ไม่อนุมัติ"}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Personal Header + Period Selector */}
       <div className="flex flex-col gap-3 rounded-[22px] bento-card p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">

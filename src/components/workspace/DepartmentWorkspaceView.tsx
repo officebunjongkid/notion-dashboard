@@ -112,6 +112,67 @@ export function DepartmentWorkspaceView({
   const [saving, setSaving] = useState(false);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [handingOffId, setHandingOffId] = useState<string | null>(null);
+  const [copiedBriefLink, setCopiedBriefLink] = useState(false);
+  const [showBrandPicker, setShowBrandPicker] = useState(false);
+  const [brandKits, setBrandKits] = useState<
+    Array<{ id: string; brandName: string; primaryHex: string; createdDate: string }>
+  >([]);
+  const [copiedBrandToken, setCopiedBrandToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showBrandPicker || brandKits.length > 0) return;
+    fetch("/api/brand", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          json: {
+            kits?: Array<{
+              id: string;
+              brandName: string;
+              primaryHex: string;
+              createdDate: string;
+            }>;
+          } | null
+        ) => {
+          if (json?.kits) setBrandKits(json.kits);
+        }
+      )
+      .catch(() => {
+        // Ignore brand kit load error
+      });
+  }, [brandKits.length, showBrandPicker]);
+
+  const billingReadyProjects = useMemo(
+    () =>
+      projects
+        .filter((p) => p.statusCategory === "done" || (p.progress ?? 0) >= 80)
+        .slice(0, 6),
+    [projects]
+  );
+
+  async function handleCopyClientBriefLink() {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const url = `${origin}/brief`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedBriefLink(true);
+      window.setTimeout(() => setCopiedBriefLink(false), 1800);
+    } catch {
+      window.prompt("คัดลอกลิงก์ฟอร์มบรีฟลูกค้า:", url);
+    }
+  }
+
+  async function handleCopyBrandValue(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedBrandToken(key);
+      window.setTimeout(() => {
+        setCopiedBrandToken((cur) => (cur === key ? null : cur));
+      }, 1500);
+    } catch {
+      window.prompt("คัดลอก:", value);
+    }
+  }
 
   const projectNames = useMemo(
     () =>
@@ -566,6 +627,29 @@ export function DepartmentWorkspaceView({
               </>
             )}
 
+            {selectedDept === "ae" && (
+              <button
+                type="button"
+                onClick={() => void handleCopyClientBriefLink()}
+                className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:text-slate-900 dark:text-[#F5F6F8]"
+                title="คัดลอกลิงก์ฟอร์มส่งบรีฟสำหรับส่งให้ลูกค้ากรอก"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {copiedBriefLink ? "คัดลอกลิงก์ /brief แล้ว" : "ลิงก์ฟอร์มบรีฟลูกค้า"}
+              </button>
+            )}
+
+            {(selectedDept === "creative" || selectedDept === "graphic") && (
+              <button
+                type="button"
+                onClick={() => setShowBrandPicker((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:text-slate-900 dark:text-[#F5F6F8]"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                Quick Brand Kit
+              </button>
+            )}
+
             {(selectedDept === "creative" || selectedDept === "ae") && (
               <button
                 type="button"
@@ -580,6 +664,88 @@ export function DepartmentWorkspaceView({
           </div>
         )}
       </div>
+
+      {/* Quick Brand Kit Picker (Creative / Graphic) */}
+      {showBrandPicker && (selectedDept === "creative" || selectedDept === "graphic") && (
+        <div className="rounded-[22px] bento-card border border-slate-200/70 p-4 space-y-3 dark:border-white/10">
+          <div className="flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+              <Palette className="h-3.5 w-3.5" style={{ color: accentColor }} />
+              Quick Brand Kit Picker (คลิกคัดลอกสีหลักหรือเปิดคู่มือแบรนด์)
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowBrandPicker(false)}
+              className="text-slate-400 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {brandKits.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              ยังไม่มี Brand Kit ที่บันทึกไว้ — สร้างได้ในหน้า Brand Kit Studio
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {brandKits.slice(0, 9).map((kit) => (
+                <div
+                  key={kit.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bento-subcard px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/10"
+                      style={{ backgroundColor: kit.primaryHex || "#6366F1" }}
+                    />
+                    <span className="truncate font-medium text-slate-800 dark:text-[#F5F6F8]">
+                      {kit.brandName}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyBrandValue(`hex-${kit.id}`, kit.primaryHex)
+                      }
+                      className="rounded-md bg-slate-500/10 px-2 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-slate-500/20 dark:text-slate-300"
+                    >
+                      {copiedBrandToken === `hex-${kit.id}` ? "Copied" : kit.primaryHex}
+                    </button>
+                    <a
+                      href={`/brand/${kit.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-md bg-slate-500/10 p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      title="เปิด Brand Guide"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Accounting Milestone Billing Alert */}
+      {selectedDept === "accounting" && billingReadyProjects.length > 0 && (
+        <div className="rounded-[22px] border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2">
+          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            โปรเจกต์ถึงเกณฑ์วางบิล (ความคืบหน้า ≥ 80% หรือปิดงานแล้วใน Notion: {billingReadyProjects.length} โปรเจกต์)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {billingReadyProjects.map((p) => (
+              <span
+                key={p.id}
+                className="rounded-full bg-white/80 px-3 py-1 text-[11px] font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200"
+              >
+                {p.title} ({Math.round(p.progress)}%)
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* AE Phase 5 Specialized Tools */}
       {selectedDept === "ae" && aeSpecialTab === "crm" && (
@@ -598,7 +764,18 @@ export function DepartmentWorkspaceView({
 
       {/* Graphic Quick Launcher */}
       {selectedDept === "graphic" && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowBrandPicker((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:text-slate-900 dark:text-[#F5F6F8]"
+            >
+              <Palette className="h-3.5 w-3.5" />
+              {showBrandPicker ? "ซ่อน Quick Brand Kit" : "เปิด Quick Brand Kit Picker"}
+            </button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
           <button
             type="button"
             onClick={() => onNavigateTab("brand")}
@@ -626,6 +803,7 @@ export function DepartmentWorkspaceView({
               สร้างวิดีโอและแอนิเมชันแบรนด์ด้วย HyperFrames พร้อมเอฟเฟกต์ FX
             </p>
           </button>
+          </div>
         </div>
       )}
 

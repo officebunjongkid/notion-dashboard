@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
+import { recordAuditEvent } from "@/lib/audit-log";
 import { createProjectMargin, listProjectMargins } from "@/lib/phase5-store";
 import { canAccessMargins } from "@/lib/rbac";
 import type { CreateProjectMarginInput, MarginStatus } from "@/types/phase5";
@@ -69,6 +70,13 @@ export async function POST(request: NextRequest) {
         typeof body.revisionsUsed === "number" ? body.revisionsUsed : 0,
       status: body.status,
       notes: typeof body.notes === "string" ? body.notes : undefined,
+    });
+
+    void recordAuditEvent(auth.user, {
+      category: "margin",
+      action: "create_margin",
+      summary: `สร้าง Project Margin: ${margin.projectTitle} (ขาย ฿${Math.round(margin.sellingPrice).toLocaleString("th-TH")})`,
+      targetId: margin.id,
     });
 
     return NextResponse.json({ ok: true, margin }, { status: 201 });

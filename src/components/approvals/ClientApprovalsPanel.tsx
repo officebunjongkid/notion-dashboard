@@ -140,20 +140,23 @@ export function ClientApprovalsPanel({
     }
   }
 
-  async function handleCopyLink(item: ClientApprovalRecord) {
+  async function handleCopyUrl(key: string, path: string) {
     const origin =
       typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/review/${item.token}`;
+    const url = `${origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedId(item.id);
+      setCopiedId(key);
       window.setTimeout(() => {
-        setCopiedId((cur) => (cur === item.id ? null : cur));
+        setCopiedId((cur) => (cur === key ? null : cur));
       }, 1800);
     } catch {
-      // Fallback prompt if clipboard unavailable
-      window.prompt("คัดลอกลิงก์ส่งลูกค้า:", url);
+      window.prompt("คัดลอกลิงก์:", url);
     }
+  }
+
+  async function handleCopyLink(item: ClientApprovalRecord) {
+    await handleCopyUrl(item.id, `/review/${item.token}`);
   }
 
   function openNextRoundForm(item: ClientApprovalRecord) {
@@ -478,6 +481,27 @@ export function ClientApprovalsPanel({
                       <>
                         <Copy className="h-3 w-3" />
                         คัดลอกลิงก์ลูกค้า
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyUrl(`portal-${item.id}`, `/portal/${item.token}`)
+                    }
+                    className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-700 dark:text-[#F5F6F8]"
+                    title="คัดลอกลิงก์ Client Portal รวมทุกรอบของโปรเจกต์นี้"
+                  >
+                    {copiedId === `portal-${item.id}` ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-500" />
+                        คัดลอก Portal แล้ว
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="h-3 w-3" />
+                        ลิงก์ Portal
                       </>
                     )}
                   </button>

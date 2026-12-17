@@ -6,11 +6,20 @@ import {
   Clock,
   ExternalLink,
   FileCheck2,
+  MapPin,
   MessageSquareWarning,
   Send,
   Sparkles,
+  X,
 } from "lucide-react";
 import type { PublicClientApprovalView } from "@/types/phase5";
+
+interface RevisionPin {
+  id: number;
+  xPct: number;
+  yPct: number;
+  note: string;
+}
 
 interface PublicReviewPortalProps {
   initialApproval: PublicClientApprovalView;
@@ -33,16 +42,39 @@ export function PublicReviewPortal({
     "approved" | "changes_requested" | null
   >(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [pins, setPins] = useState<RevisionPin[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  function handleImageClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (approval.status !== "pending") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const xPct = Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+    const yPct = Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    setPins((prev) => [
+      ...prev,
+      { id: prev.length > 0 ? prev[prev.length - 1].id + 1 : 1, xPct, yPct, note: "" },
+    ]);
+  }
 
   async function handleSubmit(decision: "approved" | "changes_requested") {
     if (submitting) return;
     setError(null);
     setSuccessMsg(null);
 
-    if (decision === "changes_requested" && !comment.trim()) {
-      setError("กรุณาพิมพ์รายละเอียดจุดที่ต้องการให้แก้ไขก่อนกดส่ง");
+    const pinSummary = pins
+      .map(
+        (p, idx) =>
+          `[Pin #${idx + 1} (${p.xPct}%, ${p.yPct}%)]: ${p.note.trim() || "จุดที่ระบุบนภาพ"}`
+      )
+      .join("\n");
+    const combinedComment = [comment.trim(), pinSummary]
+      .filter(Boolean)
+      .join("\n\n");
+
+    if (decision === "changes_requested" && !combinedComment) {
+      setError("กรุณาพิมพ์รายละเอียดจุดที่ต้องการให้แก้ไข หรือคลิกปักหมุดบนภาพก่อนกดส่ง");
       return;
     }
 
@@ -58,7 +90,7 @@ export function PublicReviewPortal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           decision,
-          comment: comment.trim(),
+          comment: combinedComment,
           reviewerName: reviewerName.trim(),
         }),
       });
@@ -172,16 +204,73 @@ export function PublicReviewPortal({
             </div>
           )}
 
-          {/* Direct Preview if Image + Link Button */}
+          {/* Direct Preview if Image + Visual Revision Pins */}
           {approval.deliverableUrl && isDirectImageUrl(approval.deliverableUrl) && !imgFailed && (
-            <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-black/20 dark:border-white/10">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={approval.deliverableUrl}
-                alt={approval.title}
-                onError={() => setImgFailed(true)}
-                className="max-h-[420px] w-full object-contain"
-              />
+            <div className="space-y-2.5">
+              {approval.status === "pending" && (
+                <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-[#8E929B]">
+                  <MapPin className="h-3.5 w-3.5 text-rose-500" />
+                  คลิกบนภาพเพื่อปักหมุดจุดที่ต้องการให้แก้ไขได้โดยตรง ({pins.length} หมุด)
+                </p>
+              )}
+              <div
+                onClick={handleImageClick}
+                className={`relative overflow-hidden rounded-2xl border border-slate-200/70 bg-black/20 dark:border-white/10 ${
+                  approval.status === "pending" ? "cursor-crosshair" : ""
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={approval.deliverableUrl}
+                  alt={approval.title}
+                  onError={() => setImgFailed(true)}
+                  className="max-h-[420px] w-full object-contain select-none"
+                />
+                {pins.map((pin, idx) => (
+                  <span
+                    key={pin.id}
+                    style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
+                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-[11px] font-bold text-white shadow-md ring-2 ring-white"
+                  >
+                    {idx + 1}
+                  </span>
+                ))}
+              </div>
+
+              {pins.length > 0 && (
+                <div className="space-y-1.5 rounded-2xl border border-rose-500/25 bg-rose-500/5 p-3">
+                  {pins.map((pin, idx) => (
+                    <div key={pin.id} className="flex items-center gap-2 text-xs">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
+                        {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={pin.note}
+                        onChange={(e) =>
+                          setPins((prev) =>
+                            prev.map((p) =>
+                              p.id === pin.id ? { ...p, note: e.target.value } : p
+                            )
+                          )
+                        }
+                        placeholder={`ระบุจุดแก้หมุด #${idx + 1} (${pin.xPct}%, ${pin.yPct}%)`}
+                        className="flex-1 rounded-lg bento-input px-2.5 py-1 text-xs text-slate-900 dark:text-[#F5F6F8]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPins((prev) => prev.filter((p) => p.id !== pin.id))
+                        }
+                        className="rounded-lg p-1 text-slate-400 hover:text-rose-500"
+                        title="ลบหมุด"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

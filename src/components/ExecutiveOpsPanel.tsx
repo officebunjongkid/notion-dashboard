@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   Copy,
+  History,
   KeyRound,
   MessageSquare,
   Plus,
@@ -14,13 +15,14 @@ import {
   UserCog,
   X,
 } from "lucide-react";
+import type { AuditLogRecord } from "@/lib/audit-log";
 import { SECTION_META, type Department, type UserRole } from "@/types/auth";
 import type { TaskItem, TeamMemberWorkload } from "@/types/dashboard";
 import type { DailyReportRecord } from "@/types/phase2";
 import type { TeamProfileRecord } from "@/types/phase4";
 
 interface ExecutiveOpsPanelProps {
-  mode: "members" | "digest";
+  mode: "members" | "digest" | "audit";
   currentUserId: string;
   tasks: TaskItem[];
   team: TeamMemberWorkload[];
@@ -64,6 +66,27 @@ export function ExecutiveOpsPanel({
   const [sendingDigest, setSendingDigest] = useState(false);
   const [digestResult, setDigestResult] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Audit Log state
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+
+  const loadAuditLogs = useCallback(async () => {
+    setLoadingAudit(true);
+    try {
+      const res = await fetch("/api/executive/audit", { cache: "no-store" });
+      const json = (await res.json()) as { logs?: AuditLogRecord[] };
+      if (res.ok) setAuditLogs(json.logs ?? []);
+    } finally {
+      setLoadingAudit(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (mode === "audit") {
+      void loadAuditLogs();
+    }
+  }, [loadAuditLogs, mode]);
 
   const notionAssigneeNames = useMemo(() => {
     const set = new Set<string>();
@@ -704,6 +727,67 @@ export function ExecutiveOpsPanel({
             </tbody>
           </table>
         </div>
+      </div>
+    );
+  }
+
+  if (mode === "audit") {
+    return (
+      <div className="rounded-[24px] bento-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+              <History className="h-4 w-4" style={{ color: accentColor }} />
+              ประวัติกิจกรรมระบบ (Audit Log)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-[#8E929B]">
+              บันทึกการเปลี่ยนแปลงสำคัญด้านการเงิน FlowAccount, Project Margin และการอนุมัติใบลา
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingAudit}
+            onClick={() => void loadAuditLogs()}
+            className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3 py-1.5 text-xs text-slate-600 dark:text-[#A1A6B0]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingAudit ? "animate-spin" : ""}`} />
+            รีเฟรช
+          </button>
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200/80 p-8 text-center text-xs text-slate-400 dark:border-white/10">
+            {loadingAudit
+              ? "กำลังโหลดประวัติกิจกรรม..."
+              : "ยังไม่มีบันทึกกิจกรรม — ระบบจะบันทึกอัตโนมัติเมื่อมีการซิงก์การเงิน แก้ Margin หรืออนุมัติใบลา"}
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200/60 dark:divide-white/5">
+            {auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-slate-500/10 px-2 py-0.5 font-mono text-[10px] uppercase text-slate-600 dark:text-slate-300">
+                      {log.category}
+                    </span>
+                    <span className="font-medium text-slate-900 dark:text-[#F5F6F8]">
+                      {log.summary}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    โดย {log.actorName} · {log.action}
+                  </p>
+                </div>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  {new Date(log.createdAt).toLocaleString("th-TH")}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }

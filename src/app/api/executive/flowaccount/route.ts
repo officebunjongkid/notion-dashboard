@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordAuditEvent } from "@/lib/audit-log";
 import { getCurrentUser } from "@/lib/auth";
 import { isFlowAccountApiConfigured } from "@/lib/flowaccount-api";
 import {
@@ -47,6 +48,11 @@ export async function POST(request: Request) {
         );
       }
       const flowAccount = await syncFlowAccountFromApi(user);
+      void recordAuditEvent(user, {
+        category: "finance",
+        action: "flowaccount_api_sync",
+        summary: `ซิงก์ FlowAccount API (${flowAccount.invoices.length} บิล, ${flowAccount.expenses?.length ?? 0} รายจ่าย)`,
+      });
       return NextResponse.json(
         {
           flowAccount,
@@ -82,6 +88,11 @@ export async function POST(request: Request) {
         kind
       );
       const saved = await saveFlowAccountSnapshot(user, dataset);
+      void recordAuditEvent(user, {
+        category: "finance",
+        action: "flowaccount_csv_import",
+        summary: `นำเข้า CSV FlowAccount (${importedKind === "expenses" ? "รายจ่าย" : "ใบแจ้งหนี้"}: ${saved.invoices.length} บิล, ${saved.expenses?.length ?? 0} รายจ่าย)`,
+      });
 
       return NextResponse.json(
         {
@@ -115,6 +126,11 @@ export async function DELETE() {
 
   try {
     await clearFlowAccountSnapshot(user);
+    void recordAuditEvent(user, {
+      category: "finance",
+      action: "flowaccount_reset",
+      summary: "ล้างข้อมูล FlowAccount กลับสู่โหมด Demo",
+    });
     return NextResponse.json(
       {
         flowAccount: getFlowAccountDemoData(),

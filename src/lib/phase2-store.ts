@@ -500,7 +500,9 @@ export async function listDepartmentItems(
     if (filters.module) {
       query = query.eq("module", filters.module);
     } else {
-      query = query.neq("module", "flowaccount_snapshot");
+      query = query
+        .neq("module", "flowaccount_snapshot")
+        .neq("module", "audit_log");
     }
 
     const { data, error } = await query;
@@ -514,7 +516,8 @@ export async function listDepartmentItems(
   return store.departmentItems
     .filter((item) => {
       if (item.department !== filters.department) return false;
-      if ((item.module as string) === "flowaccount_snapshot") return false;
+      const mod = item.module as string;
+      if (mod === "flowaccount_snapshot" || mod === "audit_log") return false;
       if (filters.module && item.module !== filters.module) return false;
       return true;
     })

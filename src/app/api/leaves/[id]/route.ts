@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordAuditEvent } from "@/lib/audit-log";
 import { getCurrentUser } from "@/lib/auth";
 import { deleteLeaveRequest, reviewLeaveRequest } from "@/lib/phase4-store";
 import { isExecutive } from "@/lib/rbac";
@@ -44,6 +45,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         { status: 404 }
       );
     }
+    void recordAuditEvent(user, {
+      category: "leave",
+      action: `leave_${body.status}`,
+      summary: `${body.status === "approved" ? "อนุมัติ" : body.status === "rejected" ? "ไม่อนุมัติ" : "ปรับสถานะ"}คำขอลาของ ${leave.authorName} (${leave.startDate})`,
+      targetId: leave.id,
+    });
+
     return NextResponse.json({ ok: true, leave }, { status: 200 });
   } catch (error) {
     const message =

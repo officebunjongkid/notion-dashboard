@@ -9,7 +9,9 @@ import {
   CalendarRange,
   CheckCircle2,
   Coins,
+  Download,
   FileSpreadsheet,
+  History,
   LayoutDashboard,
   Link2,
   Mail,
@@ -45,7 +47,10 @@ import {
 import { ExecutiveOpsPanel } from "@/components/ExecutiveOpsPanel";
 import { ProjectMarginPanel } from "@/components/margins/ProjectMarginPanel";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
-import { computeArAgingBuckets } from "@/lib/flowaccount-demo";
+import {
+  computeArAgingBuckets,
+  computeCashflowForecast,
+} from "@/lib/flowaccount-demo";
 import type { AppUser } from "@/types/auth";
 import type {
   ProjectItem,
@@ -165,7 +170,7 @@ export function ExecutiveDashboardView({
     "finance"
   );
   const [teamSub, setTeamSub] = useState<"team" | "capacity">("team");
-  const [opsSub, setOpsSub] = useState<"members" | "digest">("members");
+  const [opsSub, setOpsSub] = useState<"members" | "digest" | "audit">("members");
 
   // Isolated filters per section (fixes cross-tab search pollution bug)
   const [period, setPeriod] = useState<PeriodFilter>("all");
@@ -431,6 +436,90 @@ export function ExecutiveDashboardView({
     [activeFinance, todayIso]
   );
 
+  const cashflowForecast = useMemo(
+    () =>
+      computeCashflowForecast({
+        finance: activeFinance,
+        deals: salesDeals,
+        todayIso,
+      }),
+    [activeFinance, salesDeals, todayIso]
+  );
+
+  function handleExportExecutivePdf() {
+    if (typeof window === "undefined") return;
+    const win = window.open("", "_blank", "width=960,height=800");
+    if (!win) return;
+    const totalSelling = projectMargins.reduce((s, m) => s + m.sellingPrice, 0);
+    const totalActualCost = projectMargins.reduce((s, m) => s + m.actualCost, 0);
+    const grossProfit = totalSelling - totalActualCost;
+    const grossMarginPct =
+      totalSelling > 0 ? Math.round((grossProfit / totalSelling) * 100) : 0;
+    const overdueTasks = tasks.filter(
+      (t) =>
+        t.statusCategory !== "done" &&
+        Boolean(t.dueDate) &&
+        (t.dueDate as string).slice(0, 10) < todayIso
+    ).length;
+
+    const html = `<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<title>BUNJONGKID Executive Report - ${todayIso}</title>
+<style>
+  body { font-family: "Anuphan", "Sarabun", system-ui, sans-serif; color: #111827; padding: 32px; line-height: 1.5; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #6b7280; font-size: 12px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; }
+  .label { font-size: 11px; color: #6b7280; }
+  .val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  h2 { font-size: 14px; margin: 20px 0 8px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f3f4f6; }
+  th { color: #6b7280; font-weight: 600; }
+  .r { text-align: right; }
+  @media print { body { padding: 12px; } }
+</style>
+</head>
+<body>
+  <h1>BUNJONGKID OS — Executive Monthly Report</h1>
+  <div class="sub">วันที่ออกรายงาน: ${todayIso} · แหล่งข้อมูลการเงิน: ${activeFinance?.source ?? "demo"}</div>
+  <div class="grid">
+    <div class="card"><div class="label">ยอดขายออกบิลรวม</div><div class="val">${formatBaht(activeFinance?.summary.totalRevenue ?? 0)}</div></div>
+    <div class="card"><div class="label">รอเก็บเงิน (AR)</div><div class="val">${formatBaht(activeFinance?.summary.outstandingAmount ?? 0)}</div></div>
+    <div class="card"><div class="label">กำไรสุทธิ (Cash)</div><div class="val">${formatBaht(activeFinance?.summary.netProfit ?? 0)}</div></div>
+    <div class="card"><div class="label">Gross Margin โปรเจกต์</div><div class="val">${grossMarginPct}% (${formatBaht(grossProfit)})</div></div>
+  </div>
+  <h2>Cashflow Forecast 30–60 วัน</h2>
+  <div class="grid">
+    <div class="card"><div class="label">รับคาดการณ์ 30 วัน</div><div class="val">${formatBaht(cashflowForecast.inflow30)}</div></div>
+    <div class="card"><div class="label">สุทธิ 30 วัน</div><div class="val">${formatBaht(cashflowForecast.net30)}</div></div>
+    <div class="card"><div class="label">สุทธิสะสม 60 วัน</div><div class="val">${formatBaht(cashflowForecast.net60)}</div></div>
+    <div class="card"><div class="label">งานเลยกำหนด (Notion)</div><div class="val">${overdueTasks} ชิ้น</div></div>
+  </div>
+  <h2>สถิติทีม (Top 10)</h2>
+  <table>
+    <thead><tr><th>ชื่อ</th><th>แผนก</th><th class="r">งานค้าง</th><th class="r">เลยกำหนด</th><th class="r">สำเร็จ</th></tr></thead>
+    <tbody>
+      ${memberStats
+        .slice(0, 10)
+        .map(
+          (m) =>
+            `<tr><td>${m.name}</td><td>${m.deptLabel}</td><td class="r">${m.open}</td><td class="r">${m.overdue}</td><td class="r">${m.completionRate}%</td></tr>`
+        )
+        .join("")}
+    </tbody>
+  </table>
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+
   const totalClientRevenue = useMemo(
     () =>
       (activeFinance?.clients ?? []).reduce((s, c) => s + c.totalRevenue, 0),
@@ -576,6 +665,14 @@ export function ExecutiveDashboardView({
 
           <div className="flex flex-wrap items-center gap-2">
             <SectionAccessButton section="executive" currentUser={currentUser} />
+            <button
+              type="button"
+              onClick={handleExportExecutivePdf}
+              className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-[#F5F6F8]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export PDF
+            </button>
             <button
               type="button"
               onClick={() => void fetchExecutiveData()}
@@ -1012,6 +1109,88 @@ export function ExecutiveDashboardView({
                     </p>
                   </div>
                 ))}
+              </div>
+
+              {/* Cashflow Forecast 30-60 Days */}
+              <div className="grid gap-3 md:grid-cols-2">
+                <div
+                  className={`rounded-[22px] bento-card border p-4 space-y-1.5 ${
+                    cashflowForecast.status30 === "tight"
+                      ? "border-rose-500/40"
+                      : "border-emerald-500/30"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      Cashflow Forecast — 30 วันข้างหน้า
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        cashflowForecast.status30 === "tight"
+                          ? "bg-rose-500/15 text-rose-500"
+                          : "bg-emerald-500/15 text-emerald-500"
+                      }`}
+                    >
+                      {cashflowForecast.status30 === "tight"
+                        ? "ระวังเงินสดตึง"
+                        : "สภาพคล่องดี"}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-xl font-semibold tabular-nums ${
+                      cashflowForecast.net30 >= 0
+                        ? "text-emerald-500"
+                        : "text-rose-500"
+                    }`}
+                  >
+                    {cashflowForecast.net30 >= 0 ? "+" : ""}
+                    {formatBaht(cashflowForecast.net30)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                    AR รอเก็บ {formatBaht(cashflowForecast.arNext30)} + ดีลเจรจา{" "}
+                    {formatBaht(cashflowForecast.pipelineWeighted30)} − รายจ่าย/ด.{" "}
+                    {formatBaht(cashflowForecast.monthlyBurn)}
+                  </p>
+                </div>
+
+                <div
+                  className={`rounded-[22px] bento-card border p-4 space-y-1.5 ${
+                    cashflowForecast.status60 === "tight"
+                      ? "border-amber-500/40"
+                      : "border-emerald-500/30"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      Cashflow Forecast — สะสม 60 วัน
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        cashflowForecast.status60 === "tight"
+                          ? "bg-amber-500/15 text-amber-500"
+                          : "bg-emerald-500/15 text-emerald-500"
+                      }`}
+                    >
+                      {cashflowForecast.status60 === "tight"
+                        ? "ควรเร่งปิดดีล/เก็บ AR"
+                        : "กระแสเงินสดเป็นบวก"}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-xl font-semibold tabular-nums ${
+                      cashflowForecast.net60 >= 0
+                        ? "text-emerald-500"
+                        : "text-rose-500"
+                    }`}
+                  >
+                    {cashflowForecast.net60 >= 0 ? "+" : ""}
+                    {formatBaht(cashflowForecast.net60)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                    AR วันที่ 31–60 ({formatBaht(cashflowForecast.arDays31To60)}) +
+                    Pipeline Proposal ({formatBaht(cashflowForecast.pipelineWeighted60)})
+                  </p>
+                </div>
               </div>
 
               {/* 6-Month Revenue vs Expense Chart */}
@@ -1641,6 +1820,11 @@ export function ExecutiveDashboardView({
                   id: "digest",
                   label: "LINE สรุปรายวัน",
                   icon: MessageSquare,
+                },
+                {
+                  id: "audit",
+                  label: "ประวัติกิจกรรม (Audit)",
+                  icon: History,
                 },
               ] as const
             ).map((sub) => {

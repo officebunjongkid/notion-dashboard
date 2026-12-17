@@ -856,3 +856,81 @@ export function matchFlowAccountInvoicesForProject(
     unpaidTotal,
   };
 }
+
+export interface CashflowForecast {
+  monthlyBurn: number;
+  arNext30: number;
+  arDays31To60: number;
+  pipelineWeighted30: number;
+  pipelineWeighted60: number;
+  inflow30: number;
+  inflow60: number;
+  net30: number;
+  net60: number;
+  status30: "healthy" | "tight";
+  status60: "healthy" | "tight";
+}
+
+export function computeCashflowForecast(params: {
+  finance: FlowAccountDataset | null;
+  deals: Array<{ stage: string; estimatedValue: number; probability: number }>;
+  todayIso: string;
+}): CashflowForecast {
+  const { finance, deals, todayIso } = params;
+  const todayMs = Date.parse(`${todayIso.slice(0, 10)}T00:00:00Z`);
+  const day30Ms = todayMs + 30 * 86_400_000;
+  const day60Ms = todayMs + 60 * 86_400_000;
+
+  let arNext30 = 0;
+  let arDays31To60 = 0;
+
+  for (const inv of finance?.invoices ?? []) {
+    if (inv.status !== "pending" && inv.status !== "overdue") continue;
+    const dueMs = Date.parse(`${inv.dueDate.slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(dueMs) || Number.isNaN(todayMs) || dueMs <= day30Ms) {
+      arNext30 += inv.total;
+    } else if (dueMs <= day60Ms) {
+      arDays31To60 += inv.total;
+    }
+  }
+
+  let pipelineWeighted30 = 0;
+  let pipelineWeighted60 = 0;
+  for (const deal of deals) {
+    const weighted = (deal.estimatedValue * deal.probability) / 100;
+    if (deal.stage === "negotiation") {
+      pipelineWeighted30 += weighted;
+    } else if (deal.stage === "proposal" || deal.stage === "lead") {
+      pipelineWeighted60 += weighted;
+    }
+  }
+
+  const latestMonthExpense =
+    finance && finance.monthlySeries.length > 0
+      ? finance.monthlySeries[finance.monthlySeries.length - 1]?.expense ?? 0
+      : 0;
+  const monthlyBurn = Math.round(
+    latestMonthExpense > 0
+      ? latestMonthExpense
+      : finance?.summary.estimatedExpense ?? 350000
+  );
+
+  const inflow30 = Math.round(arNext30 + pipelineWeighted30);
+  const inflow60 = Math.round(arDays31To60 + pipelineWeighted60);
+  const net30 = inflow30 - monthlyBurn;
+  const net60 = net30 + inflow60 - monthlyBurn;
+
+  return {
+    monthlyBurn,
+    arNext30: Math.round(arNext30),
+    arDays31To60: Math.round(arDays31To60),
+    pipelineWeighted30: Math.round(pipelineWeighted30),
+    pipelineWeighted60: Math.round(pipelineWeighted60),
+    inflow30,
+    inflow60,
+    net30,
+    net60,
+    status30: net30 >= 0 ? "healthy" : "tight",
+    status60: net60 >= 0 ? "healthy" : "tight",
+  };
+}

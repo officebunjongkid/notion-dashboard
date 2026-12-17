@@ -31,7 +31,7 @@ export type ExecJumpTarget =
   | { pillar: "commercial"; sub: "pipeline" | "margins" | "approvals" }
   | { pillar: "finance_hub"; sub: "finance" | "clients" }
   | { pillar: "team_hub"; sub: "team" | "capacity" }
-  | { pillar: "ops"; sub: "members" | "digest" };
+  | { pillar: "ops"; sub: "members" | "digest" | "audit" };
 
 interface ExecutiveCommandCenterProps {
   tasks: TaskItem[];
@@ -190,11 +190,30 @@ export function ExecutiveCommandCenter({
       (inv) => inv.status === "overdue"
     );
 
+    // 8. Workload / Capacity Overload Alert (>=2 overdue or >=6 open tasks)
+    const loadByPerson = new Map<string, { name: string; open: number; overdue: number }>();
+    for (const t of tasks) {
+      if (t.statusCategory === "done") continue;
+      const isLate = Boolean(t.dueDate) && (t.dueDate as string).slice(0, 10) < todayIso;
+      for (const a of t.assignees) {
+        const name = a.trim();
+        if (!name) continue;
+        const row = loadByPerson.get(name) ?? { name, open: 0, overdue: 0 };
+        row.open += 1;
+        if (isLate) row.overdue += 1;
+        loadByPerson.set(name, row);
+      }
+    }
+    const overloadedMembers = Array.from(loadByPerson.values())
+      .filter((m) => m.overdue >= 2 || m.open >= 6)
+      .sort((a, b) => b.overdue - a.overdue || b.open - a.open);
+
     const urgentCount =
       pendingLeaves.length +
       overScopeProjects.length +
       overdueInvoices.length +
       changesRequested.length +
+      overloadedMembers.length +
       (topClientShare > 35 ? 1 : 0);
 
     return {
@@ -221,6 +240,7 @@ export function ExecutiveCommandCenter({
       hotDeals,
       changesRequested,
       overdueInvoices,
+      overloadedMembers,
       urgentCount,
     };
   }, [
@@ -531,6 +551,34 @@ export function ExecutiveCommandCenter({
                   className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-700 dark:text-[#F5F6F8]"
                 >
                   ตามเก็บเงิน
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+
+            {/* Overloaded Team Members Alert */}
+            {computed.overloadedMembers.map((member) => (
+              <div
+                key={member.name}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-3.5"
+              >
+                <div className="flex items-start gap-2.5 text-xs">
+                  <Users className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      เตือนภาระงานล้น: {member.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      งานค้าง {member.open} ชิ้น · เลยกำหนด {member.overdue} ชิ้น — ควรพิจารณากระจายงาน
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onJump({ pillar: "team_hub", sub: "team" })}
+                  className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-700 dark:text-[#F5F6F8]"
+                >
+                  ดูโหลดงานทีม
                   <ArrowRight className="h-3 w-3" />
                 </button>
               </div>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   computeArAgingBuckets,
+  computeCashflowForecast,
   detectFlowAccountCsvKind,
   matchFlowAccountInvoicesForProject,
   mergeFlowAccountCsvImport,
@@ -165,4 +166,19 @@ const filteredOpen = formatLineNotionReply(
 assert.ok(filteredOpen.includes("ส่ง Artwork ซองกาแฟ"));
 assert.ok(!filteredOpen.includes("นัดประชุมลูกค้า"));
 
-console.log("flowaccount + line-notion assertions passed (5 suites)");
+// 6. Cashflow Forecast 30-60d
+const forecast = computeCashflowForecast({
+  finance: merged.dataset,
+  deals: [
+    { stage: "negotiation", estimatedValue: 100000, probability: 80 },
+    { stage: "proposal", estimatedValue: 200000, probability: 50 },
+  ],
+  todayIso: "2026-12-17",
+});
+assert.equal(forecast.monthlyBurn, 45000);
+assert.equal(forecast.arNext30, 53500 + 85600);
+assert.equal(forecast.pipelineWeighted30, 80000);
+assert.equal(forecast.net30, 53500 + 85600 + 80000 - 45000);
+assert.equal(forecast.status30, "healthy");
+
+console.log("flowaccount + line-notion + cashflow assertions passed (6 suites)");

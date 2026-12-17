@@ -117,6 +117,18 @@ export const WORKSPACE_MODULES: WorkspaceModuleConfig[] = [
         placeholder: "https://...",
       },
       {
+        key: "whtCertUrl",
+        label: "ลิงก์หนังสือรับรองหัก ณ ที่จ่าย (50 ทวิ / PDF)",
+        type: "url",
+        placeholder: "https://...",
+      },
+      {
+        key: "whtTaxId",
+        label: "เลขผู้เสียภาษี / เลขที่อ้างอิง 50 ทวิ",
+        type: "text",
+        placeholder: "เช่น 010556xxxxxxx / WHT-2026-01",
+      },
+      {
         key: "note",
         label: "หมายเหตุ",
         type: "textarea",
