@@ -36,7 +36,7 @@ function formatAnswersSummary(
       lines.push(`• ${field.label}: ${val}`);
     }
   }
-  return lines.join("\n").slice(0, 6000);
+  return lines.join("\n").slice(0, 12000);
 }
 
 export async function POST(request: NextRequest) {

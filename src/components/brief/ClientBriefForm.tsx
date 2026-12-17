@@ -250,6 +250,40 @@ export function ClientBriefForm({ template }: ClientBriefFormProps) {
                           </select>
                         )}
 
+                        {field.type === "slider" && (
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 dark:border-white/10 dark:bg-white/5">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                              <span>{field.leftLabel ?? "1"}</span>
+                              <span>{field.rightLabel ?? "5"}</span>
+                            </div>
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {[1, 2, 3, 4, 5].map((n) => {
+                                const encoded = `${n}/5 (${field.leftLabel ?? "1"} ⟷ ${field.rightLabel ?? "5"})`;
+                                const active = strVal === encoded;
+                                return (
+                                  <button
+                                    key={n}
+                                    type="button"
+                                    onClick={() => setStringField(field.key, encoded)}
+                                    className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                                      active
+                                        ? "text-white shadow-sm"
+                                        : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+                                    }`}
+                                    style={
+                                      active
+                                        ? { backgroundColor: template.accentHex }
+                                        : undefined
+                                    }
+                                  >
+                                    {n}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
                         {field.type === "multiselect" && (
                           <div className="flex flex-wrap gap-2 pt-0.5">
                             {(field.options ?? []).map((opt) => {
