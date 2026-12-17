@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { BRIEF_TEMPLATES, isBriefType } from "@/lib/brief-templates";
 import { toBangkokDateIso } from "@/lib/date";
 import { pushLineSubmission } from "@/lib/line";
 import {
@@ -16,9 +17,32 @@ const LOCAL_PHASE2_PATH = process.env.VERCEL
   ? path.join(os.tmpdir(), "bunjongkid-os", "phase2.local.json")
   : path.join(process.cwd(), "data", "phase2.local.json");
 
+function formatAnswersSummary(
+  briefType: string,
+  answers: Record<string, unknown> | undefined
+): string {
+  if (!answers || !isBriefType(briefType)) return "";
+  const tpl = BRIEF_TEMPLATES[briefType];
+  const lines: string[] = [];
+  for (const section of tpl.sections) {
+    for (const field of section.fields) {
+      const raw = answers[field.key];
+      const val = Array.isArray(raw)
+        ? raw.filter((v): v is string => typeof v === "string").join(", ")
+        : typeof raw === "string"
+        ? raw.trim()
+        : "";
+      if (!val) continue;
+      lines.push(`• ${field.label}: ${val}`);
+    }
+  }
+  return lines.join("\n").slice(0, 6000);
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
+      briefType?: string;
       clientName?: string;
       projectTitle?: string;
       contactName?: string;
@@ -27,21 +51,25 @@ export async function POST(request: NextRequest) {
       budgetNote?: string;
       dueDate?: string;
       refUrl?: string;
+      answers?: Record<string, unknown>;
     };
+
+    const briefType = isBriefType(body.briefType) ? body.briefType : null;
+    const tpl = briefType ? BRIEF_TEMPLATES[briefType] : null;
 
     const clientName = (body.clientName ?? "").trim().slice(0, 120);
     const projectTitle = (body.projectTitle ?? "").trim().slice(0, 140);
-    const objective = (body.objective ?? "").trim().slice(0, 1200);
-    const deliverables = (body.deliverables ?? "").trim().slice(0, 1200);
+    const objective = (body.objective ?? "").trim().slice(0, 1500);
+    const deliverables = (body.deliverables ?? "").trim().slice(0, 1500);
 
     if (!clientName || !projectTitle || !objective) {
       return NextResponse.json(
-        { error: "กรุณากรอกชื่อลูกค้า ชื่อโปรเจกต์ และเป้าหมายของงาน" },
+        { error: "กรุณากรอกชื่อแบรนด์ ชื่อโปรเจกต์ และรายละเอียดหลักให้ครบถ้วน" },
         { status: 400 }
       );
     }
 
-    const contactName = (body.contactName ?? "").trim().slice(0, 100);
+    const contactName = (body.contactName ?? "").trim().slice(0, 140);
     const budgetNote = (body.budgetNote ?? "").trim().slice(0, 200);
     const refUrl = (body.refUrl ?? "").trim().slice(0, 400);
     const dueDate =
@@ -49,16 +77,23 @@ export async function POST(request: NextRequest) {
         ? body.dueDate.trim()
         : toBangkokDateIso(new Date().toISOString());
 
+    const detailedNotes = briefType
+      ? formatAnswersSummary(briefType, body.answers)
+      : "";
+
     const nowIso = new Date().toISOString();
-    const title = `บรีฟลูกค้า: ${projectTitle}`;
+    const prefix = tpl ? `[${tpl.badge}]` : "[บรีฟลูกค้า]";
+    const title = `${prefix} ${projectTitle}`;
     const payload = {
+      briefType: briefType ?? "general",
       clientName,
       contactName,
-      objective,
+      objective: detailedNotes || objective,
       deliverables,
       budgetNote,
-      handoffDepartment: "Creative + Graphic",
+      handoffDepartment: tpl?.handoffDepartment ?? "Creative + Graphic",
       refUrl,
+      answers: body.answers ?? {},
       source: "public_client_brief_form",
     };
 
@@ -114,11 +149,12 @@ export async function POST(request: NextRequest) {
 
     await pushLineSubmission({
       message: [
-        "[บรีฟใหม่จากลูกค้า]",
-        `ลูกค้า: ${clientName}${contactName ? ` (${contactName})` : ""}`,
+        `📋 บรีฟใหม่จากลูกค้า ${prefix}`,
+        `แบรนด์: ${clientName}`,
+        contactName ? `ผู้ติดต่อ: ${contactName}` : "",
         `โปรเจกต์: ${projectTitle}`,
-        `เป้าหมาย: ${objective.slice(0, 200)}`,
-        deliverables ? `Deliverables: ${deliverables.slice(0, 200)}` : "",
+        `สรุป: ${objective.slice(0, 220)}`,
+        deliverables ? `ชิ้นงาน: ${deliverables.slice(0, 220)}` : "",
         budgetNote ? `งบประมาณ: ${budgetNote}` : "",
       ]
         .filter(Boolean)

@@ -112,7 +112,8 @@ export function DepartmentWorkspaceView({
   const [saving, setSaving] = useState(false);
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [handingOffId, setHandingOffId] = useState<string | null>(null);
-  const [copiedBriefLink, setCopiedBriefLink] = useState(false);
+  const [showBriefLinks, setShowBriefLinks] = useState(false);
+  const [copiedBriefKey, setCopiedBriefKey] = useState<string | null>(null);
   const [showBrandPicker, setShowBrandPicker] = useState(false);
   const [brandKits, setBrandKits] = useState<
     Array<{ id: string; brandName: string; primaryHex: string; createdDate: string }>
@@ -150,13 +151,15 @@ export function DepartmentWorkspaceView({
     [projects]
   );
 
-  async function handleCopyClientBriefLink() {
+  async function handleCopyClientBriefLink(key: string, path: string) {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/brief`;
+    const url = `${origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedBriefLink(true);
-      window.setTimeout(() => setCopiedBriefLink(false), 1800);
+      setCopiedBriefKey(key);
+      window.setTimeout(() => {
+        setCopiedBriefKey((cur) => (cur === key ? null : cur));
+      }, 1800);
     } catch {
       window.prompt("คัดลอกลิงก์ฟอร์มบรีฟลูกค้า:", url);
     }
@@ -630,12 +633,12 @@ export function DepartmentWorkspaceView({
             {selectedDept === "ae" && (
               <button
                 type="button"
-                onClick={() => void handleCopyClientBriefLink()}
+                onClick={() => setShowBriefLinks((v) => !v)}
                 className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:text-slate-900 dark:text-[#F5F6F8]"
-                title="คัดลอกลิงก์ฟอร์มส่งบรีฟสำหรับส่งให้ลูกค้ากรอก"
+                title="คัดลอกลิงก์ฟอร์มบรีฟลูกค้าทั้ง 3 ส่วน (Strategy / Identity / Communication)"
               >
                 <Link2 className="h-3.5 w-3.5" />
-                {copiedBriefLink ? "คัดลอกลิงก์ /brief แล้ว" : "ลิงก์ฟอร์มบรีฟลูกค้า"}
+                ลิงก์ฟอร์มบรีฟ (3 แบบ)
               </button>
             )}
 
@@ -664,6 +667,64 @@ export function DepartmentWorkspaceView({
           </div>
         )}
       </div>
+
+      {/* AE 3-Form Client Brief Copier */}
+      {showBriefLinks && selectedDept === "ae" && (
+        <div className="rounded-[22px] bento-card border border-slate-200/70 p-4 space-y-3 dark:border-white/10">
+          <div className="flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-[#F5F6F8]">
+              <Link2 className="h-3.5 w-3.5" style={{ color: accentColor }} />
+              ลิงก์ฟอร์มรับบรีฟลูกค้า (ส่งให้ลูกค้ากรอก → เด้งเข้า AE Briefs + LINE)
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowBriefLinks(false)}
+              className="text-slate-400 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { key: "strategy", label: "01 Brand Strategy", path: "/brief/strategy", color: "#6366F1" },
+              { key: "identity", label: "02 Brand Design (CI)", path: "/brief/identity", color: "#EC4899" },
+              { key: "comm", label: "03 Communication & Mkt", path: "/brief/communication", color: "#10B981" },
+              { key: "hub", label: "หน้ารวมทั้งหมด (Hub)", path: "/brief", color: "#64748B" },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-2 rounded-xl bento-subcard px-3 py-2 text-xs"
+              >
+                <span className="flex items-center gap-1.5 truncate font-medium text-slate-800 dark:text-[#F5F6F8]">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyClientBriefLink(item.key, item.path)}
+                    className="rounded-md bg-slate-500/10 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-500/20 dark:text-slate-200"
+                  >
+                    {copiedBriefKey === item.key ? "คัดลอกแล้ว" : "คัดลอก"}
+                  </button>
+                  <a
+                    href={item.path}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-md bg-slate-500/10 p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    title="เปิดดูฟอร์ม"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Quick Brand Kit Picker (Creative / Graphic) */}
       {showBrandPicker && (selectedDept === "creative" || selectedDept === "graphic") && (
