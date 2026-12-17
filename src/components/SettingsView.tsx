@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -27,13 +27,19 @@ import type { AppUser } from "@/types/auth";
 import {
   ACCENT_PRESETS,
   DEFAULT_ADVANCED_THEME,
+  DEFAULT_LINE_CARD_STYLE,
   DEFAULT_SETTINGS,
   LINE_CARD_BG_PRESETS,
+  LINE_CARD_BORDER_PRESETS,
+  LINE_CARD_GRADIENT_PRESETS,
+  loadLineCardBgImage,
   resizeImageToDataUrl,
+  saveLineCardBgImage,
   type AdvancedThemeSettings,
   type AutoRefreshSeconds,
   type DashboardSettings,
   type DensityMode,
+  type LineCardStyle,
   type Locale,
   type OverviewLayout,
   type SurfaceStyle,
@@ -85,6 +91,49 @@ export function SettingsView({
   const nav = getDict(settings.locale).nav;
   const bgInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const lineBgInputRef = useRef<HTMLInputElement | null>(null);
+  const [lineCardBgImg, setLineCardBgImg] = useState<string | null>(null);
+  const [lineCardBgError, setLineCardBgError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLineCardBgImg(loadLineCardBgImage());
+  }, []);
+
+  const currentLineCardStyle: LineCardStyle = {
+    ...DEFAULT_LINE_CARD_STYLE,
+    bgColor: settings.lineCardBg || DEFAULT_LINE_CARD_STYLE.bgColor,
+    ...(settings.lineCardStyle ?? {}),
+  };
+
+  function updateLineCardStyle(patch: Partial<LineCardStyle>) {
+    const next: LineCardStyle = { ...currentLineCardStyle, ...patch };
+    onUpdate({
+      lineCardBg: next.bgColor,
+      lineCardStyle: next,
+    });
+  }
+
+  async function handleLineCardBgUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLineCardBgError(null);
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 960, 0.8);
+      saveLineCardBgImage(dataUrl);
+      setLineCardBgImg(dataUrl);
+      updateLineCardStyle({
+        bgMode: "image",
+        glassStyle:
+          currentLineCardStyle.glassStyle === "none"
+            ? "dark"
+            : currentLineCardStyle.glassStyle,
+      });
+    } catch {
+      setLineCardBgError("อัปโหลดรูปไม่สำเร็จ กรุณาใช้ไฟล์ JPG หรือ PNG");
+    } finally {
+      e.target.value = "";
+    }
+  }
 
   // Self-service avatar upload state
   const [avatarSaving, setAvatarSaving] = useState(false);
@@ -1018,72 +1067,353 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* Personal LINE Submission Card Background */}
+        {/* Personal LINE Submission Card Studio (Solid / Gradient / Photo BG + Glassmorphism + Border + Badge) */}
         {(() => {
-          const cardBg = settings.lineCardBg || "#FFFFFF";
-          const hex = cardBg.replace("#", "");
-          const r = parseInt(hex.slice(0, 2), 16) || 255;
-          const g = parseInt(hex.slice(2, 4), 16) || 255;
-          const b = parseInt(hex.slice(4, 6), 16) || 255;
-          const isDarkBg = (r * 299 + g * 587 + b * 114) / 1000 < 145;
+          const st = currentLineCardStyle;
+          const alphaHex = Math.round((Math.max(40, Math.min(98, st.glassOpacity)) / 100) * 255)
+            .toString(16)
+            .padStart(2, "0")
+            .toUpperCase();
+          const glassBase =
+            st.glassStyle === "dark"
+              ? "#0F172A"
+              : st.glassStyle === "violet"
+              ? "#1E1B4B"
+              : st.glassStyle === "light"
+              ? "#FFFFFF"
+              : "";
+          const effectiveHex = glassBase
+            ? glassBase
+            : st.bgMode === "gradient"
+            ? st.gradientStart
+            : st.bgColor;
+          const h = effectiveHex.replace("#", "");
+          const r = parseInt(h.slice(0, 2), 16) || 255;
+          const g = parseInt(h.slice(2, 4), 16) || 255;
+          const b = parseInt(h.slice(4, 6), 16) || 255;
+          const isDarkSurface = (r * 299 + g * 587 + b * 114) / 1000 < 145;
+
+          const previewOuterStyle: React.CSSProperties = {
+            ...(st.bgMode === "image" && lineCardBgImg
+              ? {
+                  backgroundImage: `url(${lineCardBgImg})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : st.bgMode === "gradient"
+              ? {
+                  backgroundImage: `linear-gradient(${st.gradientAngle}deg, ${st.gradientStart}, ${st.gradientEnd})`,
+                }
+              : { backgroundColor: st.bgColor }),
+            ...(st.borderColor && st.borderWidth > 0
+              ? {
+                  borderColor: st.borderColor,
+                  borderWidth: `${st.borderWidth}px`,
+                  borderStyle: "solid",
+                }
+              : {}),
+          };
+
           return (
-            <div className="space-y-3 border-b border-slate-200/70 pb-4 dark:border-white/10">
-              <div>
-                <p className="text-xs font-medium text-slate-900 dark:text-[#F5F6F8]">
-                  สีพื้นหลังการ์ดส่งงาน LINE ของฉัน
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
-                  เลือกสีพื้นหลังการ์ดส่งงานที่จะเด้งในกลุ่ม LINE (ระบบปรับสีตัวอักษรขาว/ดำให้อ่านง่ายอัตโนมัติ)
-                </p>
+            <div className="space-y-3.5 border-b border-slate-200/70 pb-5 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-medium text-slate-900 dark:text-[#F5F6F8]">
+                    แต่งการ์ดส่งงาน LINE ของฉัน (LINE Card Studio)
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                    ใส่รูปพื้นหลัง, ไล่สี, การ์ดรองข้อความแนว Glassmorphism, กรอบสีนีออน และป้ายแท็กส่วนตัวได้ (LINE Flex รองรับ JPG/PNG นิ่ง — ไม่รองรับ GIF/ไฟวิ่ง)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveLineCardBgImage(null);
+                    setLineCardBgImg(null);
+                    updateLineCardStyle({ ...DEFAULT_LINE_CARD_STYLE });
+                  }}
+                  className="rounded-full bento-subcard px-3 py-1 text-[11px] text-slate-500 hover:text-slate-900 dark:text-[#A1A6B0] dark:hover:text-white"
+                >
+                  รีเซ็ตการ์ด
+                </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {LINE_CARD_BG_PRESETS.map((preset) => {
-                  const active = cardBg.toLowerCase() === preset.hex.toLowerCase();
-                  return (
-                    <button
-                      key={preset.hex}
-                      type="button"
-                      onClick={() => onUpdate({ lineCardBg: preset.hex })}
-                      title={preset.name}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                        active
-                          ? "border-slate-900 bg-slate-900/10 text-slate-900 dark:border-white dark:bg-white/15 dark:text-white"
-                          : "border-slate-200/80 text-slate-600 hover:border-slate-400 dark:border-white/10 dark:text-[#A1A6B0]"
-                      }`}
-                    >
-                      <span
-                        className="h-3.5 w-3.5 rounded-full border border-black/15"
-                        style={{ backgroundColor: preset.hex }}
+              {/* Background Mode Tabs */}
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "solid", label: "สีพื้น (Solid)" },
+                    { id: "gradient", label: "ไล่สี (Gradient)" },
+                    { id: "image", label: "รูปพื้นหลัง (Photo BG)" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => updateLineCardStyle({ bgMode: m.id })}
+                    className={`rounded-full px-3.5 py-1.5 text-[11px] font-medium transition ${
+                      st.bgMode === m.id
+                        ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                        : "bento-subcard text-slate-600 dark:text-[#A1A6B0]"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Mode-Specific Controls */}
+              {st.bgMode === "solid" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {LINE_CARD_BG_PRESETS.map((preset) => {
+                    const active = st.bgColor.toLowerCase() === preset.hex.toLowerCase();
+                    return (
+                      <button
+                        key={preset.hex}
+                        type="button"
+                        onClick={() => updateLineCardStyle({ bgColor: preset.hex })}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                          active
+                            ? "border-slate-900 bg-slate-900/10 text-slate-900 dark:border-white dark:bg-white/15 dark:text-white"
+                            : "border-slate-200/80 text-slate-600 dark:border-white/10 dark:text-[#A1A6B0]"
+                        }`}
+                      >
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-black/15"
+                          style={{ backgroundColor: preset.hex }}
+                        />
+                        <span>{preset.name}</span>
+                      </button>
+                    );
+                  })}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/80 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-white/10 dark:text-[#A1A6B0]">
+                    <input
+                      type="color"
+                      value={st.bgColor}
+                      onChange={(e) => updateLineCardStyle({ bgColor: e.target.value })}
+                      className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                    />
+                    <span>{st.bgColor.toUpperCase()}</span>
+                  </label>
+                </div>
+              )}
+
+              {st.bgMode === "gradient" && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap gap-2">
+                    {LINE_CARD_GRADIENT_PRESETS.map((gp) => (
+                      <button
+                        key={gp.name}
+                        type="button"
+                        onClick={() =>
+                          updateLineCardStyle({
+                            gradientStart: gp.start,
+                            gradientEnd: gp.end,
+                            gradientAngle: gp.angle,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-slate-400 dark:border-white/10 dark:text-[#E2E4E9]"
+                      >
+                        <span
+                          className="h-3.5 w-5 rounded-full"
+                          style={{
+                            backgroundImage: `linear-gradient(${gp.angle}deg, ${gp.start}, ${gp.end})`,
+                          }}
+                        />
+                        <span>{gp.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-[#A1A6B0]">
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>สีเริ่ม</span>
+                      <input
+                        type="color"
+                        value={st.gradientStart}
+                        onChange={(e) => updateLineCardStyle({ gradientStart: e.target.value })}
+                        className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
                       />
-                      <span>{preset.name}</span>
-                    </button>
-                  );
-                })}
+                    </label>
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>สีปลาย</span>
+                      <input
+                        type="color"
+                        value={st.gradientEnd}
+                        onChange={(e) => updateLineCardStyle({ gradientEnd: e.target.value })}
+                        className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-2">
+                      <span>องศา {st.gradientAngle}°</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={360}
+                        step={15}
+                        value={st.gradientAngle}
+                        onChange={(e) =>
+                          updateLineCardStyle({ gradientAngle: Number(e.target.value) })
+                        }
+                        className="w-24 accent-blue-500"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
 
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/80 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-400 dark:border-white/10 dark:text-[#A1A6B0]">
+              {st.bgMode === "image" && (
+                <div className="flex flex-wrap items-center gap-2.5">
                   <input
-                    type="color"
-                    value={cardBg}
-                    onChange={(e) => onUpdate({ lineCardBg: e.target.value })}
-                    className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                    ref={lineBgInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => void handleLineCardBgUpload(e)}
+                    className="hidden"
                   />
-                  <span>เลือกสีเอง ({cardBg.toUpperCase()})</span>
-                </label>
+                  <button
+                    type="button"
+                    onClick={() => lineBgInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-full bento-subcard px-3.5 py-1.5 text-xs font-medium text-slate-800 dark:text-[#F5F6F8]"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    {lineCardBgImg ? "เปลี่ยนรูปพื้นหลังการ์ด" : "อัปโหลดรูปพื้นหลัง (JPG/PNG)"}
+                  </button>
+                  {lineCardBgImg && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveLineCardBgImage(null);
+                        setLineCardBgImg(null);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      ลบรูปพื้นหลัง
+                    </button>
+                  )}
+                  {lineCardBgError && (
+                    <span className="text-[11px] text-rose-500">{lineCardBgError}</span>
+                  )}
+                </div>
+              )}
+
+              {/* Glassmorphism Inner Card + Opacity */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]">
+                    การ์ดรองข้อความด้านใน (Glassmorphism)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "dark", label: "Glass มืด" },
+                        { id: "light", label: "Glass สว่าง" },
+                        { id: "violet", label: "Glass ม่วง" },
+                        { id: "none", label: "ไม่ใส่การ์ดรอง" },
+                      ] as const
+                    ).map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => updateLineCardStyle({ glassStyle: g.id })}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                          st.glassStyle === g.id
+                            ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                            : "bento-subcard text-slate-600 dark:text-[#A1A6B0]"
+                        }`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {st.glassStyle !== "none" && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]">
+                      ความทึบการ์ดรองข้อความ: {st.glassOpacity}%
+                    </p>
+                    <input
+                      type="range"
+                      min={50}
+                      max={95}
+                      step={5}
+                      value={st.glassOpacity}
+                      onChange={(e) =>
+                        updateLineCardStyle({ glassOpacity: Number(e.target.value) })
+                      }
+                      className="w-full accent-blue-500"
+                    />
+                  </div>
+                )}
               </div>
 
-              {/* Mini Live LINE Card Preview */}
-              <div className="flex items-start gap-2.5 rounded-2xl bg-slate-900/5 p-3 dark:bg-black/30">
+              {/* Border Frame & Personal Badge Tag */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]">
+                    กรอบรอบการ์ด (Border Frame)
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {LINE_CARD_BORDER_PRESETS.map((bp) => {
+                      const active =
+                        st.borderColor.toLowerCase() === bp.hex.toLowerCase();
+                      return (
+                        <button
+                          key={bp.name}
+                          type="button"
+                          onClick={() =>
+                            updateLineCardStyle({
+                              borderColor: bp.hex,
+                              borderWidth: bp.hex ? (st.borderWidth || 2) : 0,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                            active
+                              ? "border-slate-900 bg-slate-900/10 text-slate-900 dark:border-white dark:bg-white/15 dark:text-white"
+                              : "border-slate-200/80 text-slate-600 dark:border-white/10 dark:text-[#A1A6B0]"
+                          }`}
+                        >
+                          {bp.hex && (
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-black/15"
+                              style={{ backgroundColor: bp.hex }}
+                            />
+                          )}
+                          <span>{bp.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-[#A1A6B0]">
+                    ป้ายแท็กหัวการ์ด (ไม่บังคับ)
+                  </p>
+                  <input
+                    type="text"
+                    maxLength={28}
+                    value={st.badgeText}
+                    onChange={(e) => updateLineCardStyle({ badgeText: e.target.value })}
+                    placeholder="เช่น GRAPHIC TEAM · BUNJONGKID"
+                    className="w-full rounded-full bento-input px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-[#F5F6F8]"
+                  />
+                </div>
+              </div>
+
+              {/* Live LINE Card Preview */}
+              <div className="flex items-start gap-2.5 rounded-2xl bg-slate-900/5 p-3.5 dark:bg-black/35">
                 {currentUser.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={currentUser.avatarUrl}
                     alt={currentUser.fullName}
-                    className="h-8 w-8 shrink-0 rounded-full object-cover"
+                    className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-white/20"
                   />
                 ) : (
                   <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
                     style={{ backgroundColor: settings.accentColor }}
                   >
                     {(currentUser.fullName || "U").slice(0, 1).toUpperCase()}
@@ -1094,22 +1424,50 @@ export function SettingsView({
                     {currentUser.fullName}
                   </p>
                   <div
-                    className="max-w-xs rounded-2xl border border-black/10 p-3 shadow-sm"
-                    style={{
-                      backgroundColor: cardBg,
-                      color: isDarkBg ? "#F8FAFC" : "#1E293B",
-                    }}
+                    className="max-w-xs overflow-hidden rounded-2xl p-3 shadow-md"
+                    style={previewOuterStyle}
                   >
-                    <p className="text-[11px] font-semibold">[สรุปส่งงานวันนี้]</p>
-                    <p className="mt-1 text-[11px] opacity-90">
-                      1) ตัวอย่างงานโปรเจกต์ — [In progress]
-                    </p>
-                    <p
-                      className="mt-1.5 text-[10px]"
-                      style={{ color: isDarkBg ? "#94A3B8" : "#64748B" }}
+                    <div
+                      className={
+                        glassBase
+                          ? "rounded-xl border p-3 backdrop-blur-sm"
+                          : "p-0.5"
+                      }
+                      style={
+                        glassBase
+                          ? {
+                              backgroundColor: `${glassBase}${alphaHex}`,
+                              borderColor: isDarkSurface
+                                ? "rgba(255,255,255,0.22)"
+                                : "rgba(15,23,42,0.12)",
+                              color: isDarkSurface ? "#F8FAFC" : "#1E293B",
+                            }
+                          : { color: isDarkSurface ? "#F8FAFC" : "#1E293B" }
+                      }
                     >
-                      ตัวอย่างการ์ดที่จะเด้งในกลุ่ม LINE
-                    </p>
+                      {st.badgeText.trim() && (
+                        <span
+                          className="mb-1.5 inline-block rounded-full px-2.5 py-0.5 text-[9px] font-semibold"
+                          style={{
+                            backgroundColor: isDarkSurface
+                              ? "rgba(255,255,255,0.14)"
+                              : "rgba(15,23,42,0.08)",
+                          }}
+                        >
+                          {st.badgeText.trim()}
+                        </span>
+                      )}
+                      <p className="text-[11px] font-semibold">[สรุปส่งงานวันนี้]</p>
+                      <p className="mt-1 text-[11px] opacity-90">
+                        1) ตัวอย่างงานโปรเจกต์ — [In progress]
+                      </p>
+                      <p
+                        className="mt-1.5 text-[10px]"
+                        style={{ color: isDarkSurface ? "#CBD5E1" : "#64748B" }}
+                      >
+                        ตัวอย่างการ์ดที่จะเด้งในกลุ่ม LINE
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>

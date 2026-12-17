@@ -4,6 +4,7 @@ import {
   getLineConfigStatus,
   pushLineSubmission,
   uploadSubmissionPdf,
+  type LineCardStyleInput,
   type LinePushResult,
   type UploadedSubmissionPdf,
 } from "@/lib/line";
@@ -31,6 +32,7 @@ interface SubmitRequestBody {
     message?: string;
     images?: string[];
     cardBg?: string;
+    cardStyle?: LineCardStyleInput;
   };
 }
 
@@ -123,6 +125,7 @@ export async function POST(request: NextRequest) {
         imageDataUrls: body.line.images,
         pdfs: uploadedPdfs,
         cardBg: body.line.cardBg,
+        cardStyle: body.line.cardStyle,
         sender: {
           name: senderName,
           iconUrl: user.avatarUrl,

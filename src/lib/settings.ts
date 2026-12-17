@@ -48,6 +48,56 @@ export const DEFAULT_ADVANCED_THEME: AdvancedThemeSettings = {
   fontScale: 100,
 };
 
+export interface LineCardStyle {
+  bgMode: "solid" | "gradient" | "image";
+  bgColor: string;
+  gradientStart: string;
+  gradientEnd: string;
+  gradientAngle: number;
+  glassStyle: "none" | "dark" | "light" | "violet";
+  glassOpacity: number; // 55..95
+  borderColor: string; // "" = none
+  borderWidth: 0 | 1 | 2 | 3;
+  badgeText: string;
+}
+
+export const DEFAULT_LINE_CARD_STYLE: LineCardStyle = {
+  bgMode: "solid",
+  bgColor: "#FFFFFF",
+  gradientStart: "#0F172A",
+  gradientEnd: "#312E81",
+  gradientAngle: 135,
+  glassStyle: "dark",
+  glassOpacity: 78,
+  borderColor: "",
+  borderWidth: 2,
+  badgeText: "",
+};
+
+export const LINE_CARD_GRADIENT_PRESETS: Array<{
+  name: string;
+  start: string;
+  end: string;
+  angle: number;
+}> = [
+  { name: "Cyber Neon", start: "#0F172A", end: "#1E3A8A", angle: 135 },
+  { name: "Aurora Mint", start: "#064E3B", end: "#0F766E", angle: 135 },
+  { name: "Violet Dusk", start: "#1E1B4B", end: "#701A75", angle: 135 },
+  { name: "Sunset Gold", start: "#7C2D12", end: "#B45309", angle: 135 },
+  { name: "Rose Velvet", start: "#4C0519", end: "#9F1239", angle: 135 },
+  { name: "Soft Sky", start: "#E0F2FE", end: "#EDE9FE", angle: 135 },
+];
+
+export const LINE_CARD_BORDER_PRESETS: Array<{ name: string; hex: string }> = [
+  { name: "ไม่มีกรอบ", hex: "" },
+  { name: "ขอบแก้ว", hex: "#FFFFFF66" },
+  { name: "นีออนฟ้า", hex: "#22D3EE" },
+  { name: "ทองบรรจงคิด", hex: "#FACC15" },
+  { name: "ชมพูนีออน", hex: "#F472B6" },
+  { name: "เขียวนีออน", hex: "#4ADE80" },
+  { name: "ม่วงนีออน", hex: "#A78BFA" },
+];
+
 export interface DashboardSettings {
   themeMode: ThemeMode;
   accentColor: string;
@@ -62,6 +112,7 @@ export interface DashboardSettings {
   autoRefreshSeconds: AutoRefreshSeconds;
   showOverdueBadge: boolean;
   lineCardBg?: string;
+  lineCardStyle?: LineCardStyle;
   advanced?: AdvancedThemeSettings;
 }
 
@@ -99,6 +150,7 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
   autoRefreshSeconds: 0,
   showOverdueBadge: true,
   lineCardBg: "#FFFFFF",
+  lineCardStyle: { ...DEFAULT_LINE_CARD_STYLE },
   advanced: { ...DEFAULT_ADVANCED_THEME },
 };
 
@@ -106,6 +158,29 @@ const LEGACY_STORAGE_KEY_V1 = "notion_dashboard_settings_v1";
 const LEGACY_STORAGE_KEY_V2 = "notion_dashboard_settings_v2";
 const STORAGE_KEY = "notion_dashboard_settings_v3";
 const BG_IMAGE_STORAGE_KEY = "notion_dashboard_bg_image_v1";
+const LINE_CARD_BG_STORAGE_KEY = "notion_dashboard_line_card_bg_v1";
+
+export function loadLineCardBgImage(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(LINE_CARD_BG_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveLineCardBgImage(dataUrl: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!dataUrl) {
+      window.localStorage.removeItem(LINE_CARD_BG_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(LINE_CARD_BG_STORAGE_KEY, dataUrl);
+    }
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 export function loadBgImage(): string | null {
   if (typeof window === "undefined") return null;

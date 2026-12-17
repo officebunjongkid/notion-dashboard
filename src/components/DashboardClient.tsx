@@ -1340,6 +1340,7 @@ export function DashboardClient({
               accentColor={settings.accentColor}
               density={settings.density}
               lineCardBg={settings.lineCardBg || "#FFFFFF"}
+              lineCardStyle={settings.lineCardStyle}
               onSubmitted={handleRefresh}
             />
           </div>

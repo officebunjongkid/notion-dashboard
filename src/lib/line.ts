@@ -257,10 +257,38 @@ async function resolveLineSender(input?: {
   };
 }
 
+export interface LineCardStyleInput {
+  bgMode?: "solid" | "gradient" | "image";
+  bgColor?: string;
+  gradientStart?: string;
+  gradientEnd?: string;
+  gradientAngle?: number;
+  glassStyle?: "none" | "dark" | "light" | "violet";
+  glassOpacity?: number;
+  borderColor?: string;
+  borderWidth?: number;
+  badgeText?: string;
+  bgImageDataUrl?: string | null;
+}
+
+function normalizeHexColor(value?: string | null): string | undefined {
+  const clean = (value ?? "").trim();
+  if (/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(clean)) return clean.toUpperCase();
+  return undefined;
+}
+
 function normalizeHexBg(value?: string | null): string | undefined {
   const clean = (value ?? "").trim();
   if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean.toUpperCase();
   return undefined;
+}
+
+function toAlphaHex(pct: number): string {
+  const clamped = Math.max(40, Math.min(98, Math.round(pct)));
+  return Math.round((clamped / 100) * 255)
+    .toString(16)
+    .padStart(2, "0")
+    .toUpperCase();
 }
 
 function isDarkHex(hex: string): boolean {
@@ -271,32 +299,133 @@ function isDarkHex(hex: string): boolean {
   return (r * 299 + g * 587 + b * 114) / 1000 < 145;
 }
 
+async function uploadLineCardBgImage(
+  dataUrl?: string | null,
+  userId?: string | null
+): Promise<string | undefined> {
+  if (!dataUrl || !process.env.BLOB_READ_WRITE_TOKEN?.trim()) return undefined;
+  const trimmed = dataUrl.trim();
+  if (trimmed.startsWith("https://") && trimmed.length <= 2000) return trimmed;
+  if (!trimmed.startsWith("data:image/")) return undefined;
+  try {
+    const parsed = parseImageDataUrl(trimmed);
+    if (!parsed) return undefined;
+    const hash = crypto
+      .createHash("sha1")
+      .update(parsed.buffer)
+      .digest("hex")
+      .slice(0, 12);
+    const uid = (userId || "staff")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 24);
+    const pathname = `line-card-bg/${uid}-${hash}.${parsed.ext}`;
+    const blob = await put(pathname, parsed.buffer, {
+      access: "public",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: parsed.contentType,
+    });
+    return blob.url.startsWith("https://") ? blob.url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function buildCompactSubmissionFlex(input: {
   text: string;
   imageUrls: string[];
   pdfs: UploadedSubmissionPdf[];
   cardBg?: string;
+  cardStyle?: LineCardStyleInput;
+  bgImageUrl?: string;
   sender?: LineSenderObject;
 }): LineMessageObject {
-  const bg = input.cardBg || "#FFFFFF";
-  const dark = isDarkHex(bg);
+  const st = input.cardStyle;
+  const bgMode = st?.bgMode ?? "solid";
+  const solidBg = normalizeHexBg(st?.bgColor) || input.cardBg || "#FFFFFF";
+  const gradStart = normalizeHexBg(st?.gradientStart) || "#0F172A";
+  const gradEnd = normalizeHexBg(st?.gradientEnd) || "#312E81";
+  const gradAngle = Math.max(0, Math.min(360, Math.round(st?.gradientAngle ?? 135)));
+  const useImageBg = bgMode === "image" && Boolean(input.bgImageUrl);
+  const useGradientBg = bgMode === "gradient";
+
+  const requestedGlass = st?.glassStyle ?? (useImageBg ? "dark" : "none");
+  const glassStyle = useImageBg && requestedGlass === "none" ? "dark" : requestedGlass;
+  const glassAlpha = toAlphaHex(st?.glassOpacity ?? 78);
+
+  const glassBaseHex =
+    glassStyle === "dark"
+      ? "#0F172A"
+      : glassStyle === "violet"
+      ? "#1E1B4B"
+      : glassStyle === "light"
+      ? "#FFFFFF"
+      : "";
+
+  const effectiveSurfaceHex = glassBaseHex
+    ? glassBaseHex
+    : useGradientBg
+    ? gradStart
+    : solidBg;
+  const dark = isDarkHex(effectiveSurfaceHex);
   const textColor = dark ? "#F8FAFC" : "#1E293B";
-  const mutedColor = dark ? "#94A3B8" : "#64748B";
+  const mutedColor = dark ? "#CBD5E1" : "#64748B";
+  const borderColor = normalizeHexColor(st?.borderColor);
+  const borderWidthPx =
+    borderColor && st?.borderWidth && st.borderWidth > 0
+      ? `${Math.min(3, Math.max(1, Math.round(st.borderWidth)))}px`
+      : undefined;
+  const badgeText = (st?.badgeText ?? "").trim().slice(0, 28);
 
-  const bodyContents: Array<Record<string, unknown>> = [
-    {
-      type: "text",
-      text: input.text.slice(0, 2000),
-      wrap: true,
-      size: "sm",
-      color: textColor,
-      lineSpacing: "4px",
-    },
-  ];
+  const innerContents: Array<Record<string, unknown>> = [];
 
-  // Compact multi-photo grid inside the same bubble (tap any photo to open full-size)
+  if (badgeText) {
+    innerContents.push({
+      type: "box",
+      layout: "horizontal",
+      margin: "none",
+      contents: [
+        {
+          type: "box",
+          layout: "vertical",
+          backgroundColor:
+            borderColor && borderColor.length === 7
+              ? `${borderColor}33`
+              : dark
+              ? "#FFFFFF22"
+              : "#0F172A12",
+          cornerRadius: "xl",
+          paddingStart: "10px",
+          paddingEnd: "10px",
+          paddingTop: "3px",
+          paddingBottom: "3px",
+          flex: 0,
+          contents: [
+            {
+              type: "text",
+              text: badgeText,
+              size: "xxs",
+              weight: "bold",
+              color: textColor,
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  innerContents.push({
+    type: "text",
+    text: input.text.slice(0, 2000),
+    wrap: true,
+    size: "sm",
+    color: textColor,
+    lineSpacing: "4px",
+    ...(badgeText ? { margin: "sm" } : {}),
+  });
+
   if (input.imageUrls.length === 1) {
-    bodyContents.push({
+    innerContents.push({
       type: "image",
       url: input.imageUrls[0],
       size: "full",
@@ -328,7 +457,6 @@ function buildCompactSubmissionFlex(input: {
           },
         ],
       }));
-      // Pad last row so thumbnails keep uniform grid sizing
       while (rowItems.length < cols) {
         rowItems.push({ type: "filler", flex: 1 });
       }
@@ -340,14 +468,14 @@ function buildCompactSubmissionFlex(input: {
       });
     }
 
-    bodyContents.push({
+    innerContents.push({
       type: "box",
       layout: "vertical",
       spacing: "xs",
       margin: "md",
       contents: rows,
     });
-    bodyContents.push({
+    innerContents.push({
       type: "text",
       text: `แตะที่รูปเพื่อดูขนาดเต็ม (${input.imageUrls.length} รูป)`,
       size: "xxs",
@@ -357,16 +485,17 @@ function buildCompactSubmissionFlex(input: {
     });
   }
 
-  // Clickable PDF buttons if attached
   if (input.pdfs.length > 0) {
-    bodyContents.push({
+    innerContents.push({
       type: "separator",
       margin: "md",
+      color: dark ? "#FFFFFF28" : "#0F172A1A",
     });
     for (const pdf of input.pdfs) {
-      bodyContents.push({
+      innerContents.push({
         type: "button",
-        style: "secondary",
+        style: dark ? "primary" : "secondary",
+        color: dark ? "#334155" : undefined,
         height: "sm",
         margin: "sm",
         action: {
@@ -377,6 +506,61 @@ function buildCompactSubmissionFlex(input: {
       });
     }
   }
+
+  const contentLayer: Record<string, unknown> = glassBaseHex
+    ? {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: `${glassBaseHex}${glassAlpha}`,
+        borderColor: dark ? "#FFFFFF38" : "#0F172A1C",
+        borderWidth: "1px",
+        cornerRadius: "xl",
+        paddingAll: "14px",
+        contents: innerContents,
+      }
+    : {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "2px",
+        contents: innerContents,
+      };
+
+  const bodyBox: Record<string, unknown> = {
+    type: "box",
+    layout: "vertical",
+    paddingAll: "14px",
+    cornerRadius: "lg",
+    ...(borderColor && borderWidthPx
+      ? { borderColor, borderWidth: borderWidthPx }
+      : {}),
+    ...(useGradientBg
+      ? {
+          background: {
+            type: "linearGradient",
+            angle: `${gradAngle}deg`,
+            startColor: gradStart,
+            endColor: gradEnd,
+          },
+        }
+      : { backgroundColor: solidBg }),
+    contents: useImageBg
+      ? [
+          {
+            type: "image",
+            url: input.bgImageUrl!,
+            position: "absolute",
+            offsetTop: "0px",
+            offsetBottom: "0px",
+            offsetStart: "0px",
+            offsetEnd: "0px",
+            size: "full",
+            aspectMode: "cover",
+            gravity: "center",
+          },
+          contentLayer,
+        ]
+      : [contentLayer],
+  };
 
   const firstLine = input.text.split("\n")[0] || "สรุปส่งงาน";
   const altText = `${input.sender?.name ? `${input.sender.name}: ` : ""}${firstLine}`.slice(
@@ -390,13 +574,7 @@ function buildCompactSubmissionFlex(input: {
     contents: {
       type: "bubble",
       size: "mega",
-      body: {
-        type: "box",
-        layout: "vertical",
-        paddingAll: "14px",
-        backgroundColor: bg,
-        contents: bodyContents,
-      },
+      body: bodyBox,
     },
     ...(input.sender ? { sender: input.sender } : {}),
   };
@@ -407,6 +585,7 @@ export async function pushLineSubmission(input: {
   imageDataUrls?: string[];
   pdfs?: UploadedSubmissionPdf[];
   cardBg?: string;
+  cardStyle?: LineCardStyleInput;
   sender?: {
     name?: string | null;
     iconUrl?: string | null;
@@ -443,8 +622,11 @@ export async function pushLineSubmission(input: {
     : [];
   const pdfs = Array.isArray(input.pdfs) ? input.pdfs.slice(0, 3) : [];
 
-  const [resolvedSender, uploadOutcome] = await Promise.all([
+  const [resolvedSender, bgImageUrl, uploadOutcome] = await Promise.all([
     resolveLineSender(input.sender),
+    input.cardStyle?.bgMode === "image"
+      ? uploadLineCardBgImage(input.cardStyle.bgImageDataUrl, input.sender?.userId)
+      : Promise.resolve(undefined),
     (async () => {
       const urls: string[] = [];
       let skipped = 0;
@@ -471,19 +653,27 @@ export async function pushLineSubmission(input: {
   const uploadedUrls = uploadOutcome.urls;
   const skippedImages = uploadOutcome.skipped;
 
-  const safeCardBg = normalizeHexBg(input.cardBg);
-  const hasCustomCardBg = Boolean(safeCardBg && safeCardBg !== "#FFFFFF");
+  const safeCardBg = normalizeHexBg(input.cardStyle?.bgColor || input.cardBg);
+  const hasCustomStyle = Boolean(
+    (safeCardBg && safeCardBg !== "#FFFFFF") ||
+      input.cardStyle?.bgMode === "gradient" ||
+      (input.cardStyle?.bgMode === "image" && bgImageUrl) ||
+      Boolean(input.cardStyle?.borderColor) ||
+      Boolean(input.cardStyle?.badgeText?.trim()) ||
+      (input.cardStyle?.glassStyle && input.cardStyle.glassStyle !== "none")
+  );
 
-  // Send 1 compact Flex bubble when images, PDFs, or a custom card BG are used (saves chat space + LINE quota),
-  // otherwise send a single text message with the employee's sender profile.
+  // Send 1 compact Flex bubble when images, PDFs, or a custom card style are used
   const allMessages: LineMessageObject[] =
-    uploadedUrls.length > 0 || pdfs.length > 0 || hasCustomCardBg
+    uploadedUrls.length > 0 || pdfs.length > 0 || hasCustomStyle
       ? [
           buildCompactSubmissionFlex({
             text,
             imageUrls: uploadedUrls,
             pdfs,
             cardBg: safeCardBg,
+            cardStyle: input.cardStyle,
+            bgImageUrl,
             sender: resolvedSender,
           }),
         ]

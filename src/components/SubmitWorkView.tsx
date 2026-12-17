@@ -27,8 +27,10 @@ import {
 import { DailyReportsPanel } from "@/components/DailyReportsPanel";
 import { formatBangkokTime } from "@/lib/date";
 import {
+  loadLineCardBgImage,
   resizeImageToDataUrl,
   type DensityMode,
+  type LineCardStyle,
   type Locale,
 } from "@/lib/settings";
 import type { AppUser } from "@/types/auth";
@@ -43,6 +45,7 @@ interface SubmitWorkViewProps {
   accentColor: string;
   density: DensityMode;
   lineCardBg?: string;
+  lineCardStyle?: LineCardStyle;
   onSubmitted?: () => Promise<void>;
 }
 
@@ -217,6 +220,7 @@ export function SubmitWorkView({
   accentColor,
   density,
   lineCardBg = "#FFFFFF",
+  lineCardStyle,
   onSubmitted,
 }: SubmitWorkViewProps) {
   const isTh = locale === "th";
@@ -786,6 +790,15 @@ export function SubmitWorkView({
                 message: linePreviewText,
                 images: imageDataUrls,
                 cardBg: lineCardBg,
+                cardStyle: lineCardStyle
+                  ? {
+                      ...lineCardStyle,
+                      bgImageDataUrl:
+                        lineCardStyle.bgMode === "image"
+                          ? loadLineCardBgImage()
+                          : null,
+                    }
+                  : undefined,
               }
             : undefined,
         }),
