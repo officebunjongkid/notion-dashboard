@@ -155,7 +155,6 @@ export async function POST(request: NextRequest) {
         `โปรเจกต์: ${projectTitle}`,
         `สรุป: ${objective.slice(0, 220)}`,
         deliverables ? `ชิ้นงาน: ${deliverables.slice(0, 220)}` : "",
-        budgetNote ? `งบประมาณ: ${budgetNote}` : "",
       ]
         .filter(Boolean)
         .join("\n"),

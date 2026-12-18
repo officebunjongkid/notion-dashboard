@@ -173,7 +173,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         targetAudience: String(p.clientName ?? ""),
         keyMessage: String(p.deliverables ?? ""),
         references: String(p.refUrl ?? ""),
-        note: `ส่งต่อจาก AE โดย ${user.fullName}${p.budgetNote ? ` · ${String(p.budgetNote)}` : ""}`,
+        note: `ส่งต่อจาก AE โดย ${user.fullName}`,
       };
       if (existing.module === "ae_briefs") sourceNextStatus = "handed_off";
     } else if (targetKey === "accounting_docs") {
@@ -192,7 +192,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           paid: false,
           flowAccount: false,
         },
-        note: `ส่งต่อจาก AE โดย ${user.fullName}${p.budgetNote ? ` · ${String(p.budgetNote)}` : ""}`,
+        note: `ส่งต่อจาก AE โดย ${user.fullName}`,
       };
     } else if (targetKey === "ae_revisions") {
       targetTitle = `[ส่งตรวจจากครีเอทีฟ] ${existing.title}`;
