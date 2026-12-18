@@ -10,7 +10,12 @@ import {
   RefreshCw,
   Search,
   Send,
+  Star,
 } from "lucide-react";
+import {
+  QuickRateModal,
+  type QuickRatePreset,
+} from "@/components/performance/QuickRateModal";
 import { DEPARTMENT_LABELS, type AppUser, type Department } from "@/types/auth";
 import type { DailyReportRecord, DailyReportStatus } from "@/types/phase2";
 
@@ -56,6 +61,12 @@ export function DailyReportsPanel({
   onCreated,
 }: DailyReportsPanelProps) {
   const isExec = currentUser.role === "executive";
+  const canRate =
+    isExec ||
+    currentUser.department === "ae" ||
+    currentUser.department === "creative";
+  const [ratePreset, setRatePreset] = useState<QuickRatePreset | null>(null);
+  const [ratedIds, setRatedIds] = useState<Record<string, boolean>>({});
 
   // Check-in form state
   const [reportDate, setReportDate] = useState(todayIso);
@@ -434,10 +445,39 @@ export function DailyReportsPanel({
                     )}
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
-                    <Clock className="h-3 w-3" />
-                    {report.reportDate}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {canRate && (isExec || report.userId !== currentUser.id) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRatePreset({
+                            targetUserId: report.userId,
+                            targetName: report.authorName,
+                            department: report.department,
+                            projectTitle: report.projectTitle ?? "",
+                            workTitle:
+                              report.taskTitle || report.summary.slice(0, 80),
+                            evidenceUrl: report.submissionUrl ?? "",
+                            revisionRounds: 1,
+                            reviewDate: report.reportDate,
+                          })
+                        }
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                          ratedIds[report.id]
+                            ? "bg-emerald-500/15 text-emerald-500"
+                            : "bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 dark:text-amber-300"
+                        }`}
+                        title="ให้คะแนนตรวจงานด่วน (Size + ดาว) เข้าหน้าวัดผลทีม"
+                      >
+                        <Star className="h-3 w-3" />
+                        {ratedIds[report.id] ? "ให้คะแนนแล้ว" : "ให้คะแนน"}
+                      </button>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-[#8E929B]">
+                      <Clock className="h-3 w-3" />
+                      {report.reportDate}
+                    </span>
+                  </div>
                 </div>
 
                 {report.taskTitle && (
@@ -478,6 +518,22 @@ export function DailyReportsPanel({
           })}
         </div>
       )}
+
+      <QuickRateModal
+        preset={ratePreset}
+        accentColor={accentColor}
+        onClose={() => setRatePreset(null)}
+        onSaved={() => {
+          const matched = reports.find(
+            (r) =>
+              r.userId === ratePreset?.targetUserId &&
+              r.reportDate === ratePreset?.reviewDate
+          );
+          if (matched) {
+            setRatedIds((prev) => ({ ...prev, [matched.id]: true }));
+          }
+        }}
+      />
     </div>
   );
 }

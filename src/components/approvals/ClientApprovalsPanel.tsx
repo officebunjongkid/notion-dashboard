@@ -12,9 +12,14 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
+import {
+  QuickRateModal,
+  type QuickRatePreset,
+} from "@/components/performance/QuickRateModal";
 import type { ProjectItem } from "@/types/dashboard";
 import type {
   ClientApprovalRecord,
@@ -56,6 +61,9 @@ export function ClientApprovalsPanel({
   const [nextRoundUrl, setNextRoundUrl] = useState("");
   const [nextRoundNote, setNextRoundNote] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [ratePreset, setRatePreset] = useState<QuickRatePreset | null>(null);
+  const [ratedApprovalIds, setRatedApprovalIds] = useState<Record<string, boolean>>({});
+  const [ratingApprovalId, setRatingApprovalId] = useState<string | null>(null);
 
   // Create form state
   const [showForm, setShowForm] = useState(false);
@@ -515,6 +523,32 @@ export function ClientApprovalsPanel({
                     เปิดหน้า Portal
                     <ExternalLink className="h-3 w-3" />
                   </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRatingApprovalId(item.id);
+                      const fullUrl =
+                        typeof window !== "undefined"
+                          ? `${window.location.origin}${reviewPath}`
+                          : item.deliverableUrl;
+                      setRatePreset({
+                        projectTitle: item.projectTitle || item.clientName,
+                        workTitle: item.title,
+                        evidenceUrl: fullUrl,
+                        revisionRounds: item.roundNumber,
+                      });
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      ratedApprovalIds[item.id]
+                        ? "bg-emerald-500/15 text-emerald-500"
+                        : "bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 dark:text-amber-300"
+                    }`}
+                    title="ให้คะแนนทีมงาน (Size + ดาว) จากงานชิ้นนี้เข้าหน้าวัดผลทีม"
+                  >
+                    <Star className="h-3 w-3" />
+                    {ratedApprovalIds[item.id] ? "ให้คะแนนแล้ว" : "ให้คะแนนงาน"}
+                  </button>
                 </div>
 
                 {item.status === "changes_requested" && (
@@ -572,6 +606,23 @@ export function ClientApprovalsPanel({
           );
         })}
       </div>
+
+      <QuickRateModal
+        preset={ratePreset}
+        accentColor={accentColor}
+        onClose={() => {
+          setRatePreset(null);
+          setRatingApprovalId(null);
+        }}
+        onSaved={() => {
+          if (ratingApprovalId) {
+            setRatedApprovalIds((prev) => ({
+              ...prev,
+              [ratingApprovalId]: true,
+            }));
+          }
+        }}
+      />
     </div>
   );
 }
