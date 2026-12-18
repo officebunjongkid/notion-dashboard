@@ -4,7 +4,7 @@ import "./globals.css";
 
 const sukhumvitFallback = Anuphan({
   subsets: ["thai", "latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600"],
   variable: "--font-sukhumvit-fallback",
   display: "swap",
 });

@@ -6,10 +6,10 @@
     -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
-  --font-weight-extrabold: 700;
-  --font-weight-black: 700;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
 }
 
 :root {
@@ -100,7 +100,7 @@ textarea {
 strong,
 b,
 th {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 button:focus-visible,
