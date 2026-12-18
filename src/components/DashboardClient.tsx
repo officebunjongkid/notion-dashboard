@@ -742,7 +742,7 @@ export function DashboardClient({
             } ${
               activeTab === "submit"
                 ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
+                : "text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-[#C8CCD4] dark:hover:bg-white/[0.08] dark:hover:text-white"
             }`}
           >
             <Send className="h-[17px] w-[17px] shrink-0" />
