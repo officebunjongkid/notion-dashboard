@@ -385,7 +385,11 @@ export function DepartmentWorkspaceView({
 
   async function handleHandoff(
     item: DepartmentItemRecord,
-    target: "creative_briefs" | "accounting_docs" | "ae_revisions"
+    target:
+      | "creative_briefs"
+      | "accounting_docs"
+      | "ae_revisions"
+      | "crm_deal_margin"
   ) {
     setHandingOffId(item.id);
     setHandoffNotice(null);
@@ -1382,6 +1386,22 @@ export function DepartmentWorkspaceView({
                             >
                               → บัญชี (วางบิล)
                             </button>
+                            {item.payload?.convertedDealId ? (
+                              <span className="rounded-full bg-teal-500/15 px-2.5 py-1 text-[10px] font-semibold text-teal-600 dark:text-teal-300">
+                                ✓ เปิด CRM/Margin แล้ว
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={handingOffId === item.id}
+                                onClick={() =>
+                                  void handleHandoff(item, "crm_deal_margin")
+                                }
+                                className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[10px] font-medium text-amber-600 transition hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-300"
+                              >
+                                → เปิด CRM Deal + Margin
+                              </button>
+                            )}
                           </>
                         )}
                         {item.module === "ae_kickoffs" && (

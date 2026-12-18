@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordAuditEvent } from "@/lib/audit-log";
 import { getCurrentUser } from "@/lib/auth";
 import { pushLineSubmission } from "@/lib/line";
 import {
   getDepartmentItemById,
   handoffDepartmentItem,
+  updateDepartmentItem,
 } from "@/lib/phase2-store";
+import { createProjectMargin, createSalesDeal } from "@/lib/phase5-store";
 import { canAccessDepartmentZone } from "@/lib/rbac";
 import type { WorkspaceDepartment, WorkspaceModule } from "@/types/phase2";
 
@@ -13,10 +16,19 @@ export const dynamic = "force-dynamic";
 type HandoffTargetKey =
   | "creative_briefs"
   | "accounting_docs"
-  | "ae_revisions";
+  | "ae_revisions"
+  | "crm_deal_margin";
+
+function parseEstimatedBudget(raw: unknown): number {
+  const str = String(raw ?? "").replace(/,/g, "");
+  const match = str.match(/\d+(\.\d+)?/);
+  if (!match) return 0;
+  const val = Number(match[0]);
+  return Number.isFinite(val) && val > 0 ? Math.round(val) : 0;
+}
 
 const TARGET_MAP: Record<
-  HandoffTargetKey,
+  Exclude<HandoffTargetKey, "crm_deal_margin">,
   { department: WorkspaceDepartment; module: WorkspaceModule; label: string }
 > = {
   creative_briefs: {
@@ -68,6 +80,76 @@ export async function POST(request: NextRequest, context: RouteContext) {
       notifyLine?: boolean;
     };
     const targetKey = body?.target;
+
+    // Special 1-click conversion: AE Brief -> CRM Deal + Project Margin
+    if (targetKey === "crm_deal_margin") {
+      const p = existing.payload ?? {};
+      if (p.convertedDealId) {
+        return NextResponse.json(
+          { error: "บรีฟนี้ถูกเปิดเป็น CRM Deal / Margin ไปแล้ว" },
+          { status: 400 }
+        );
+      }
+
+      const clientName = String(p.clientName ?? existing.projectTitle ?? "ลูกค้า").trim();
+      const dealTitle = existing.projectTitle?.trim() || existing.title;
+      const estimatedValue = parseEstimatedBudget(p.budgetNote);
+      const serviceScope = String(p.deliverables ?? p.briefType ?? "").trim().slice(0, 300);
+      const notes = `แปลงจากบรีฟลูกค้า (${existing.title}) โดย ${user.fullName}${
+        p.budgetNote ? ` · งบที่ระบุ: ${String(p.budgetNote)}` : ""
+      }`;
+
+      const deal = await createSalesDeal(user, {
+        clientName,
+        dealTitle,
+        contactName: String(p.contactName ?? ""),
+        stage: "proposal",
+        estimatedValue,
+        expectedCloseDate: existing.dueDate ?? null,
+        ownerName: user.fullName,
+        serviceScope,
+        notes,
+      });
+
+      const margin = await createProjectMargin(user, {
+        projectTitle: dealTitle,
+        clientName,
+        sellingPrice: estimatedValue,
+        estimatedCost: estimatedValue > 0 ? Math.round(estimatedValue * 0.55) : 0,
+        revisionQuota: 3,
+        status: "on_track",
+        notes,
+      });
+
+      const sourceUpdated = await updateDepartmentItem(user, existing.id, {
+        status: existing.status === "new" ? "in_progress" : existing.status,
+        payload: {
+          ...p,
+          convertedDealId: deal.id,
+          convertedMarginId: margin.id,
+          convertedAt: new Date().toISOString(),
+        },
+      });
+
+      await recordAuditEvent(user, {
+        category: "crm",
+        action: "convert_brief_to_deal_margin",
+        summary: `แปลงบรีฟ "${existing.title}" → CRM Deal + Project Margin (${clientName})`,
+        targetId: deal.id,
+      });
+
+      return NextResponse.json(
+        {
+          ok: true,
+          targetLabel: "CRM Pipeline + Project Margin",
+          deal,
+          margin,
+          sourceUpdated,
+        },
+        { status: 201 }
+      );
+    }
+
     if (!targetKey || !TARGET_MAP[targetKey]) {
       return NextResponse.json(
         { error: "Invalid handoff target" },
