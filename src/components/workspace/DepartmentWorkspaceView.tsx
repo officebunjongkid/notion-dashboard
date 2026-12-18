@@ -1310,6 +1310,46 @@ export function DepartmentWorkspaceView({
                       })}
                     </div>
 
+                    {/* Uploaded Reference Images (Client Brief Attachments) */}
+                    {Array.isArray(item.payload?.attachments) &&
+                      item.payload.attachments.length > 0 && (
+                        <div className="space-y-1.5 border-t border-slate-200/60 pt-2.5 dark:border-white/10">
+                          <div className="text-[11px] font-medium text-slate-500 dark:text-[#8E929B]">
+                            รูปเรฟเฟอเรนซ์จากลูกค้า ({item.payload.attachments.length} รูป)
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                            {(
+                              item.payload.attachments as Array<{
+                                name?: string;
+                                url?: string;
+                              }>
+                            )
+                              .filter(
+                                (a) =>
+                                  typeof a?.url === "string" &&
+                                  /^https:\/\//i.test(a.url)
+                              )
+                              .map((a, idx) => (
+                                <a
+                                  key={`${a.url}-${idx}`}
+                                  href={a.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="group overflow-hidden rounded-xl border border-slate-200/70 bg-black/5 transition hover:opacity-90 dark:border-white/10"
+                                  title={a.name || "เปิดดูรูปเต็ม"}
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={a.url}
+                                    alt={a.name || "Reference"}
+                                    className="h-20 w-full object-cover"
+                                  />
+                                </a>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+
                     {/* Interactive Checklist */}
                     {activeModule.checklist && (
                       <div className="space-y-1.5 border-t border-slate-200/60 pt-2.5 dark:border-white/10">

@@ -173,6 +173,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         targetAudience: String(p.clientName ?? ""),
         keyMessage: String(p.deliverables ?? ""),
         references: String(p.refUrl ?? ""),
+        attachments: Array.isArray(p.attachments) ? p.attachments : [],
         note: `ส่งต่อจาก AE โดย ${user.fullName}`,
       };
       if (existing.module === "ae_briefs") sourceNextStatus = "handed_off";

@@ -7,8 +7,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  ImagePlus,
+  Loader2,
   Send,
   Sparkles,
+  X,
 } from "lucide-react";
 import type { BriefTemplate } from "@/lib/brief-templates";
 
@@ -18,9 +21,58 @@ interface ClientBriefFormProps {
 
 export function ClientBriefForm({ template }: ClientBriefFormProps) {
   const [values, setValues] = useState<Record<string, string | string[]>>({});
+  const [attachments, setAttachments] = useState<Array<{ name: string; url: string }>>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+
+  async function handleImageFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploadError(null);
+    const remaining = Math.max(0, 6 - attachments.length);
+    const batch = Array.from(files).slice(0, remaining);
+    if (batch.length === 0) {
+      setUploadError("แนบได้สูงสุด 6 รูปต่อบรีฟ");
+      return;
+    }
+    setUploadingImages(true);
+    try {
+      for (const file of batch) {
+        if (!file.type.startsWith("image/")) {
+          setUploadError("รองรับเฉพาะไฟล์รูปภาพ (JPG, PNG, WEBP, GIF)");
+          continue;
+        }
+        if (file.size > 6 * 1024 * 1024) {
+          setUploadError(`ไฟล์ "${file.name}" มีขนาดเกิน 6 MB`);
+          continue;
+        }
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/public/brief/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const json = (await res.json()) as {
+          url?: string;
+          name?: string;
+          error?: string;
+        };
+        if (!res.ok || !json.url) {
+          throw new Error(json.error || `อัปโหลด "${file.name}" ไม่สำเร็จ`);
+        }
+        setAttachments((prev) => [
+          ...prev,
+          { name: json.name || file.name, url: json.url! },
+        ]);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "อัปโหลดรูปไม่สำเร็จ");
+    } finally {
+      setUploadingImages(false);
+    }
+  }
 
   function setStringField(key: string, val: string) {
     setValues((prev) => ({ ...prev, [key]: val }));
@@ -85,6 +137,7 @@ export function ClientBriefForm({ template }: ClientBriefFormProps) {
           budgetNote: str("budgetNote"),
           dueDate: str("dueDate"),
           refUrl: str("refUrl") || str("brandCiUrl") || str("currentLinks"),
+          attachments,
           answers: values,
         }),
       });
@@ -319,6 +372,104 @@ export function ClientBriefForm({ template }: ClientBriefFormProps) {
                 </div>
               </section>
             ))}
+
+            {/* Reference Images / Moodboard Upload */}
+            <section className="rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-sm space-y-3 dark:border-white/10 dark:bg-[#15181E]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-white/10">
+                <div>
+                  <h2 className="text-sm font-semibold">
+                    แนบรูปภาพเรฟเฟอเรนซ์ / Moodboard / ตัวอย่างสินค้า
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#8E929B]">
+                    {template.type === "identity"
+                      ? "แนะนำมากสำหรับงานดีไซน์: แนบรูปสไตล์ที่ชอบ โลโก้เดิม บรรจุภัณฑ์ หรือ Moodboard ได้สูงสุด 6 รูป (JPG/PNG/WEBP ไม่เกิน 6 MB/รูป)"
+                      : "แนบรูปตัวอย่างสินค้า ภาพประกอบ หรือเรฟเฟอเรนซ์เพิ่มเติมได้สูงสุด 6 รูป (JPG/PNG/WEBP ไม่เกิน 6 MB/รูป)"}
+                  </p>
+                </div>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {attachments.length}/6 รูป
+                </span>
+              </div>
+
+              <label
+                className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center transition hover:border-slate-300 dark:border-white/15 dark:bg-white/[0.02] dark:hover:border-white/25 ${
+                  uploadingImages || attachments.length >= 6
+                    ? "pointer-events-none opacity-60"
+                    : ""
+                }`}
+              >
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleImageFiles(e.target.files);
+                    e.currentTarget.value = "";
+                  }}
+                />
+                {uploadingImages ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
+                    <span className="text-xs font-medium text-slate-500">
+                      กำลังอัปโหลดรูปภาพ...
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus
+                      className="h-5 w-5"
+                      style={{ color: template.accentHex }}
+                    />
+                    <span className="text-xs font-semibold">
+                      คลิกเพื่อเลือกรูปภาพ (เลือกหลายรูปพร้อมกันได้)
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      รองรับ JPG, PNG, WEBP, GIF • สูงสุด 6 MB ต่อรูป
+                    </span>
+                  </>
+                )}
+              </label>
+
+              {uploadError && (
+                <p className="rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+                  {uploadError}
+                </p>
+              )}
+
+              {attachments.length > 0 && (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {attachments.map((img, idx) => (
+                    <div
+                      key={`${img.url}-${idx}`}
+                      className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-white/10 dark:bg-black/30"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img.url}
+                        alt={img.name}
+                        className="h-28 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAttachments((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-rose-500"
+                        title="ลบรูปนี้"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="truncate px-2 py-1 text-[10px] text-slate-600 dark:text-slate-300">
+                        {img.name}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-slate-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#15181E]">
               <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">

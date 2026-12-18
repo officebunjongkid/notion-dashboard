@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
       budgetNote?: string;
       dueDate?: string;
       refUrl?: string;
+      attachments?: Array<{ name?: string; url?: string }>;
       answers?: Record<string, unknown>;
     };
 
@@ -84,6 +85,24 @@ export async function POST(request: NextRequest) {
     const nowIso = new Date().toISOString();
     const prefix = tpl ? `[${tpl.badge}]` : "[บรีฟลูกค้า]";
     const title = `${prefix} ${projectTitle}`;
+    const attachments = Array.isArray(body.attachments)
+      ? body.attachments
+          .filter(
+            (a) =>
+              a &&
+              typeof a.url === "string" &&
+              /^https:\/\//i.test(a.url.trim())
+          )
+          .slice(0, 8)
+          .map((a) => ({
+            name:
+              typeof a.name === "string" && a.name.trim()
+                ? a.name.trim().slice(0, 120)
+                : "Reference Image",
+            url: a.url!.trim(),
+          }))
+      : [];
+
     const payload = {
       briefType: briefType ?? "general",
       clientName,
@@ -93,6 +112,7 @@ export async function POST(request: NextRequest) {
       budgetNote,
       handoffDepartment: tpl?.handoffDepartment ?? "Creative + Graphic",
       refUrl,
+      attachments,
       answers: body.answers ?? {},
       source: "public_client_brief_form",
     };
@@ -149,12 +169,12 @@ export async function POST(request: NextRequest) {
 
     await pushLineSubmission({
       message: [
-        `📋 บรีฟใหม่จากลูกค้า ${prefix}`,
-        `แบรนด์: ${clientName}`,
-        contactName ? `ผู้ติดต่อ: ${contactName}` : "",
+        `📋 มีบรีฟใหม่จากลูกค้า ${prefix}`,
+        `ลูกค้า/แบรนด์: ${clientName}`,
         `โปรเจกต์: ${projectTitle}`,
-        `สรุป: ${objective.slice(0, 220)}`,
-        deliverables ? `ชิ้นงาน: ${deliverables.slice(0, 220)}` : "",
+        contactName ? `ผู้ติดต่อ: ${contactName}` : "",
+        attachments.length > 0 ? `แนบรูปเรฟ: ${attachments.length} รูป` : "",
+        "ดูรายละเอียดทั้งหมดในแอป (โซนแผนก AE → รับบรีฟลูกค้า)",
       ]
         .filter(Boolean)
         .join("\n"),
