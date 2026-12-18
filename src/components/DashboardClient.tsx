@@ -724,9 +724,9 @@ export function DashboardClient({
           );
         })()}
 
-        {/* Bottom Utility Pills */}
+        {/* Submit Work pinned directly above the bottom divider */}
         <div
-          className={`flex w-full flex-col gap-2 border-t border-slate-200/70 pt-4 dark:border-white/10 ${
+          className={`mb-2.5 flex w-full flex-col ${
             sidebarCollapsed ? "items-center" : ""
           }`}
         >
@@ -748,7 +748,14 @@ export function DashboardClient({
             <Send className="h-[17px] w-[17px] shrink-0" />
             {!sidebarCollapsed && <span className="truncate">{dict.nav.submit}</span>}
           </button>
+        </div>
 
+        {/* Bottom Utility Pills */}
+        <div
+          className={`flex w-full flex-col gap-2 border-t border-slate-200/70 pt-4 dark:border-white/10 ${
+            sidebarCollapsed ? "items-center" : ""
+          }`}
+        >
           <button
             type="button"
             onClick={() => setActiveTab("settings")}
