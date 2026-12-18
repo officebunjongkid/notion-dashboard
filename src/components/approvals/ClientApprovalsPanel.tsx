@@ -20,6 +20,7 @@ import {
   QuickRateModal,
   type QuickRatePreset,
 } from "@/components/performance/QuickRateModal";
+import { getPublicAppOrigin } from "@/lib/public-url";
 import type { ProjectItem } from "@/types/dashboard";
 import type {
   ClientApprovalRecord,
@@ -149,8 +150,7 @@ export function ClientApprovalsPanel({
   }
 
   async function handleCopyUrl(key: string, path: string) {
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
+    const origin = getPublicAppOrigin();
     const url = `${origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -515,7 +515,7 @@ export function ClientApprovalsPanel({
                   </button>
 
                   <a
-                    href={reviewPath}
+                    href={`/portal/${item.token}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 rounded-full bento-subcard px-3 py-1 text-[11px] font-medium text-slate-700 dark:text-[#F5F6F8]"
@@ -529,8 +529,8 @@ export function ClientApprovalsPanel({
                     onClick={() => {
                       setRatingApprovalId(item.id);
                       const fullUrl =
-                        typeof window !== "undefined"
-                          ? `${window.location.origin}${reviewPath}`
+                        getPublicAppOrigin()
+                          ? `${getPublicAppOrigin()}${reviewPath}`
                           : item.deliverableUrl;
                       setRatePreset({
                         projectTitle: item.projectTitle || item.clientName,

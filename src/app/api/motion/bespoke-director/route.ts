@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
+import { canAccessBrandTools, canAccessVideoStudio } from "@/lib/rbac";
 import {
   ASPECT_DIMENSIONS,
   type MotionAspectRatio,
@@ -49,8 +50,11 @@ function extractInlineImage(
 }
 
 export async function GET() {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessVideoStudio(user) && !canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const hasServerKey = Boolean(process.env.GEMINI_API_KEY?.trim());
   const model =
@@ -61,8 +65,11 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessVideoStudio(user) && !canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const body = (await req.json()) as DirectorRequestBody;

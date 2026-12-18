@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
+import { canAccessBrandTools, canAccessVideoStudio } from "@/lib/rbac";
 import {
   ASPECT_DIMENSIONS,
   MOTION_FONT_PRESETS,
@@ -368,8 +369,11 @@ async function cleanupExpiredRenders() {
 }
 
 export async function GET(req: NextRequest) {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessVideoStudio(user) && !canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const jobId = req.nextUrl.searchParams.get("jobId");
 
@@ -409,8 +413,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessVideoStudio(user) && !canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const env = checkLocalAvailability();
   if (!env.available || !env.hyperframesBin || !env.gsapPath || !env.ffmpegPath || !env.ffprobePath || !env.browserPath) {

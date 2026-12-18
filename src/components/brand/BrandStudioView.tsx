@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { Locale } from "@/lib/settings";
+import { getPublicAppOrigin } from "@/lib/public-url";
 import { analyzeBrandWithFallback } from "@/lib/brand/analyzer";
 import {
   buildBrandPalette,
@@ -522,7 +523,7 @@ export function BrandStudioView({
         throw new Error(json.error || "Failed to create share link");
       }
       if (json.id) setSavedKitId(json.id);
-      const fullUrl = `${window.location.origin}${json.url}`;
+      const fullUrl = `${getPublicAppOrigin()}${json.url}`;
       setShareUrl(fullUrl);
       await navigator.clipboard?.writeText(fullUrl).catch(() => undefined);
       setCopiedLink(true);
@@ -554,7 +555,7 @@ export function BrandStudioView({
       };
       if (res.ok && json.id) {
         setSavedKitId(json.id);
-        if (json.url) setShareUrl(`${window.location.origin}${json.url}`);
+        if (json.url) setShareUrl(`${getPublicAppOrigin()}${json.url}`);
         void fetchRecentKits();
       } else {
         setErrorMsg(
@@ -597,7 +598,7 @@ export function BrandStudioView({
       setStudioName(json.project.studioName);
       setProject(json.project);
       setSavedKitId(id);
-      setShareUrl(`${window.location.origin}/brand/${id}`);
+      setShareUrl(`${getPublicAppOrigin()}/brand/${id}`);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not load saved kit"

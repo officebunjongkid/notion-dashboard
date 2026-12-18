@@ -8,7 +8,11 @@ import {
   updateDepartmentItem,
 } from "@/lib/phase2-store";
 import { createProjectMargin, createSalesDeal } from "@/lib/phase5-store";
-import { canAccessDepartmentZone } from "@/lib/rbac";
+import {
+  canAccessCrm,
+  canAccessDepartmentZone,
+  canAccessMargins,
+} from "@/lib/rbac";
 import type { WorkspaceDepartment, WorkspaceModule } from "@/types/phase2";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +87,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     // Special 1-click conversion: AE Brief -> CRM Deal + Project Margin
     if (targetKey === "crm_deal_margin") {
+      if (!canAccessCrm(user) || !canAccessMargins(user)) {
+        return NextResponse.json(
+          { error: "Forbidden: ไม่มีสิทธิ์เปิด CRM Deal หรือ Project Margin" },
+          { status: 403 }
+        );
+      }
       const p = existing.payload ?? {};
       if (p.convertedDealId) {
         return NextResponse.json(

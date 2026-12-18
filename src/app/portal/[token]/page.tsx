@@ -20,25 +20,20 @@ export const dynamic = "force-dynamic";
 async function listSiblingApprovals(
   seed: PublicClientApprovalView
 ): Promise<PublicClientApprovalView[]> {
-  if (!isSupabaseAdminConfigured()) {
+  if (!isSupabaseAdminConfigured() || !seed.projectTitle.trim()) {
     return [seed];
   }
   try {
     const admin = createSupabaseAdminClient();
-    let query = admin
+    const { data, error } = await admin
       .from("client_approvals")
       .select(
         "token, project_title, client_name, title, round_number, deliverable_url, preview_note, status, client_comment, client_reviewer_name, created_by_name, responded_at, created_at"
       )
       .eq("client_name", seed.clientName)
+      .eq("project_title", seed.projectTitle)
       .order("created_at", { ascending: false })
       .limit(20);
-
-    if (seed.projectTitle) {
-      query = query.eq("project_title", seed.projectTitle);
-    }
-
-    const { data, error } = await query;
     if (error || !data || data.length === 0) return [seed];
 
     return data.map((row) => {
@@ -81,7 +76,7 @@ export default async function ClientProjectPortalPage({
   const matchedProject = dashboard?.projects.find((p) => {
     const pt = p.title.trim().toLowerCase();
     const st = seed.projectTitle.trim().toLowerCase();
-    return Boolean(pt && st && (pt.includes(st) || st.includes(pt)));
+    return Boolean(pt && st && pt === st);
   });
 
   return (

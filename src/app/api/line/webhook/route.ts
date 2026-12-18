@@ -71,6 +71,11 @@ export async function POST(request: NextRequest) {
 
         const notionCmd = parseLineNotionCommand(event.message.text);
         if (notionCmd) {
+          const allowedGroupId = process.env.LINE_GROUP_ID?.trim();
+          if (allowedGroupId && targetId !== allowedGroupId) {
+            // Prevent leaking internal Notion workspace data to external chats/groups
+            continue;
+          }
           try {
             const todayIso = toBangkokDateIso(new Date().toISOString());
             const data =

@@ -26,6 +26,7 @@ import { ClientApprovalsPanel } from "@/components/approvals/ClientApprovalsPane
 import { SalesPipelinePanel } from "@/components/crm/SalesPipelinePanel";
 import { ProjectMarginPanel } from "@/components/margins/ProjectMarginPanel";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
+import { getPublicAppOrigin } from "@/lib/public-url";
 import {
   WORKSPACE_DEPARTMENT_META,
   getModulesForDepartment,
@@ -152,7 +153,7 @@ export function DepartmentWorkspaceView({
   );
 
   async function handleCopyClientBriefLink(key: string, path: string) {
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const origin = getPublicAppOrigin();
     const url = `${origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -457,7 +458,7 @@ export function DepartmentWorkspaceView({
       if (!res.ok || !json.approval) {
         throw new Error(json.error || "สร้างลิงก์ลูกค้าตรวจงานไม่สำเร็จ");
       }
-      const url = `${window.location.origin}/review/${json.approval.token}`;
+      const url = `${getPublicAppOrigin()}/review/${json.approval.token}`;
       try {
         await navigator.clipboard.writeText(url);
       } catch {

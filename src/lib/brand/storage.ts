@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { list, put } from "@vercel/blob";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -37,7 +38,7 @@ export function buildBrandKitId(brandName: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 32);
-  const rand = Math.random().toString(36).slice(2, 8);
+  const rand = crypto.randomBytes(8).toString("hex");
   return `${slug || "brand"}-${rand}`;
 }
 

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,55 @@ function extFromMime(mime: string): string {
   }
 }
 
+function hasValidImageMagicBytes(buf: Uint8Array, mime: string): boolean {
+  if (buf.length < 12) return false;
+  if (mime === "image/jpeg") {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === "image/png") {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47
+    );
+  }
+  if (mime === "image/gif") {
+    return (
+      buf[0] === 0x47 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x38
+    );
+  }
+  if (mime === "image/webp") {
+    return (
+      buf[0] === 0x52 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x46 &&
+      buf[8] === 0x57 &&
+      buf[9] === 0x45 &&
+      buf[10] === 0x42 &&
+      buf[11] === 0x50
+    );
+  }
+  return false;
+}
+
 export async function POST(request: NextRequest) {
+  const rl = checkRateLimit(
+    `brief-upload:${getClientIp(request)}`,
+    20,
+    10 * 60 * 1000
+  );
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "อัปโหลดถี่เกินไป กรุณารอสักครู่แล้วลองใหม่" },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
     return NextResponse.json(
       { error: "ระบบอัปโหลดรูปยังไม่พร้อมใช้งาน (ยังไม่ได้ตั้งค่า Blob Storage)" },
@@ -52,9 +101,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!hasValidImageMagicBytes(bytes, file.type)) {
+      return NextResponse.json(
+        { error: "ไฟล์ไม่ถูกต้อง (ไม่ใช่ไฟล์รูปภาพ JPG, PNG, WEBP หรือ GIF จริง)" },
+        { status: 400 }
+      );
+    }
+
     const ext = extFromMime(file.type);
     const key = `client-briefs/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-    const blob = await put(key, file, {
+    const blob = await put(key, Buffer.from(bytes), {
       access: "public",
       contentType: file.type,
     });

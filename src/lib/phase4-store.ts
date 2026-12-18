@@ -395,13 +395,13 @@ export async function updateTeamProfile(
       updated_at: new Date().toISOString(),
     };
     if (input.fullName !== undefined) patch.full_name = input.fullName.trim();
-    if (input.notionName !== undefined) {
-      patch.notion_name = input.notionName?.trim() || null;
-    }
     if (input.avatarUrl !== undefined) {
       patch.avatar_url = input.avatarUrl?.trim() || null;
     }
     if (canEditAny) {
+      if (input.notionName !== undefined) {
+        patch.notion_name = input.notionName?.trim() || null;
+      }
       if (input.role !== undefined) patch.role = input.role;
       if (input.department !== undefined) patch.department = input.department;
       if (input.allowedSections !== undefined) {
@@ -438,13 +438,13 @@ export async function updateTeamProfile(
   const prev = store.memberOverrides[memberId] ?? {};
   const next = { ...prev };
   if (input.fullName !== undefined) next.fullName = input.fullName.trim();
-  if (input.notionName !== undefined) {
-    next.notionName = input.notionName?.trim() || null;
-  }
   if (input.avatarUrl !== undefined) {
     next.avatarUrl = input.avatarUrl?.trim() || null;
   }
   if (canEditAny) {
+    if (input.notionName !== undefined) {
+      next.notionName = input.notionName?.trim() || null;
+    }
     if (input.role !== undefined) next.role = input.role;
     if (input.department !== undefined) next.department = input.department;
     if (input.allowedSections !== undefined) {

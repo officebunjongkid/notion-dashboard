@@ -546,7 +546,7 @@ export function StaffPerformanceView({
   return (
     <div className="space-y-5">
       {/* Header & Period Controls */}
-      <div className="bjk-glass rounded-3xl p-4 sm:p-5">
+      <div className="bento-card rounded-3xl p-4 sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3">
             {selectedEmployee && data?.canCompareAll && (
@@ -699,7 +699,7 @@ export function StaffPerformanceView({
       )}
 
       {loading && !data && (
-        <div className="bjk-glass rounded-3xl p-10 text-center text-sm opacity-70">
+        <div className="bento-card rounded-3xl p-10 text-center text-sm opacity-70">
           กำลังคำนวณคะแนนและรวบรวมหลักฐาน...
         </div>
       )}
@@ -711,7 +711,7 @@ export function StaffPerformanceView({
         <>
           {/* Summary KPI Cards */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="bjk-glass rounded-2xl p-4">
+            <div className="bento-card rounded-2xl p-4">
               <div className="flex items-center justify-between text-xs opacity-70">
                 <span>คะแนนเฉลี่ยทีม ({data.periodLabel})</span>
                 <BarChart3 className="h-4 w-4" style={{ color: accentColor }} />
@@ -725,7 +725,7 @@ export function StaffPerformanceView({
               </div>
             </div>
 
-            <div className="bjk-glass rounded-2xl p-4">
+            <div className="bento-card rounded-2xl p-4">
               <div className="flex items-center justify-between text-xs opacity-70">
                 <span>Top Performer</span>
                 <Award className="h-4 w-4 text-emerald-500" />
@@ -738,7 +738,7 @@ export function StaffPerformanceView({
               </div>
             </div>
 
-            <div className="bjk-glass rounded-2xl p-4">
+            <div className="bento-card rounded-2xl p-4">
               <div className="flex items-center justify-between text-xs opacity-70">
                 <span>Weighted Output รวม</span>
                 <CheckCircle2 className="h-4 w-4 text-sky-500" />
@@ -752,7 +752,7 @@ export function StaffPerformanceView({
               </div>
             </div>
 
-            <div className="bjk-glass rounded-2xl p-4">
+            <div className="bento-card rounded-2xl p-4">
               <div className="flex items-center justify-between text-xs opacity-70">
                 <span>ต้อง Coaching (&lt; 70)</span>
                 <Users className="h-4 w-4 text-rose-500" />
@@ -769,7 +769,7 @@ export function StaffPerformanceView({
 
           {/* Comparison Bar Chart */}
           {comparisonChartData.length > 0 && (
-            <div className="bjk-glass rounded-3xl p-4 sm:p-5">
+            <div className="bento-card rounded-3xl p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold">
@@ -815,7 +815,7 @@ export function StaffPerformanceView({
           )}
 
           {/* Team Comparison Table */}
-          <div className="bjk-glass overflow-hidden rounded-3xl">
+          <div className="bento-card overflow-hidden rounded-3xl">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[820px] text-left text-xs">
                 <thead className="border-b border-black/10 bg-black/[0.03] dark:border-white/10 dark:bg-white/[0.03]">
@@ -949,7 +949,7 @@ export function StaffPerformanceView({
         <>
           {/* Employee Score Banner */}
           <div
-            className={`bjk-glass rounded-3xl border p-5 ${
+            className={`bento-card rounded-3xl border p-5 ${
               GRADE_STYLE[selectedEmployee.grade].ring
             }`}
           >
@@ -1114,7 +1114,7 @@ export function StaffPerformanceView({
           {/* TAB 1: 12-Month Trend Chart + Executive Private HR Note */}
           {detailTab === "overview" && (
             <div className="space-y-4">
-              <div className="bjk-glass rounded-3xl p-4 sm:p-5">
+              <div className="bento-card rounded-3xl p-4 sm:p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4" style={{ color: accentColor }} />
@@ -1177,7 +1177,7 @@ export function StaffPerformanceView({
               {data.canCompareAll && (
                 <form
                   onSubmit={handleSaveHrNote}
-                  className="bjk-glass rounded-3xl border border-amber-500/25 p-4 sm:p-5"
+                  className="bento-card rounded-3xl border border-amber-500/25 p-4 sm:p-5"
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1264,7 +1264,7 @@ export function StaffPerformanceView({
 
           {/* TAB 2: Evidence Log (Grouped / Table / Cards + Search + Pagination) */}
           {detailTab === "evidence" && (
-            <div className="bjk-glass rounded-3xl p-4 sm:p-5">
+            <div className="bento-card rounded-3xl p-4 sm:p-5">
               {/* Toolbar: Search + View Switcher */}
               <div className="mb-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -1689,7 +1689,7 @@ export function StaffPerformanceView({
       {/* ==================================================================== */}
       {ratingModalOpen && data && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="bjk-glass w-full max-w-lg rounded-3xl border border-white/15 bg-white p-5 shadow-2xl dark:bg-zinc-950">
+          <div className="bento-card w-full max-w-lg rounded-3xl border border-white/15 bg-white p-5 shadow-2xl dark:bg-zinc-950">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold">

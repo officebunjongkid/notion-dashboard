@@ -2,6 +2,7 @@ import { gunzipSync } from "node:zlib";
 import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { classifyAssetCategory } from "@/lib/motion/types";
+import { canAccessBrandTools, canAccessVideoStudio } from "@/lib/rbac";
 
 const HAKSA_FOLDER_ID = "1AdhEMSLWTYAVUhzIhGgEH0KXVmgbWm2J";
 
@@ -230,8 +231,11 @@ async function listPublicFolderViaEmbed(
 }
 
 export async function POST(req: NextRequest) {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessVideoStudio(user) && !canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const body = (await req.json()) as { url?: string };

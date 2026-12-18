@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { listRecentBrandKits, saveBrandKit } from "@/lib/brand/storage";
 import type { BrandProject } from "@/lib/brand/types";
+import { canAccessBrandTools } from "@/lib/rbac";
 
 const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
@@ -14,8 +15,11 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const rawText = await req.text();

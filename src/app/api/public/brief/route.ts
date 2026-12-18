@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { BRIEF_TEMPLATES, isBriefType } from "@/lib/brief-templates";
 import { toBangkokDateIso } from "@/lib/date";
 import { pushLineSubmission } from "@/lib/line";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
@@ -39,9 +40,32 @@ function formatAnswersSummary(
   return lines.join("\n").slice(0, 12000);
 }
 
+const MAX_BRIEF_PAYLOAD_BYTES = 80 * 1024;
+
 export async function POST(request: NextRequest) {
+  const rl = checkRateLimit(
+    `brief-submit:${getClientIp(request)}`,
+    6,
+    10 * 60 * 1000
+  );
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "ส่งบรีฟถี่เกินไป กรุณารอสักครู่แล้วลองใหม่" },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   try {
-    const body = (await request.json()) as {
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_BRIEF_PAYLOAD_BYTES) {
+      return NextResponse.json(
+        { error: "ข้อมูลบรีฟมีขนาดใหญ่เกินกำหนด" },
+        { status: 413 }
+      );
+    }
+
+    const body = JSON.parse(rawText || "{}") as {
+      website?: string;
       briefType?: string;
       clientName?: string;
       projectTitle?: string;
@@ -54,6 +78,11 @@ export async function POST(request: NextRequest) {
       attachments?: Array<{ name?: string; url?: string }>;
       answers?: Record<string, unknown>;
     };
+
+    // Honeypot: silently accept bot submissions without writing DB or pushing LINE
+    if (typeof body.website === "string" && body.website.trim().length > 0) {
+      return NextResponse.json({ ok: true }, { status: 201 });
+    }
 
     const briefType = isBriefType(body.briefType) ? body.briefType : null;
     const tpl = briefType ? BRIEF_TEMPLATES[briefType] : null;

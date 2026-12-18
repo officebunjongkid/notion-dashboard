@@ -117,7 +117,7 @@ export function QuickRateModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="bjk-glass w-full max-w-md rounded-3xl border border-white/15 bg-white p-5 shadow-2xl dark:bg-zinc-950">
+      <div className="bento-card w-full max-w-md rounded-3xl border border-white/15 bg-white p-5 shadow-2xl dark:bg-zinc-950">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-sm font-bold">ให้คะแนนตรวจงานด่วน (2 คลิก)</h3>
