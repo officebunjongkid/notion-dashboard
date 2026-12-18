@@ -456,34 +456,83 @@ h3 {
   will-change: transform;
 }
 
-/* Crisp press feedback across interactive controls (uses individual scale/translate so it never breaks -translate-y-1/2) */
+/* Tactile spring hover & press micro-animations across interactive controls
+   (uses individual scale/translate properties so it never conflicts with Tailwind -translate-y-1/2) */
 button:not(:disabled),
-a[role="button"] {
-  transition-property: scale, translate, background-color, border-color, color, box-shadow, opacity;
-  transition-duration: 160ms;
-  transition-timing-function: var(--m-ease);
+a[role="button"],
+a[class*="rounded-"] {
+  transition:
+    scale 240ms var(--m-spring),
+    translate 240ms var(--m-spring),
+    background-color 180ms var(--m-ease),
+    border-color 180ms var(--m-ease),
+    color 180ms var(--m-ease),
+    box-shadow 200ms var(--m-ease),
+    opacity 180ms var(--m-ease);
 }
 
-button:not(:disabled):active {
-  scale: 0.975;
+button:not(:disabled) > svg,
+a[role="button"] > svg,
+a[class*="rounded-"] > svg {
+  transition:
+    scale 260ms var(--m-spring),
+    translate 260ms var(--m-spring),
+    color 160ms var(--m-ease);
 }
 
-/* Subtle hover lift for interactive cards & subcards (fine pointer only) */
+button:not(:disabled):active,
+a[role="button"]:active,
+a[class*="rounded-"]:active {
+  scale: 0.96;
+  translate: 0 0.5px;
+  transition-duration: 85ms;
+}
+
+button:not(:disabled):active > svg,
+a[role="button"]:active > svg,
+a[class*="rounded-"]:active > svg {
+  scale: 0.9;
+  transition-duration: 85ms;
+}
+
+/* Hover lift & icon micro-pop (fine pointer only) */
 @media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):not(.bjk-nav-btn):hover,
+  a[role="button"]:hover,
+  a[class*="rounded-"]:hover {
+    translate: 0 -1.5px;
+  }
+
+  button:not(:disabled):hover > svg,
+  a[role="button"]:hover > svg,
+  a[class*="rounded-"]:hover > svg {
+    scale: 1.09;
+  }
+
+  /* Sidebar navigation items: smooth horizontal glide on hover */
+  button.bjk-nav-btn:not(:disabled):hover {
+    translate: 3px 0;
+  }
+
+  button.bjk-nav-btn-icon:not(:disabled):hover {
+    translate: 0 -1.5px;
+    scale: 1.05;
+  }
+
   button.bento-card:not(:disabled):hover,
   a.bento-card:hover {
     translate: 0 -2px;
-    box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.16);
+    box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.16);
   }
 
   .dark button.bento-card:not(:disabled):hover,
   .dark a.bento-card:hover {
-    box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.48);
+    box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.52);
   }
 
   button.bento-subcard:not(:disabled):hover,
   a.bento-subcard:hover {
-    translate: 0 -1px;
+    translate: 0 -1.5px;
   }
 }
 
@@ -505,13 +554,25 @@ button:not(:disabled):active {
 
   .bjk-sidebar-indicator,
   button,
+  button > svg,
+  a[role="button"],
+  a[role="button"] > svg,
+  a[class*="rounded-"],
+  a[class*="rounded-"] > svg,
   .bento-card,
   .bento-subcard,
   .bento-input {
     transition-duration: 0.01ms !important;
   }
 
+  button:not(:disabled):hover,
   button:not(:disabled):active,
+  button:not(:disabled):hover > svg,
+  button:not(:disabled):active > svg,
+  a[role="button"]:hover,
+  a[role="button"]:active,
+  a[class*="rounded-"]:hover,
+  a[class*="rounded-"]:active,
   button.bento-card:hover,
   a.bento-card:hover,
   button.bento-subcard:hover,

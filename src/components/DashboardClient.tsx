@@ -693,10 +693,10 @@ export function DashboardClient({
                             onClick={() => setActiveTab(item.id)}
                             title={item.label}
                             aria-label={item.label}
-                            className={`group relative flex shrink-0 items-center rounded-xl transition-colors duration-150 ${
+                            className={`group relative flex shrink-0 items-center rounded-xl ${
                               sidebarCollapsed
-                                ? "h-10 w-10 justify-center"
-                                : "h-10 w-full gap-3 px-3.5 text-left text-xs"
+                                ? "bjk-nav-btn-icon h-10 w-10 justify-center"
+                                : "bjk-nav-btn h-10 w-full gap-3 px-3.5 text-left text-xs"
                             } ${
                               isActive
                                 ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
@@ -704,10 +704,9 @@ export function DashboardClient({
                             }`}
                           >
                             <Icon
+                              key={isActive ? `${item.id}-active` : item.id}
                               className={`h-[17px] w-[17px] shrink-0 ${
-                                isActive
-                                  ? ""
-                                  : "transition-transform duration-150 group-hover:scale-105"
+                                isActive ? "bjk-icon-pop" : ""
                               }`}
                             />
                             {!sidebarCollapsed && (
@@ -735,17 +734,22 @@ export function DashboardClient({
             onClick={() => setActiveTab("submit")}
             title={dict.nav.submit}
             aria-label={dict.nav.submit}
-            className={`flex items-center rounded-xl transition-colors duration-150 ${
+            className={`flex items-center rounded-xl ${
               sidebarCollapsed
-                ? "h-10 w-10 justify-center"
-                : "h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
+                ? "bjk-nav-btn-icon h-10 w-10 justify-center"
+                : "bjk-nav-btn h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
             } ${
               activeTab === "submit"
                 ? "font-semibold text-slate-900 dark:text-white"
                 : "text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-[#C8CCD4] dark:hover:bg-white/[0.08] dark:hover:text-white"
             }`}
           >
-            <Send className="h-[17px] w-[17px] shrink-0" />
+            <Send
+              key={activeTab === "submit" ? "submit-active" : "submit"}
+              className={`h-[17px] w-[17px] shrink-0 ${
+                activeTab === "submit" ? "bjk-icon-pop" : ""
+              }`}
+            />
             {!sidebarCollapsed && <span className="truncate">{dict.nav.submit}</span>}
           </button>
         </div>
