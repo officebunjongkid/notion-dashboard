@@ -741,7 +741,7 @@ export function DashboardClient({
                 : "h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
             } ${
               activeTab === "submit"
-                ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                ? "font-semibold text-slate-900 dark:text-white"
                 : "text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-[#C8CCD4] dark:hover:bg-white/[0.08] dark:hover:text-white"
             }`}
           >
