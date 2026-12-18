@@ -20,6 +20,7 @@ import {
   QuickRateModal,
   type QuickRatePreset,
 } from "@/components/performance/QuickRateModal";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getPublicAppOrigin } from "@/lib/public-url";
 import type { ProjectItem } from "@/types/dashboard";
 import type {
@@ -58,6 +59,7 @@ export function ClientApprovalsPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ClientApprovalRecord | null>(null);
   const [nextRoundItem, setNextRoundItem] = useState<ClientApprovalRecord | null>(null);
   const [nextRoundUrl, setNextRoundUrl] = useState("");
   const [nextRoundNote, setNextRoundNote] = useState("");
@@ -203,8 +205,7 @@ export function ClientApprovalsPanel({
     }
   }
 
-  async function handleDelete(item: ClientApprovalRecord) {
-    if (!window.confirm(`ลบลิงก์ตรวจงาน "${item.title}" ?`)) return;
+  async function executeDelete(item: ClientApprovalRecord) {
     setBusyId(item.id);
     setError(null);
     try {
@@ -218,6 +219,7 @@ export function ClientApprovalsPanel({
       setError(err instanceof Error ? err.message : "ลบลิงก์ตรวจงานไม่สำเร็จ");
     } finally {
       setBusyId(null);
+      setPendingDelete(null);
     }
   }
 
@@ -388,6 +390,20 @@ export function ClientApprovalsPanel({
       )}
 
       {/* Approvals List */}
+      {loading && approvals.length === 0 ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {[0, 1].map((n) => (
+            <div
+              key={n}
+              className="h-44 animate-pulse rounded-[22px] bento-card p-5 space-y-3"
+            >
+              <div className="h-4 w-28 rounded-full bg-slate-500/15" />
+              <div className="h-5 w-3/4 rounded-lg bg-slate-500/15" />
+              <div className="h-3 w-1/2 rounded-lg bg-slate-500/10" />
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid gap-3 md:grid-cols-2">
         {approvals.map((item) => {
           const meta = APPROVAL_STATUS_META[item.status];
@@ -443,7 +459,7 @@ export function ClientApprovalsPanel({
 
                 <button
                   type="button"
-                  onClick={() => void handleDelete(item)}
+                  onClick={() => setPendingDelete(item)}
                   className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500"
                   title="ลบลิงก์"
                 >
@@ -606,6 +622,24 @@ export function ClientApprovalsPanel({
           );
         })}
       </div>
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="ลบลิงก์ตรวจงานนี้?"
+        description={
+          pendingDelete
+            ? `ต้องการลบลิงก์ตรวจงาน "${pendingDelete.title}" หรือไม่? ลิงก์เดิมที่ส่งให้ลูกค้าจะใช้งานไม่ได้อีก`
+            : undefined
+        }
+        confirmLabel="ลบลิงก์"
+        danger
+        loading={pendingDelete !== null && busyId === pendingDelete.id}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void executeDelete(pendingDelete);
+        }}
+      />
 
       <QuickRateModal
         preset={ratePreset}

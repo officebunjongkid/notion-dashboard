@@ -1255,7 +1255,7 @@ export function ExecutiveDashboardView({
               </div>
 
               {/* Invoices Table */}
-              <div className="overflow-x-auto rounded-[24px] bento-card p-5 space-y-3">
+              <div className="rounded-[24px] bento-card p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
                     รายการใบแจ้งหนี้ / ใบวางบิล ({filteredInvoices.length})
@@ -1286,6 +1286,7 @@ export function ExecutiveDashboardView({
                   </div>
                 </div>
 
+                <div className="overflow-x-auto -mx-5 px-5">
                 <table className="w-full min-w-[680px] text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200/70 text-[11px] text-slate-500 dark:border-white/10 dark:text-[#8E929B]">
@@ -1345,10 +1346,11 @@ export function ExecutiveDashboardView({
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
 
               {(activeFinance.expenses?.length ?? 0) > 0 && (
-                <div className="overflow-x-auto rounded-[24px] bento-card p-5 space-y-3">
+                <div className="rounded-[24px] bento-card p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
                       รายการค่าใช้จ่ายที่ซิงก์แล้ว ({activeFinance.expenses?.length ?? 0})
@@ -1357,6 +1359,7 @@ export function ExecutiveDashboardView({
                       Actual Expense
                     </span>
                   </div>
+                  <div className="overflow-x-auto -mx-5 px-5">
                   <table className="w-full min-w-[640px] text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200/70 text-[11px] text-slate-500 dark:border-white/10 dark:text-[#8E929B]">
@@ -1392,6 +1395,7 @@ export function ExecutiveDashboardView({
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </div>
@@ -1718,10 +1722,11 @@ export function ExecutiveDashboardView({
               </div>
 
               {/* Detailed Individual Table with Load Health */}
-              <div className="overflow-x-auto rounded-[24px] bento-card p-5">
+              <div className="rounded-[24px] bento-card p-5">
                 <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
                   ตารางสถิติรายคนละเอียด & สัญญาณโหลดงาน
                 </h3>
+                <div className="overflow-x-auto -mx-5 px-5">
                 <table className="w-full min-w-[760px] text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200/70 text-[11px] text-slate-500 dark:border-white/10 dark:text-[#8E929B]">
@@ -1797,6 +1802,7 @@ export function ExecutiveDashboardView({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}

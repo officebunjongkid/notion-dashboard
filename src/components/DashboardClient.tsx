@@ -394,52 +394,59 @@ export function DashboardClient({
   const canUseVideoStudio = canAccessVideoStudio(currentUser);
   const canUseExecutive = canViewExecutiveStats(currentUser);
 
-  const navItems: Array<{ id: NavTab; label: string; icon: typeof Home }> =
-    useMemo(
-      () => [
-        { id: "my_overview", label: dict.nav.my_overview, icon: User },
-        { id: "overview", label: dict.nav.overview, icon: Home },
-        ...(canUseExecutive
-          ? [
-              {
-                id: "executive" as NavTab,
-                label: dict.nav.executive,
-                icon: ShieldCheck,
-              },
-            ]
-          : []),
-        { id: "performance", label: dict.nav.performance, icon: Award },
-        { id: "workspace", label: dict.nav.workspace, icon: Briefcase },
-        { id: "hub", label: dict.nav.hub, icon: BookOpen },
-        ...(canUseSlides
-          ? [
-              {
-                id: "slides" as NavTab,
-                label: dict.nav.slides,
-                icon: Presentation,
-              },
-            ]
-          : []),
-        ...(canAccessStudios
-          ? [
-              { id: "brand" as NavTab, label: dict.nav.brand, icon: Palette },
-              { id: "motion" as NavTab, label: dict.nav.motion, icon: Film },
-            ]
-          : []),
-        ...(canUseVideoStudio
-          ? [
-              {
-                id: "video" as NavTab,
-                label: dict.nav.video,
-                icon: Clapperboard,
-              },
-            ]
-          : []),
-        { id: "submit", label: dict.nav.submit, icon: Send },
-        { id: "settings", label: dict.nav.settings, icon: Settings },
-      ],
-      [canAccessStudios, canUseExecutive, canUseSlides, canUseVideoStudio, dict]
-    );
+  const navItems: Array<{
+    id: NavTab;
+    label: string;
+    icon: typeof Home;
+    group: "daily" | "ops" | "studio" | "system";
+  }> = useMemo(
+    () => [
+      { id: "my_overview", label: dict.nav.my_overview, icon: User, group: "daily" },
+      { id: "submit", label: dict.nav.submit, icon: Send, group: "daily" },
+      { id: "workspace", label: dict.nav.workspace, icon: Briefcase, group: "daily" },
+      { id: "overview", label: dict.nav.overview, icon: Home, group: "ops" },
+      ...(canUseExecutive
+        ? [
+            {
+              id: "executive" as NavTab,
+              label: dict.nav.executive,
+              icon: ShieldCheck,
+              group: "ops" as const,
+            },
+          ]
+        : []),
+      { id: "performance", label: dict.nav.performance, icon: Award, group: "ops" },
+      { id: "hub", label: dict.nav.hub, icon: BookOpen, group: "ops" },
+      ...(canUseSlides
+        ? [
+            {
+              id: "slides" as NavTab,
+              label: dict.nav.slides,
+              icon: Presentation,
+              group: "studio" as const,
+            },
+          ]
+        : []),
+      ...(canAccessStudios
+        ? [
+            { id: "brand" as NavTab, label: dict.nav.brand, icon: Palette, group: "studio" as const },
+            { id: "motion" as NavTab, label: dict.nav.motion, icon: Film, group: "studio" as const },
+          ]
+        : []),
+      ...(canUseVideoStudio
+        ? [
+            {
+              id: "video" as NavTab,
+              label: dict.nav.video,
+              icon: Clapperboard,
+              group: "studio" as const,
+            },
+          ]
+        : []),
+      { id: "settings", label: dict.nav.settings, icon: Settings, group: "system" },
+    ],
+    [canAccessStudios, canUseExecutive, canUseSlides, canUseVideoStudio, dict]
+  );
 
   const departmentOptions = useMemo(() => {
     const set = new Set<string>();
@@ -636,68 +643,78 @@ export function DashboardClient({
         {/* Main Pill Navigation with Liquid-Spring Sliding Indicator */}
         {(() => {
           const mainNavItems = navItems.filter((item) => item.id !== "settings");
-          const activeMainIndex = mainNavItems.findIndex((item) =>
-            item.id === "overview" ? isOverviewGroup : activeTab === item.id
-          );
+          const groups: Array<{
+            key: "daily" | "ops" | "studio";
+            label: string;
+          }> = [
+            { key: "daily", label: settings.locale === "th" ? "งานประจำวัน" : "Daily" },
+            { key: "ops", label: settings.locale === "th" ? "บริษัท & บริหาร" : "Company" },
+            { key: "studio", label: "Creative Studio" },
+          ];
           return (
             <nav
-              className={`mt-11 mb-4 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
+              className={`mt-8 mb-4 flex w-full flex-1 flex-col overflow-y-auto overflow-x-visible ${
                 sidebarCollapsed ? "items-center" : "pr-0.5"
               }`}
               aria-label="Main"
             >
               <div
-                className={`relative flex w-full flex-col gap-2.5 ${
+                className={`flex w-full flex-col gap-4 ${
                   sidebarCollapsed ? "items-center" : ""
                 }`}
               >
-                {activeMainIndex >= 0 && (
-                  <div
-                    aria-hidden="true"
-                    className={`bjk-sidebar-indicator pointer-events-none absolute top-0 z-0 h-10 rounded-full bg-[#111316] shadow-md dark:bg-white ${
-                      sidebarCollapsed
-                        ? "left-1/2 w-10 -ml-5"
-                        : "left-0 w-full"
-                    }`}
-                    style={{
-                      transform: `translateY(calc(${activeMainIndex} * 3.125rem))`,
-                    }}
-                  />
-                )}
-
-                {mainNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive =
-                    item.id === "overview"
-                      ? isOverviewGroup
-                      : activeTab === item.id;
+                {groups.map((grp) => {
+                  const items = mainNavItems.filter((i) => i.group === grp.key);
+                  if (items.length === 0) return null;
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      title={item.label}
-                      aria-label={item.label}
-                      className={`group relative z-10 flex shrink-0 items-center rounded-full transition-colors duration-200 ${
-                        sidebarCollapsed
-                          ? "h-10 w-10 justify-center"
-                          : "h-10 w-full gap-3 px-4 text-left text-xs"
-                      } ${
-                        isActive
-                          ? "font-semibold text-white dark:text-[#111316]"
-                          : "font-medium bg-slate-900/[0.025] text-slate-600 hover:bg-slate-900/[0.07] hover:text-slate-900 dark:bg-white/[0.035] dark:text-[#C8CCD4] dark:hover:bg-white/[0.1] dark:hover:text-white"
+                    <div
+                      key={grp.key}
+                      className={`flex w-full flex-col gap-1.5 ${
+                        sidebarCollapsed ? "items-center" : ""
                       }`}
                     >
-                      <Icon
-                        key={isActive ? `${item.id}-active` : item.id}
-                        className={`h-[17px] w-[17px] shrink-0 ${
-                          isActive ? "bjk-icon-pop" : "transition-transform duration-200 group-hover:scale-110"
-                        }`}
-                      />
                       {!sidebarCollapsed && (
-                        <span className="truncate">{item.label}</span>
+                        <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#6B707B]">
+                          {grp.label}
+                        </p>
                       )}
-                    </button>
+                      {items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive =
+                          item.id === "overview"
+                            ? isOverviewGroup
+                            : activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setActiveTab(item.id)}
+                            title={item.label}
+                            aria-label={item.label}
+                            className={`group relative flex shrink-0 items-center rounded-xl transition-colors duration-150 ${
+                              sidebarCollapsed
+                                ? "h-10 w-10 justify-center"
+                                : "h-10 w-full gap-3 px-3.5 text-left text-xs"
+                            } ${
+                              isActive
+                                ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                                : "font-medium text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-[#C8CCD4] dark:hover:bg-white/[0.08] dark:hover:text-white"
+                            }`}
+                          >
+                            <Icon
+                              className={`h-[17px] w-[17px] shrink-0 ${
+                                isActive
+                                  ? ""
+                                  : "transition-transform duration-150 group-hover:scale-105"
+                              }`}
+                            />
+                            {!sidebarCollapsed && (
+                              <span className="truncate">{item.label}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   );
                 })}
               </div>
@@ -777,9 +794,9 @@ export function DashboardClient({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="flex h-9 w-9 items-center justify-center rounded-xl bento-card text-slate-700 transition hover:text-slate-900 md:hidden dark:text-[#F5F6F8] dark:hover:text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-xl bento-card text-slate-700 transition hover:text-slate-900 md:hidden dark:text-[#F5F6F8] dark:hover:text-white"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-5 w-5" />
             </button>
             <h1 className="text-xl font-medium tracking-[-0.02em] text-slate-900 dark:text-[#F5F6F8] sm:text-2xl">
               {activeNavTitle}
@@ -954,36 +971,54 @@ export function DashboardClient({
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
                     aria-label="Close menu"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bento-subcard text-slate-500 dark:text-[#8E929B]"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl bento-subcard text-slate-500 dark:text-[#8E929B]"
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-5 w-5" />
                   </button>
                 </div>
 
-                <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1" aria-label="Mobile Main">
-                  {navItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive =
-                      item.id === "overview"
-                        ? isOverviewGroup
-                        : activeTab === item.id;
+                <nav className="flex flex-1 flex-col gap-3 overflow-y-auto pr-1" aria-label="Mobile Main">
+                  {(
+                    [
+                      { key: "daily", label: settings.locale === "th" ? "งานประจำวัน" : "Daily" },
+                      { key: "ops", label: settings.locale === "th" ? "บริษัท & บริหาร" : "Company" },
+                      { key: "studio", label: "Creative Studio" },
+                      { key: "system", label: settings.locale === "th" ? "ระบบ" : "System" },
+                    ] as const
+                  ).map((grp) => {
+                    const items = navItems.filter((i) => i.group === grp.key);
+                    if (items.length === 0) return null;
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab(item.id);
-                          setMobileMenuOpen(false);
-                        }}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-medium transition ${
-                          isActive
-                            ? "bg-[#111316] text-white shadow-sm dark:bg-white dark:text-[#111316]"
-                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </button>
+                      <div key={grp.key} className="space-y-1">
+                        <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#6B707B]">
+                          {grp.label}
+                        </p>
+                        {items.map((item) => {
+                          const Icon = item.icon;
+                          const isActive =
+                            item.id === "overview"
+                              ? isOverviewGroup
+                              : activeTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab(item.id);
+                                setMobileMenuOpen(false);
+                              }}
+                              className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-medium transition ${
+                                isActive
+                                  ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#8E929B] dark:hover:bg-[#1A1C21] dark:hover:text-[#F5F6F8]"
+                              }`}
+                            >
+                              <Icon className="h-4 w-4 shrink-0" />
+                              <span>{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     );
                   })}
                 </nav>

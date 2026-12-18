@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { matchFlowAccountInvoicesForProject } from "@/lib/flowaccount-demo";
 import type { ProjectItem } from "@/types/dashboard";
 import type { FlowAccountInvoice } from "@/types/executive";
@@ -72,6 +73,7 @@ export function ProjectMarginPanel({
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [syncingMarginId, setSyncingMarginId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ProjectMarginRecord | null>(null);
 
   const formFlowMatch = useMemo(() => {
     if (!showForm || flowAccountInvoices.length === 0) return null;
@@ -288,12 +290,16 @@ export function ProjectMarginPanel({
     }
   }
 
-  async function handleDelete(m: ProjectMarginRecord) {
-    if (!window.confirm(`ลบรายการ "${m.projectTitle}" ?`)) return;
+  async function executeDelete(m: ProjectMarginRecord) {
     const res = await fetch(`/api/margins/${m.id}`, { method: "DELETE" });
     if (res.ok) {
       setMargins((prev) => prev.filter((x) => x.id !== m.id));
     }
+    setPendingDelete(null);
+  }
+
+  function handleDelete(m: ProjectMarginRecord) {
+    setPendingDelete(m);
   }
 
   return (
@@ -609,7 +615,24 @@ export function ProjectMarginPanel({
       )}
 
       {/* Cards Grid */}
-      {!loading && displayedMargins.length === 0 ? (
+      {loading && displayedMargins.length === 0 ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {[0, 1].map((n) => (
+            <div
+              key={n}
+              className="h-52 animate-pulse rounded-[22px] bento-card p-5 space-y-3"
+            >
+              <div className="h-4 w-32 rounded-full bg-slate-500/15" />
+              <div className="h-5 w-2/3 rounded-lg bg-slate-500/15" />
+              <div className="grid grid-cols-3 gap-2 pt-2">
+                <div className="h-14 rounded-xl bg-slate-500/10" />
+                <div className="h-14 rounded-xl bg-slate-500/10" />
+                <div className="h-14 rounded-xl bg-slate-500/10" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : !loading && displayedMargins.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2.5 rounded-[24px] bento-card border border-dashed border-slate-200/80 p-10 text-center dark:border-white/10">
           <Coins className="h-7 w-7 text-slate-400" />
           <div className="space-y-0.5">
@@ -924,6 +947,22 @@ export function ProjectMarginPanel({
         })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="ลบรายการ Margin โปรเจกต์นี้?"
+        description={
+          pendingDelete
+            ? `ต้องการลบรายการ "${pendingDelete.projectTitle}" ออกจากตารางติดตาม Margin หรือไม่?`
+            : undefined
+        }
+        confirmLabel="ลบรายการ"
+        danger
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void executeDelete(pendingDelete);
+        }}
+      />
     </div>
   );
 }

@@ -474,16 +474,6 @@ export function MyOverviewView({
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={onGoSubmit}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-white shadow-sm transition hover:opacity-90"
-            style={{ backgroundColor: accentColor }}
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span>{isTh ? "ส่งงานรายวัน" : "Daily Submit"}</span>
-          </button>
         </div>
       </div>
 
