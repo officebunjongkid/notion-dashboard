@@ -402,7 +402,6 @@ export function DashboardClient({
   }> = useMemo(
     () => [
       { id: "my_overview", label: dict.nav.my_overview, icon: User, group: "daily" },
-      { id: "submit", label: dict.nav.submit, icon: Send, group: "daily" },
       { id: "workspace", label: dict.nav.workspace, icon: Briefcase, group: "daily" },
       { id: "overview", label: dict.nav.overview, icon: Home, group: "ops" },
       ...(canUseExecutive
@@ -443,6 +442,7 @@ export function DashboardClient({
             },
           ]
         : []),
+      { id: "submit", label: dict.nav.submit, icon: Send, group: "system" },
       { id: "settings", label: dict.nav.settings, icon: Settings, group: "system" },
     ],
     [canAccessStudios, canUseExecutive, canUseSlides, canUseVideoStudio, dict]
@@ -642,7 +642,9 @@ export function DashboardClient({
 
         {/* Main Pill Navigation with Liquid-Spring Sliding Indicator */}
         {(() => {
-          const mainNavItems = navItems.filter((item) => item.id !== "settings");
+          const mainNavItems = navItems.filter(
+            (item) => item.id !== "settings" && item.id !== "submit"
+          );
           const groups: Array<{
             key: "daily" | "ops" | "studio";
             label: string;
@@ -728,6 +730,25 @@ export function DashboardClient({
             sidebarCollapsed ? "items-center" : ""
           }`}
         >
+          <button
+            type="button"
+            onClick={() => setActiveTab("submit")}
+            title={dict.nav.submit}
+            aria-label={dict.nav.submit}
+            className={`flex items-center rounded-xl transition-colors duration-150 ${
+              sidebarCollapsed
+                ? "h-10 w-10 justify-center"
+                : "h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
+            } ${
+              activeTab === "submit"
+                ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                : "bg-slate-900/[0.035] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900 dark:bg-white/[0.055] dark:text-[#C8CCD4] dark:hover:bg-white/[0.12] dark:hover:text-white"
+            }`}
+          >
+            <Send className="h-[17px] w-[17px] shrink-0" />
+            {!sidebarCollapsed && <span className="truncate">{dict.nav.submit}</span>}
+          </button>
+
           <button
             type="button"
             onClick={() => setActiveTab("settings")}
