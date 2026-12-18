@@ -691,9 +691,9 @@ export function DepartmentWorkspaceView({
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { key: "strategy", label: "01 Brand Strategy", path: "/brief/strategy", color: "#6366F1" },
-              { key: "identity", label: "02 Brand Design (CI)", path: "/brief/identity", color: "#EC4899" },
-              { key: "comm", label: "03 Communication & Mkt", path: "/brief/communication", color: "#10B981" },
+              { key: "strategy", label: "01 Brand Strategy", path: "/brief/strategy", color: "#111316" },
+              { key: "identity", label: "02 Brand Design (CI)", path: "/brief/identity", color: "#2563EB" },
+              { key: "comm", label: "03 Communication & Mkt", path: "/brief/communication", color: "#0F766E" },
               { key: "hub", label: "หน้ารวมทั้งหมด (Hub)", path: "/brief", color: "#64748B" },
             ].map((item) => (
               <div

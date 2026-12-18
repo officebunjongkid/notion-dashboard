@@ -47,7 +47,7 @@ export const BRIEF_TEMPLATES: Record<BriefType, BriefTemplate> = {
     title: "ฟอร์มรับบรีฟกลยุทธ์แบรนด์ (Brand Strategy Brief)",
     subtitle:
       "เจาะลึกรากฐานธุรกิจ, Purpose, กลุ่มเป้าหมาย, Anti-Target, คู่แข่ง, จุดยืน (Positioning), บุคลิก (Archetype) และโครงสร้างแบรนด์ (Architecture)",
-    accentHex: "#6366F1",
+    accentHex: "#111316",
     handoffDepartment: "Creative + AE",
     estimatedMinutes: "12–15 นาที",
     sections: [
@@ -395,7 +395,7 @@ export const BRIEF_TEMPLATES: Record<BriefType, BriefTemplate> = {
     title: "ฟอร์มรับบรีฟออกแบบอัตลักษณ์แบรนด์ (Brand Identity Brief)",
     subtitle:
       "ครบตั้งแต่ Brand Sliders, ทิศทางโลโก้/สี/ฟอนต์/ภาพถ่าย, แผนจดเครื่องหมายการค้า ไปจนถึงสเปกงานพิมพ์และแพ็กเกจจิ้ง",
-    accentHex: "#EC4899",
+    accentHex: "#2563EB",
     handoffDepartment: "Graphic + Creative",
     estimatedMinutes: "10–15 นาที",
     sections: [
@@ -726,7 +726,7 @@ export const BRIEF_TEMPLATES: Record<BriefType, BriefTemplate> = {
     title: "ฟอร์มรับบรีฟสื่อสารแบรนด์และการตลาด (Communication & Marketing Brief)",
     subtitle:
       "ครบทั้งประวัติการตลาดเดิม, Marketing Funnel, Single-Minded Proposition, RTB, Content Pillars, สัดส่วนงบสื่อ และการวัดผล KPI",
-    accentHex: "#10B981",
+    accentHex: "#0F766E",
     handoffDepartment: "Creative + AE",
     estimatedMinutes: "10–15 นาที",
     sections: [

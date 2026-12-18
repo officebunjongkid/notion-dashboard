@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Clock, Sparkles } from "lucide-react";
+import { ArrowRight, Clock } from "lucide-react";
 import { BRIEF_TEMPLATE_LIST } from "@/lib/brief-templates";
 
 export const metadata = {
@@ -10,68 +10,89 @@ export const metadata = {
 
 export default function ClientBriefHubPage() {
   return (
-    <main className="min-h-screen bg-[#F5F6F8] px-4 py-12 text-slate-900 dark:bg-[#0D0F12] dark:text-[#F5F6F8]">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="rounded-[28px] border border-slate-200/80 bg-white p-7 shadow-sm space-y-2 dark:border-white/10 dark:bg-[#15181E]">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/10 px-3 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            BUNJONGKID STUDIO — Branding Brief Portal
+    <main className="min-h-screen bg-[#FAFAF8] px-4 py-12 text-[#111316] sm:px-6 sm:py-16">
+      <div className="mx-auto max-w-5xl space-y-10">
+        {/* Studio Header */}
+        <header className="space-y-5 border-b border-black/10 pb-8">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt="BUNJONGKID STUDIO"
+              className="h-9 w-9 rounded-full object-cover ring-1 ring-black/10"
+            />
+            <div className="leading-tight">
+              <p className="text-xs font-semibold tracking-[0.14em] text-[#111316]">
+                BUNJONGKID STUDIO
+              </p>
+              <p className="text-[11px] text-neutral-500">
+                Client Branding Brief Portal
+              </p>
+            </div>
           </div>
-          <h1 className="text-2xl font-semibold sm:text-3xl">
-            เลือกฟอร์มรับบรีฟสำหรับโปรเจกต์แบรนด์ของคุณ
-          </h1>
-          <p className="max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-[#8E929B]">
-            เราแบ่งกระบวนการสร้างแบรนด์ออกเป็น 3 ส่วนหลัก — เลือกกรอกเฉพาะส่วนที่ต้องการเริ่ม หรือกรอกครบทั้ง 3 ส่วนเพื่อให้ทีมเข้าใจแบรนด์ของคุณอย่างลึกซึ้งที่สุด
-          </p>
+
+          <div className="max-w-2xl space-y-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#111316] sm:text-4xl">
+              เลือกฟอร์มรับบรีฟสำหรับโปรเจกต์แบรนด์ของคุณ
+            </h1>
+            <p className="text-sm leading-relaxed text-neutral-600">
+              แบ่งกระบวนการสร้างแบรนด์ออกเป็น 3 ส่วนหลัก — เลือกกรอกเฉพาะส่วนที่ต้องการเริ่ม
+              หรือกรอกครบทั้ง 3 ส่วนเพื่อให้ทีมเข้าใจแบรนด์ของคุณอย่างชัดเจนที่สุด
+            </p>
+          </div>
         </header>
 
-        <div className="grid gap-4 md:grid-cols-3">
-          {BRIEF_TEMPLATE_LIST.map((tpl) => (
+        {/* 3 Brief Cards */}
+        <div className="grid gap-5 md:grid-cols-3">
+          {BRIEF_TEMPLATE_LIST.map((tpl, idx) => (
             <Link
               key={tpl.type}
               href={`/brief/${tpl.type}`}
-              className="group flex flex-col justify-between rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-[#15181E]"
+              className="group flex flex-col justify-between rounded-2xl border border-black/10 bg-white p-6 transition duration-200 hover:-translate-y-0.5 hover:border-black/25 hover:shadow-[0_12px_30px_-14px_rgba(17,19,22,0.18)]"
             >
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="inline-flex rounded-full px-3 py-0.5 text-[11px] font-semibold text-white"
-                    style={{ backgroundColor: tpl.accentHex }}
-                  >
-                    {tpl.badge}
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-neutral-500">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#111316] text-[11px] font-bold text-white">
+                      0{idx + 1}
+                    </span>
+                    {tpl.badge.replace(/^0\d\s+/, "")}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
-                    <Clock className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
+                    <Clock className="h-3.5 w-3.5" />
                     {tpl.estimatedMinutes}
                   </span>
                 </div>
 
-                <h2 className="text-base font-semibold text-slate-900 dark:text-[#F5F6F8]">
-                  {tpl.title.replace(/\s*\(.*?\)\s*$/, "")}
-                </h2>
-                <p className="text-xs leading-relaxed text-slate-500 dark:text-[#8E929B]">
-                  {tpl.subtitle}
-                </p>
+                <div className="space-y-1.5">
+                  <h2 className="text-lg font-bold tracking-tight text-[#111316]">
+                    {tpl.title.replace(/\s*\(.*?\)\s*$/, "")}
+                  </h2>
+                  <p className="text-xs leading-relaxed text-neutral-600">
+                    {tpl.subtitle}
+                  </p>
+                </div>
 
-                <ul className="space-y-1 border-t border-slate-200/60 pt-3 text-[11px] text-slate-500 dark:border-white/10 dark:text-[#A1A6B0]">
+                <ul className="space-y-1.5 border-t border-black/8 pt-4 text-xs text-neutral-600">
                   {tpl.sections.map((s) => (
                     <li key={s.id} className="truncate">
-                      • {s.title}
+                      · {s.title}
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div
-                className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold transition group-hover:translate-x-0.5"
-                style={{ color: tpl.accentHex }}
-              >
-                เริ่มกรอกฟอร์มนี้
-                <ArrowRight className="h-3.5 w-3.5" />
+              <div className="mt-6 inline-flex min-h-[44px] items-center justify-between rounded-xl border border-black/10 bg-[#FAFAF8] px-4 text-xs font-semibold text-[#111316] transition group-hover:border-[#111316] group-hover:bg-[#111316] group-hover:text-white">
+                <span>เริ่มกรอกฟอร์มนี้</span>
+                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </div>
             </Link>
           ))}
         </div>
+
+        <footer className="border-t border-black/8 pt-6 text-xs text-neutral-500">
+          ข้อมูลทั้งหมดจะถูกเก็บเป็นความลับและส่งตรงถึงทีม AE ของ BUNJONGKID STUDIO
+        </footer>
       </div>
     </main>
   );
