@@ -8,6 +8,7 @@ export type NavTab =
   | "my_overview"
   | "overview"
   | "executive"
+  | "performance"
   | "workspace"
   | "hub"
   | "tasks"

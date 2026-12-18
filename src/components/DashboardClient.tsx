@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Award,
   Bell,
   BookOpen,
   Briefcase,
@@ -46,6 +47,7 @@ import { BrandStudioView } from "@/components/brand/BrandStudioView";
 import { MotionStudioView } from "@/components/motion/MotionStudioView";
 import { VideoStudioView } from "@/components/video/VideoStudioView";
 import { DepartmentWorkspaceView } from "@/components/workspace/DepartmentWorkspaceView";
+import { StaffPerformanceView } from "@/components/performance/StaffPerformanceView";
 import { OnlinePresenceBar } from "@/components/OnlinePresenceBar";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
 import type { StatusCategory } from "@/config/notion.config";
@@ -174,6 +176,7 @@ export function DashboardClient({
     const allowedIds = new Set<NavTab>([
       "my_overview",
       "overview",
+      "performance",
       "projects",
       "tasks",
       "team",
@@ -405,6 +408,7 @@ export function DashboardClient({
               },
             ]
           : []),
+        { id: "performance", label: dict.nav.performance, icon: Award },
         { id: "workspace", label: dict.nav.workspace, icon: Briefcase },
         { id: "hub", label: dict.nav.hub, icon: BookOpen },
         ...(canUseSlides
@@ -1285,6 +1289,16 @@ export function DashboardClient({
             projects={data.projects}
             tasks={data.tasks}
             team={data.team}
+            todayIso={todayIso}
+            accentColor={settings.accentColor}
+            isDark={resolvedDark}
+          />
+        )}
+
+        {/* STAFF PERFORMANCE & EVIDENCE SCORECARD */}
+        {activeTab === "performance" && (
+          <StaffPerformanceView
+            currentUser={currentUser}
             todayIso={todayIso}
             accentColor={settings.accentColor}
             isDark={resolvedDark}
