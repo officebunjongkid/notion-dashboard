@@ -182,16 +182,25 @@ export function ExecutiveOpsPanel({
   }, [dailyReports, tasks, todayIso]);
 
   useEffect(() => {
-    if (mode === "digest") {
-      setDigestDraft(generatedDigest);
-      fetch("/api/line/digest", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j: { line?: { configured?: boolean } } | null) => {
-          setLineConfigured(Boolean(j?.line?.configured));
-        })
-        .catch(() => setLineConfigured(false));
-    }
+    if (mode !== "digest") return;
+    setDigestDraft((prev) => (prev.trim() ? prev : generatedDigest));
   }, [generatedDigest, mode]);
+
+  useEffect(() => {
+    if (mode !== "digest") return;
+    let cancelled = false;
+    fetch("/api/line/digest", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { line?: { configured?: boolean } } | null) => {
+        if (!cancelled) setLineConfigured(Boolean(j?.line?.configured));
+      })
+      .catch(() => {
+        if (!cancelled) setLineConfigured(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
 
   async function handleSaveMember(member: TeamProfileRecord) {
     setSavingId(member.id);

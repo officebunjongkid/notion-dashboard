@@ -775,12 +775,15 @@ export async function POST(req: NextRequest) {
 
     const mp4Buffer = await fsp.readFile(outMp4);
     await fsp.rm(outMp4, { force: true }).catch(() => {});
+    const safePresetId = String(body.config.presetId || "motion")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 48) || "motion";
     return new NextResponse(mp4Buffer, {
       status: 200,
       headers: {
         "Content-Type": "video/mp4",
         "Content-Length": String(mp4Buffer.byteLength),
-        "Content-Disposition": `attachment; filename="brand-motion-${body.config.presetId}.mp4"`,
+        "Content-Disposition": `attachment; filename="brand-motion-${safePresetId}.mp4"`,
         "Cache-Control": "no-store",
       },
     });

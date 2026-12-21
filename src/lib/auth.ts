@@ -144,10 +144,9 @@ export async function getCurrentUser(): Promise<AppUser | null> {
         notionName:
           profile?.notion_name ??
           (typeof meta.notion_name === "string" ? meta.notion_name : null),
-        role: normalizeRole(profile?.role ?? meta.role),
-        department: normalizeDepartment(
-          profile?.department ?? meta.department
-        ),
+        // Never trust user-writable user_metadata for authorization roles/departments
+        role: normalizeRole(profile?.role),
+        department: normalizeDepartment(profile?.department),
         avatarUrl: typeof profile?.avatar_url === "string" ? profile.avatar_url : null,
         allowedSections: normalizeAllowedSections(profile?.allowed_sections),
         isDemo: false,

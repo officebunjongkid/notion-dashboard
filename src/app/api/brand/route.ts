@@ -7,8 +7,11 @@ import { canAccessBrandTools } from "@/lib/rbac";
 const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
 export async function GET() {
-  const { response } = await requireApiUser();
+  const { user, response } = await requireApiUser();
   if (response) return response;
+  if (!canAccessBrandTools(user)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const kits = await listRecentBrandKits(20);
   return NextResponse.json({ kits });

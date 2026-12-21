@@ -13,7 +13,11 @@ import {
   canAccessDepartmentZone,
   canAccessMargins,
 } from "@/lib/rbac";
-import type { WorkspaceDepartment, WorkspaceModule } from "@/types/phase2";
+import {
+  isValidModuleForDepartment,
+  type WorkspaceDepartment,
+  type WorkspaceModule,
+} from "@/types/phase2";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +73,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   try {
     const existing = await getDepartmentItemById(user, id);
-    if (!existing) {
+    if (!existing || !isValidModuleForDepartment(existing.department, existing.module)) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
     if (!canAccessDepartmentZone(user, existing.department)) {

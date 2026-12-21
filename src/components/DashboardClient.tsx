@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -38,18 +39,72 @@ import {
   TeamDetailView,
 } from "@/components/DetailViews";
 import { MyOverviewView } from "@/components/MyOverviewView";
-import { ExecutiveDashboardView } from "@/components/ExecutiveDashboardView";
-import { CompanyHubView } from "@/components/CompanyHubView";
-import { SettingsView } from "@/components/SettingsView";
-import { SlideStudioView } from "@/components/slides/SlideStudioView";
-import { SubmitWorkView } from "@/components/SubmitWorkView";
-import { BrandStudioView } from "@/components/brand/BrandStudioView";
-import { MotionStudioView } from "@/components/motion/MotionStudioView";
-import { VideoStudioView } from "@/components/video/VideoStudioView";
-import { DepartmentWorkspaceView } from "@/components/workspace/DepartmentWorkspaceView";
-import { StaffPerformanceView } from "@/components/performance/StaffPerformanceView";
 import { OnlinePresenceBar } from "@/components/OnlinePresenceBar";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
+
+const TabLoader = () => (
+  <div className="bento-card flex min-h-[260px] items-center justify-center p-8 text-xs text-slate-500 dark:text-[#8E929B]">
+    กำลังโหลดโมดูล...
+  </div>
+);
+
+const ExecutiveDashboardView = dynamic(
+  () =>
+    import("@/components/ExecutiveDashboardView").then(
+      (m) => m.ExecutiveDashboardView
+    ),
+  { ssr: false, loading: TabLoader }
+);
+const CompanyHubView = dynamic(
+  () => import("@/components/CompanyHubView").then((m) => m.CompanyHubView),
+  { ssr: false, loading: TabLoader }
+);
+const SettingsView = dynamic(
+  () => import("@/components/SettingsView").then((m) => m.SettingsView),
+  { ssr: false, loading: TabLoader }
+);
+const SlideStudioView = dynamic(
+  () =>
+    import("@/components/slides/SlideStudioView").then(
+      (m) => m.SlideStudioView
+    ),
+  { ssr: false, loading: TabLoader }
+);
+const SubmitWorkView = dynamic(
+  () => import("@/components/SubmitWorkView").then((m) => m.SubmitWorkView),
+  { ssr: false, loading: TabLoader }
+);
+const BrandStudioView = dynamic(
+  () =>
+    import("@/components/brand/BrandStudioView").then((m) => m.BrandStudioView),
+  { ssr: false, loading: TabLoader }
+);
+const MotionStudioView = dynamic(
+  () =>
+    import("@/components/motion/MotionStudioView").then(
+      (m) => m.MotionStudioView
+    ),
+  { ssr: false, loading: TabLoader }
+);
+const VideoStudioView = dynamic(
+  () =>
+    import("@/components/video/VideoStudioView").then((m) => m.VideoStudioView),
+  { ssr: false, loading: TabLoader }
+);
+const DepartmentWorkspaceView = dynamic(
+  () =>
+    import("@/components/workspace/DepartmentWorkspaceView").then(
+      (m) => m.DepartmentWorkspaceView
+    ),
+  { ssr: false, loading: TabLoader }
+);
+const StaffPerformanceView = dynamic(
+  () =>
+    import("@/components/performance/StaffPerformanceView").then(
+      (m) => m.StaffPerformanceView
+    ),
+  { ssr: false, loading: TabLoader }
+);
 import type { StatusCategory } from "@/config/notion.config";
 import { formatBangkokTime, toBangkokDateIso } from "@/lib/date";
 import { getDict } from "@/lib/i18n";
@@ -140,9 +195,21 @@ export function DashboardClient({
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
   const [bgImage, setBgImage] = useState<string | null>(null);
   const [resolvedDark, setResolvedDark] = useState(true);
-  const [activeTab, setActiveTab] = useState<NavTab>(
-    canViewExecutiveStats(currentUser) ? "executive" : "my_overview"
+  const initialTab: NavTab = canViewExecutiveStats(currentUser)
+    ? "executive"
+    : "my_overview";
+  const [activeTab, setActiveTab] = useState<NavTab>(initialTab);
+  const [visitedTabs, setVisitedTabs] = useState<Set<NavTab>>(
+    () => new Set([initialTab])
   );
+  useEffect(() => {
+    setVisitedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -309,7 +376,10 @@ export function DashboardClient({
     rootStyle.setProperty("--glass-saturate", `${adv.glassSaturate}%`);
     bodyClass.toggle("custom-glass-sat", adv.glassSaturate !== DEFAULT_ADVANCED_THEME.glassSaturate);
 
-    rootStyle.fontSize = adv.fontScale === 100 ? "" : `${adv.fontScale}%`;
+    rootStyle.fontSize =
+      adv.fontScale === 100
+        ? ""
+        : `${((14.5 * adv.fontScale) / 100).toFixed(2)}px`;
 
     return () => {
       mq.removeEventListener("change", applyTheme);
@@ -358,12 +428,21 @@ export function DashboardClient({
     updateSettings({ themeMode: resolvedDark ? "light" : "dark" });
   }
 
+  const refreshAbortRef = useRef<AbortController | null>(null);
+  const refreshInFlightRef = useRef(false);
+
   const handleRefresh = useCallback(async () => {
+    if (refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
+    refreshAbortRef.current?.abort();
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
     setRefreshing(true);
     setError(null);
     try {
       const res = await fetch("/api/dashboard?refresh=1", {
         cache: "no-store",
+        signal: controller.signal,
       });
       const json = await res.json();
       if (!res.ok) {
@@ -371,21 +450,28 @@ export function DashboardClient({
       }
       setData(json as DashboardData);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(
         err instanceof Error ? err.message : "ไม่สามารถรีเฟรชข้อมูลได้"
       );
     } finally {
+      refreshInFlightRef.current = false;
       setRefreshing(false);
     }
   }, []);
 
-  // Auto-refresh interval
+  // Auto-refresh interval (only when tab is visible)
   useEffect(() => {
     if (settings.autoRefreshSeconds <= 0) return;
     const id = window.setInterval(() => {
-      void handleRefresh();
+      if (document.visibilityState === "visible") {
+        void handleRefresh();
+      }
     }, settings.autoRefreshSeconds * 1000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      refreshAbortRef.current?.abort();
+    };
   }, [handleRefresh, settings.autoRefreshSeconds]);
 
   const dict = getDict(settings.locale);
@@ -740,7 +826,7 @@ export function DashboardClient({
                 : "bjk-nav-btn h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
             } ${
               activeTab === "submit"
-                ? "font-semibold text-slate-900 dark:text-white"
+                ? "bg-slate-900/[0.08] font-semibold text-slate-900 dark:bg-white/[0.12] dark:text-white"
                 : "text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-[#C8CCD4] dark:hover:bg-white/[0.08] dark:hover:text-white"
             }`}
           >
@@ -1409,24 +1495,26 @@ export function DashboardClient({
           </div>
         )}
 
-        {/* SUBMIT WORK (kept mounted so switching tabs preserves form drafts, images, and PDFs) */}
-        <div className={activeTab === "submit" ? "bjk-view-enter block" : "hidden"}>
-          <SubmitWorkView
-            currentUser={currentUser}
-            tasks={data.tasks}
-            team={data.team}
-            todayIso={todayIso}
-            locale={settings.locale}
-            accentColor={settings.accentColor}
-            density={settings.density}
-            lineCardBg={settings.lineCardBg || "#FFFFFF"}
-            lineCardStyle={settings.lineCardStyle}
-            onSubmitted={handleRefresh}
-          />
-        </div>
+        {/* SUBMIT WORK (mounted on first visit, then kept mounted to preserve drafts) */}
+        {visitedTabs.has("submit") && (
+          <div className={activeTab === "submit" ? "bjk-view-enter block" : "hidden"}>
+            <SubmitWorkView
+              currentUser={currentUser}
+              tasks={data.tasks}
+              team={data.team}
+              todayIso={todayIso}
+              locale={settings.locale}
+              accentColor={settings.accentColor}
+              density={settings.density}
+              lineCardBg={settings.lineCardBg || "#FFFFFF"}
+              lineCardStyle={settings.lineCardStyle}
+              onSubmitted={handleRefresh}
+            />
+          </div>
+        )}
 
-        {/* BRAND KIT STUDIO (kept mounted for Graphic/Creative/Executive/Granted) */}
-        {canAccessStudios && (
+        {/* BRAND KIT STUDIO (mounted on first visit, then kept mounted; paste gated by isActive) */}
+        {canAccessStudios && visitedTabs.has("brand") && (
           <div className={activeTab === "brand" ? "bjk-view-enter block space-y-3" : "hidden"}>
             {currentUser.role === "executive" && (
               <div className="flex justify-end">
@@ -1437,6 +1525,7 @@ export function DashboardClient({
               locale={settings.locale}
               accentColor={settings.accentColor}
               isDark={resolvedDark}
+              isActive={activeTab === "brand"}
             />
           </div>
         )}
@@ -1453,8 +1542,8 @@ export function DashboardClient({
           </div>
         )}
 
-        {/* VIDEO STUDIO (kept mounted when authorized to preserve local media & timeline) */}
-        {canUseVideoStudio && (
+        {/* VIDEO STUDIO (mounted on first visit, then kept mounted to preserve local media & timeline) */}
+        {canUseVideoStudio && visitedTabs.has("video") && (
           <div className={activeTab === "video" ? "bjk-view-enter block space-y-3" : "hidden"}>
             {currentUser.role === "executive" && (
               <div className="flex justify-end">

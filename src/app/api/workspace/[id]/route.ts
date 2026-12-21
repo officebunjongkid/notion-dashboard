@@ -6,7 +6,10 @@ import {
   updateDepartmentItem,
 } from "@/lib/phase2-store";
 import { canAccessDepartmentZone } from "@/lib/rbac";
-import type { UpdateDepartmentItemInput } from "@/types/phase2";
+import {
+  isValidModuleForDepartment,
+  type UpdateDepartmentItemInput,
+} from "@/types/phase2";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +30,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   try {
     const existing = await getDepartmentItemById(user, id);
-    if (!existing) {
+    if (!existing || !isValidModuleForDepartment(existing.department, existing.module)) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
     if (!canAccessDepartmentZone(user, existing.department)) {
@@ -80,7 +83,7 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
   try {
     const existing = await getDepartmentItemById(user, id);
-    if (!existing) {
+    if (!existing || !isValidModuleForDepartment(existing.department, existing.module)) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
     if (!canAccessDepartmentZone(user, existing.department)) {

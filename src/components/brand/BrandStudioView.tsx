@@ -64,6 +64,7 @@ interface BrandStudioViewProps {
   locale: Locale;
   accentColor: string;
   isDark: boolean;
+  isActive?: boolean;
 }
 
 type StudioTab = BookChapterKey | "review" | "compare" | "export";
@@ -101,6 +102,7 @@ function slugifyName(name: string): string {
 export function BrandStudioView({
   locale,
   accentColor,
+  isActive = true,
 }: BrandStudioViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
@@ -373,9 +375,9 @@ export function BrandStudioView({
     setProject((prev) => (prev ? { ...prev, ...patch } : prev));
   }
 
-  // Clipboard paste support (Ctrl+V logo image on home screen)
+  // Clipboard paste support (Ctrl+V logo image on home screen, only when tab is active)
   useEffect(() => {
-    if (project) return;
+    if (!isActive || project) return;
     const onPaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -392,7 +394,7 @@ export function BrandStudioView({
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project]);
+  }, [isActive, project]);
 
   function handleUpdateLockup(
     slot: "secondaryLogo" | "iconLogo",

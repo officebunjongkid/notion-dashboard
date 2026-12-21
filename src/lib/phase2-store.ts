@@ -14,15 +14,16 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import type { AppUser, Department } from "@/types/auth";
-import type {
-  CreateDailyReportInput,
-  CreateDepartmentItemInput,
-  DailyReportRecord,
-  DailyReportStatus,
-  DepartmentItemRecord,
-  UpdateDepartmentItemInput,
-  WorkspaceDepartment,
-  WorkspaceModule,
+import {
+  MODULE_DEPARTMENT_MAP,
+  type CreateDailyReportInput,
+  type CreateDepartmentItemInput,
+  type DailyReportRecord,
+  type DailyReportStatus,
+  type DepartmentItemRecord,
+  type UpdateDepartmentItemInput,
+  type WorkspaceDepartment,
+  type WorkspaceModule,
 } from "@/types/phase2";
 
 interface LocalPhase2Store {
@@ -488,8 +489,13 @@ export async function listDepartmentItems(
     throw new Error("FORBIDDEN_DEPARTMENT");
   }
 
+  const allowedModules = Object.entries(MODULE_DEPARTMENT_MAP)
+    .filter(([, dept]) => dept === filters.department)
+    .map(([mod]) => mod);
+
   if (useLiveSupabase(user)) {
     const supabase = await createSupabaseServerClient();
+    if (allowedModules.length === 0) return [];
     let query = supabase
       .from("department_items")
       .select("*")
@@ -498,11 +504,10 @@ export async function listDepartmentItems(
       .limit(300);
 
     if (filters.module) {
+      if (!allowedModules.includes(filters.module)) return [];
       query = query.eq("module", filters.module);
     } else {
-      query = query
-        .neq("module", "flowaccount_snapshot")
-        .neq("module", "audit_log");
+      query = query.in("module", allowedModules);
     }
 
     const { data, error } = await query;
@@ -516,8 +521,7 @@ export async function listDepartmentItems(
   return store.departmentItems
     .filter((item) => {
       if (item.department !== filters.department) return false;
-      const mod = item.module as string;
-      if (mod === "flowaccount_snapshot" || mod === "audit_log") return false;
+      if (!allowedModules.includes(item.module)) return false;
       if (filters.module && item.module !== filters.module) return false;
       return true;
     })

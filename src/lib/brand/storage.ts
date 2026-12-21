@@ -26,6 +26,10 @@ export function isValidBrandKitId(id: string): boolean {
   return /^[a-zA-Z0-9-]{3,80}$/.test(id);
 }
 
+function isServerGeneratedBrandKitId(id: string): boolean {
+  return isValidBrandKitId(id) && /-[0-9a-f]{16,32}$/.test(id);
+}
+
 export async function ensureBrandKitsDir(): Promise<string> {
   await mkdir(BRAND_KITS_DIR, { recursive: true });
   return BRAND_KITS_DIR;
@@ -38,7 +42,7 @@ export function buildBrandKitId(brandName: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 32);
-  const rand = crypto.randomBytes(8).toString("hex");
+  const rand = crypto.randomBytes(16).toString("hex");
   return `${slug || "brand"}-${rand}`;
 }
 
@@ -47,7 +51,7 @@ export async function saveBrandKit(
   existingId?: string
 ): Promise<string> {
   const id =
-    existingId && isValidBrandKitId(existingId)
+    existingId && isServerGeneratedBrandKitId(existingId)
       ? existingId
       : buildBrandKitId(project.brandName);
   const payload = JSON.stringify({ id, project }, null, 2);

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/api-auth";
 import { canAccessBrandTools } from "@/lib/rbac";
 
+export const maxDuration = 60;
+
 interface AnalyzeApiRequest {
   brandName?: string;
   description?: string;

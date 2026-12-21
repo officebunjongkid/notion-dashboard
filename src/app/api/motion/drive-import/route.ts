@@ -116,7 +116,7 @@ async function fetchDriveFileAsDataUrl(
       const isGzipMagic = rawBuf.byteLength >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b;
       if (fileName.toLowerCase().endsWith(".svgz") || isGzipMagic) {
         try {
-          buf = gunzipSync(rawBuf);
+          buf = gunzipSync(rawBuf, { maxOutputLength: 25 * 1024 * 1024 });
         } catch {
           // Keep original buffer if not valid gzip
         }

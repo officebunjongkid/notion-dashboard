@@ -131,6 +131,7 @@ export async function POST(request: NextRequest) {
       const gemRes = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: buildGeminiEditPrompt(req) }] }],
           generationConfig: {

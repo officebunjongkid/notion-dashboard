@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     const user = findDemoAccount(email, password);
     if (!user) {
       return NextResponse.json(
-        { error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง (โหมดทดลองใช้รหัส bjk2026)" },
+        { error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" },
         { status: 401 }
       );
     }

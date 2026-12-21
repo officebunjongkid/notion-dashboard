@@ -229,6 +229,7 @@ STRICT TECHNICAL CONTRACT (HyperFrames + GSAP 3.15):
     const gemRes = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         contents: [{ parts }],
         generationConfig: {

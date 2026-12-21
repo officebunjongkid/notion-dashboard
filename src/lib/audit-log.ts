@@ -63,7 +63,7 @@ export async function recordAuditEvent(
   try {
     if (useLiveSupabase(user)) {
       const supabase = await getSupabaseClient();
-      await supabase.from("department_items").insert({
+      const { error } = await supabase.from("department_items").insert({
         department: AUDIT_DEPARTMENT,
         module: AUDIT_MODULE,
         project_title: input.category,
@@ -79,6 +79,9 @@ export async function recordAuditEvent(
         created_at: nowIso,
         updated_at: nowIso,
       });
+      if (error) {
+        console.error("[audit-log] Supabase insert failed:", error.message);
+      }
       return;
     }
 

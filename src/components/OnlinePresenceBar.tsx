@@ -80,8 +80,11 @@ export function OnlinePresenceBar({
       }
     }, HEARTBEAT_MS);
 
+    let lastFocusPing = 0;
     const onFocus = () => {
-      if (document.visibilityState === "visible") {
+      const now = Date.now();
+      if (document.visibilityState === "visible" && now - lastFocusPing > 5000) {
+        lastFocusPing = now;
         void ping();
       }
     };

@@ -311,6 +311,10 @@ export function MotionReelTab({
 
   // Live Interactive HyperFrames GSAP Composition (100% parity with final 60fps MP4!)
   const liveComposition = useMemo(() => {
+    const gsapScriptUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/vendor/gsap.min.js`
+        : "/vendor/gsap.min.js";
     if (bespokeComposition) {
       return compileBespokeCompositionHtml(bespokeComposition, {
         brandName: project.brandName,
@@ -327,7 +331,7 @@ export function MotionReelTab({
         secondaryLogoRelPath: project.secondaryLogo?.variants?.full,
         ciAssets: stagedCiAssets,
         advancedFx,
-        gsapScriptSrc: "/vendor/gsap.min.js",
+        gsapScriptSrc: gsapScriptUrl,
         enablePreviewBridge: true,
       });
     }
@@ -354,7 +358,7 @@ export function MotionReelTab({
       showWatermark: false,
       shotOverrides,
       advancedFx,
-      gsapScriptSrc: "/vendor/gsap.min.js",
+      gsapScriptSrc: gsapScriptUrl,
       enablePreviewBridge: true,
     });
   }, [project, config, allMockupUrls, stagedCiAssets, shotOverrides, advancedFx, bespokeComposition]);
@@ -449,12 +453,20 @@ export function MotionReelTab({
     };
   }, []);
 
-  // Revoke object URL on unmount / replacement
+  // Revoke object URLs on unmount / replacement
   useEffect(() => {
     return () => {
       if (hfVideoUrl) URL.revokeObjectURL(hfVideoUrl);
     };
   }, [hfVideoUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (audioUrl && audioUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(audioUrl);
+      }
+    };
+  }, [audioUrl]);
 
   // Sync BGM audio playback with preview player
   useEffect(() => {
@@ -1003,6 +1015,7 @@ export function MotionReelTab({
               <iframe
                 ref={iframeRef}
                 title="HyperFrames Live GSAP Preview"
+                sandbox="allow-scripts"
                 srcDoc={liveComposition.html}
                 onLoad={() => seekGsapIframe(progressRef.current)}
                 className="rounded-xl border-0 bg-[#0E1013] shadow-2xl ring-1 ring-white/10"

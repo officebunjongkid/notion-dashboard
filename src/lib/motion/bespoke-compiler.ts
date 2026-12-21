@@ -154,9 +154,19 @@ function sanitizeBeatHtml(raw: string): string {
 }
 
 function sanitizeBeatJs(raw: string): string {
-  // Block any attempt to access network, storage, cookies, or parent window inside GSAP beat code
+  // Block any attempt to access network, storage, cookies, script breakout, or parent window inside GSAP beat code
   return String(raw || "")
+    .replace(/<\/script/gi, "<\\/script")
     .replace(/\b(fetch|XMLHttpRequest|localStorage|sessionStorage|document\.cookie|window\.parent|window\.top|eval|Function)\b/g, "void 0 /*blocked*/");
+}
+
+function sanitizeExtraCss(raw: string): string {
+  return String(raw || "")
+    .replace(/<\/?style/gi, "")
+    .replace(/<\/?script/gi, "")
+    .replace(/@import\b/gi, "")
+    .replace(/javascript:/gi, "")
+    .replace(/expression\s*\(/gi, "");
 }
 
 function resolvePlaceholders(
@@ -338,7 +348,9 @@ export function compileBespokeCompositionHtml(
 
   const gsapSrc = input.gsapScriptSrc || "assets/gsap.min.js";
   const resolvedBg = resolvePlaceholders(bespoke.bg || "#0E1013", input, W, H);
-  const resolvedExtraCss = resolvePlaceholders(bespoke.extraCss || "", input, W, H);
+  const resolvedExtraCss = sanitizeExtraCss(
+    resolvePlaceholders(bespoke.extraCss || "", input, W, H)
+  );
   const resolvedColors = resolveColors(input.palette);
 
   // Deterministic GPU WebGL GLSL Shader backdrop synced to GSAP timeline time!
