@@ -79,7 +79,10 @@ export default async function ClientProjectPortalPage({
   });
 
   return (
-    <main className="min-h-screen bg-[#FAFAF8] px-4 py-10 text-[#111316] sm:px-6 sm:py-14">
+    <main
+      style={{ colorScheme: "light" }}
+      className="min-h-screen bg-[#FAFAF8] px-4 py-10 text-[#111316] sm:px-6 sm:py-14"
+    >
       <div className="mx-auto max-w-3xl space-y-6">
         <header className="rounded-2xl border border-black/10 bg-white p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/8 pb-4">

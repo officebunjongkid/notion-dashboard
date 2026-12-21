@@ -3,7 +3,10 @@ import Link from "next/link";
 
 export default function ReviewNotFound() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#FAFAF8] px-4 py-12 text-[#111316]">
+    <main
+      style={{ colorScheme: "light" }}
+      className="flex min-h-screen items-center justify-center bg-[#FAFAF8] px-4 py-12 text-[#111316]"
+    >
       <div className="w-full max-w-md rounded-2xl border border-black/10 bg-white p-8 text-center shadow-xs">
         <div className="mx-auto mb-5 flex items-center justify-center gap-2.5">
           <Image

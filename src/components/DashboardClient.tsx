@@ -39,6 +39,7 @@ import {
   TeamDetailView,
 } from "@/components/DetailViews";
 import { MyOverviewView } from "@/components/MyOverviewView";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { OnlinePresenceBar } from "@/components/OnlinePresenceBar";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
 
@@ -171,17 +172,9 @@ export function DashboardClient({
   const [error, setError] = useState<string | null>(initialError);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
-  async function handleLogout() {
-    if (
-      !window.confirm(
-        settings.locale === "th"
-          ? "ต้องการออกจากระบบใช่หรือไม่?"
-          : "Are you sure you want to log out?"
-      )
-    ) {
-      return;
-    }
+  async function executeLogout() {
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -189,7 +182,12 @@ export function DashboardClient({
       router.refresh();
     } finally {
       setLoggingOut(false);
+      setLogoutConfirmOpen(false);
     }
+  }
+
+  function handleLogout() {
+    setLogoutConfirmOpen(true);
   }
 
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
@@ -1578,6 +1576,25 @@ export function DashboardClient({
           </div>
         )}
       </main>
+      <ConfirmDialog
+        open={logoutConfirmOpen}
+        title={
+          settings.locale === "th"
+            ? "ออกจากระบบ Bunjongkid OS?"
+            : "Log out of Bunjongkid OS?"
+        }
+        description={
+          settings.locale === "th"
+            ? "คุณสามารถเข้าสู่ระบบกลับมาได้ทุกเมื่อ"
+            : "You can sign back in at any time."
+        }
+        confirmLabel={settings.locale === "th" ? "ออกจากระบบ" : "Log out"}
+        cancelLabel={settings.locale === "th" ? "ยกเลิก" : "Cancel"}
+        danger
+        loading={loggingOut}
+        onConfirm={() => void executeLogout()}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
     </div>
   );
 }

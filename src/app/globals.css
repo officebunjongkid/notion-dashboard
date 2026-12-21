@@ -323,6 +323,24 @@ h3 {
   border-width: var(--card-border-width) !important;
 }
 
+.surface-image .bento-card {
+  background-color: color-mix(in srgb, #ffffff calc(var(--glass-opacity, 0.72) * 100%), transparent);
+  backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 165%));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 165%));
+}
+
+.dark .surface-image .bento-card {
+  background-color: color-mix(in srgb, #14161b calc(var(--glass-opacity, 0.72) * 100%), transparent);
+}
+
+.surface-image .bento-subcard {
+  background-color: color-mix(in srgb, #f6f7f9 calc(var(--glass-sub-opacity, 0.56) * 100%), transparent);
+}
+
+.dark .surface-image .bento-subcard {
+  background-color: color-mix(in srgb, #1c1f26 calc(var(--glass-sub-opacity, 0.56) * 100%), transparent);
+}
+
 .custom-glass-sat .bento-card,
 .custom-glass-sat .bento-subcard {
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));

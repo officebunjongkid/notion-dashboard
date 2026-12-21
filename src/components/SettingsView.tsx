@@ -16,6 +16,7 @@ import {
   Sliders,
   Trash2,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getDict } from "@/lib/i18n";
 import {
   canAccessBrandTools,
@@ -94,6 +95,7 @@ export function SettingsView({
   const lineBgInputRef = useRef<HTMLInputElement | null>(null);
   const [lineCardBgImg, setLineCardBgImg] = useState<string | null>(null);
   const [lineCardBgError, setLineCardBgError] = useState<string | null>(null);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   useEffect(() => {
     setLineCardBgImg(loadLineCardBgImage());
@@ -1599,17 +1601,7 @@ export function SettingsView({
 
           <button
             type="button"
-            onClick={() => {
-              if (
-                window.confirm(
-                  settings.locale === "th"
-                    ? "ต้องการคืนค่าการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้นใช่หรือไม่?"
-                    : "Reset all dashboard settings to defaults?"
-                )
-              ) {
-                onReset();
-              }
-            }}
+            onClick={() => setResetConfirmOpen(true)}
             disabled={
               JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS)
             }
@@ -1620,6 +1612,27 @@ export function SettingsView({
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        title={
+          settings.locale === "th"
+            ? "คืนค่าการตั้งค่าทั้งหมด?"
+            : "Reset all dashboard settings?"
+        }
+        description={
+          settings.locale === "th"
+            ? "การตั้งค่าธีม สี และเลย์เอาต์ทั้งหมดจะกลับเป็นค่าเริ่มต้น"
+            : "All theme, color, and layout preferences will return to defaults."
+        }
+        confirmLabel={settings.locale === "th" ? "คืนค่าเริ่มต้น" : "Reset"}
+        cancelLabel={settings.locale === "th" ? "ยกเลิก" : "Cancel"}
+        danger
+        onConfirm={() => {
+          setResetConfirmOpen(false);
+          onReset();
+        }}
+        onCancel={() => setResetConfirmOpen(false)}
+      />
     </section>
   );
 }

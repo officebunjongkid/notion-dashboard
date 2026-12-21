@@ -251,7 +251,10 @@ export function ClientBriefForm({ template }: ClientBriefFormProps) {
   }
 
   return (
-    <main className="min-h-screen bg-[#FAFAF8] px-4 py-8 text-[#111316] sm:px-6 sm:py-12">
+    <main
+      style={{ colorScheme: "light" }}
+      className="min-h-screen bg-[#FAFAF8] px-4 py-8 text-[#111316] sm:px-6 sm:py-12"
+    >
       <div className="mx-auto max-w-3xl space-y-6">
         {/* Top Navigation */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -568,8 +571,8 @@ export function ClientBriefForm({ template }: ClientBriefFormProps) {
                   </h2>
                   <p className="mt-0.5 text-xs text-neutral-500">
                     {template.type === "identity"
-                      ? "แนะนำมากสำหรับงานดีไซน์: แนบรูปสไตล์ที่ชอบ โลโก้เดิม บรรจุภัณฑ์ หรือ Moodboard ได้สูงสุด 6 รูป (JPG/PNG/WEBP ไม่เกิน 6 MB/รูป)"
-                      : "แนบรูปตัวอย่างสินค้า ภาพประกอบ หรือเรฟเฟอเรนซ์เพิ่มเติมได้สูงสุด 6 รูป (JPG/PNG/WEBP ไม่เกิน 6 MB/รูป)"}
+                      ? "แนะนำมากสำหรับงานดีไซน์: แนบรูปสไตล์ที่ชอบ โลโก้เดิม บรรจุภัณฑ์ หรือ Moodboard ได้สูงสุด 6 รูป (JPG/PNG/WEBP/GIF ไม่เกิน 6 MB/รูป)"
+                      : "แนบรูปตัวอย่างสินค้า ภาพประกอบ หรือเรฟเฟอเรนซ์เพิ่มเติมได้สูงสุด 6 รูป (JPG/PNG/WEBP/GIF ไม่เกิน 6 MB/รูป)"}
                   </p>
                 </div>
                 <span className="text-xs font-semibold tabular-nums text-neutral-500">
@@ -676,7 +679,7 @@ export function ClientBriefForm({ template }: ClientBriefFormProps) {
             {/* Submit Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/10 bg-white p-5">
               <p className="text-xs text-neutral-500">
-                ข้อมูลทั้งหมดจะถูกเก็บเป็นความลับและส่งตรงถึงทีม AE ของ BUNJONGKID
+                ข้อมูลทั้งหมดจะถูกเก็บเป็นความลับและส่งตรงถึงทีม AE ของ BUNJONGKID STUDIO
               </p>
               <button
                 type="submit"

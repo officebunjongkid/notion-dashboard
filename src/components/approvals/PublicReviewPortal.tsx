@@ -130,7 +130,10 @@ export function PublicReviewPortal({
   }
 
   return (
-    <main className="min-h-screen bg-[#FAFAF8] px-4 py-8 text-[#111316] sm:px-6 sm:py-12">
+    <main
+      style={{ colorScheme: "light" }}
+      className="min-h-screen bg-[#FAFAF8] px-4 py-8 text-[#111316] sm:px-6 sm:py-12"
+    >
       <div className="mx-auto max-w-3xl space-y-6">
         {/* Top Agency Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/10 bg-white px-5 py-4">

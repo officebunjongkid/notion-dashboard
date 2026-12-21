@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { TeamCapacityTimeline } from "@/components/capacity/TeamCapacityTimeline";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DEPARTMENT_LABELS, type AppUser, type Department } from "@/types/auth";
 import type { TaskItem, TeamMemberWorkload } from "@/types/dashboard";
 import type {
@@ -93,6 +94,10 @@ export function CompanyHubView({
   // Leaves state
   const [leaves, setLeaves] = useState<LeaveRequestRecord[]>([]);
   const [loadingLeaves, setLoadingLeaves] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: "leave" | "resource";
+    id: string;
+  } | null>(null);
   const [leaveType, setLeaveType] = useState<LeaveType>("wfh");
   const [startDate, setStartDate] = useState(todayIso);
   const [endDate, setEndDate] = useState(todayIso);
@@ -226,11 +231,24 @@ export function CompanyHubView({
     }
   }
 
-  async function handleDeleteLeave(id: string) {
-    if (!window.confirm("ลบรายการลา/WFH นี้?")) return;
-    const res = await fetch(`/api/leaves/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setLeaves((prev) => prev.filter((l) => l.id !== id));
+  function handleDeleteLeave(id: string) {
+    setPendingDelete({ kind: "leave", id });
+  }
+
+  async function executePendingDelete() {
+    if (!pendingDelete) return;
+    const { kind, id } = pendingDelete;
+    setPendingDelete(null);
+    if (kind === "leave") {
+      const res = await fetch(`/api/leaves/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setLeaves((prev) => prev.filter((l) => l.id !== id));
+      }
+    } else {
+      const res = await fetch(`/api/resources/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setResources((prev) => prev.filter((r) => r.id !== id));
+      }
     }
   }
 
@@ -272,12 +290,8 @@ export function CompanyHubView({
     }
   }
 
-  async function handleDeleteResource(id: string) {
-    if (!window.confirm("ลบรายการนี้จากคลังกลาง?")) return;
-    const res = await fetch(`/api/resources/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setResources((prev) => prev.filter((r) => r.id !== id));
-    }
+  function handleDeleteResource(id: string) {
+    setPendingDelete({ kind: "resource", id });
   }
 
   return (
@@ -868,6 +882,19 @@ export function CompanyHubView({
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === "leave"
+            ? "ลบรายการลา/WFH นี้?"
+            : "ลบรายการนี้จากคลังกลาง?"
+        }
+        description="ยืนยันการลบข้อมูลรายการนี้"
+        confirmLabel="ลบรายการ"
+        danger
+        onConfirm={() => void executePendingDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
     </section>
   );
 }

@@ -15,6 +15,7 @@ import {
   UserCog,
   X,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { AuditLogRecord } from "@/lib/audit-log";
 import { SECTION_META, type Department, type UserRole } from "@/types/auth";
 import type { TaskItem, TeamMemberWorkload } from "@/types/dashboard";
@@ -70,6 +71,10 @@ export function ExecutiveOpsPanel({
   // Audit Log state
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
+
+  // Confirm / Password Reset modals
+  const [resetTarget, setResetTarget] = useState<TeamProfileRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TeamProfileRecord | null>(null);
 
   const loadAuditLogs = useCallback(async () => {
     setLoadingAudit(true);
@@ -283,11 +288,11 @@ export function ExecutiveOpsPanel({
     }
   }
 
-  async function handleResetPassword(member: TeamProfileRecord) {
-    const pw = window.prompt(
-      `ตั้งรหัสผ่านใหม่ให้ "${member.fullName}" (${member.email})\n(อย่างน้อย 6 ตัวอักษร):`
-    );
-    if (!pw) return;
+  function handleResetPassword(member: TeamProfileRecord) {
+    setResetTarget(member);
+  }
+
+  async function executeResetPassword(member: TeamProfileRecord, pw: string) {
     if (pw.length < 6) {
       setMemberError("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
       return;
@@ -304,6 +309,7 @@ export function ExecutiveOpsPanel({
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "เปลี่ยนรหัสผ่านไม่สำเร็จ");
       setMemberNotice(`เปลี่ยนรหัสผ่านให้ ${member.email} เรียบร้อยแล้ว`);
+      setResetTarget(null);
     } catch (err) {
       setMemberError(
         err instanceof Error ? err.message : "เปลี่ยนรหัสผ่านไม่สำเร็จ"
@@ -313,15 +319,12 @@ export function ExecutiveOpsPanel({
     }
   }
 
-  async function handleDeleteMember(member: TeamProfileRecord) {
+  function handleDeleteMember(member: TeamProfileRecord) {
     if (member.id === currentUserId) return;
-    if (
-      !window.confirm(
-        `ยืนยันลบบัญชีพนักงาน "${member.fullName}" (${member.email}) ออกจากระบบถาวร?`
-      )
-    ) {
-      return;
-    }
+    setDeleteTarget(member);
+  }
+
+  async function executeDeleteMember(member: TeamProfileRecord) {
     setDeletingId(member.id);
     setMemberError(null);
     setMemberNotice(null);
@@ -333,6 +336,7 @@ export function ExecutiveOpsPanel({
       if (!res.ok) throw new Error(json.error || "ลบบัญชีพนักงานไม่สำเร็จ");
       setMembers((prev) => prev.filter((m) => m.id !== member.id));
       setMemberNotice(`ลบบัญชี ${member.email} ออกจากระบบแล้ว`);
+      setDeleteTarget(null);
     } catch (err) {
       setMemberError(
         err instanceof Error ? err.message : "ลบบัญชีพนักงานไม่สำเร็จ"
@@ -903,6 +907,32 @@ export function ExecutiveOpsPanel({
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(resetTarget)}
+        title={`ตั้งรหัสผ่านใหม่ให้ ${resetTarget?.fullName ?? ""}`}
+        description={`บัญชี ${resetTarget?.email ?? ""} — กรอกรหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร`}
+        confirmLabel="บันทึกรหัสผ่าน"
+        inputType="password"
+        inputPlaceholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)"
+        inputMinLength={6}
+        loading={Boolean(resetTarget && savingId === resetTarget.id)}
+        onConfirm={(val) => {
+          if (resetTarget && val) void executeResetPassword(resetTarget, val);
+        }}
+        onCancel={() => setResetTarget(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="ลบบัญชีพนักงานถาวร?"
+        description={`ยืนยันลบบัญชี "${deleteTarget?.fullName ?? ""}" (${deleteTarget?.email ?? ""}) ออกจากระบบถาวร การกระทำนี้ไม่สามารถย้อนกลับได้`}
+        confirmLabel="ลบบัญชีถาวร"
+        danger
+        loading={Boolean(deleteTarget && deletingId === deleteTarget.id)}
+        onConfirm={() => {
+          if (deleteTarget) void executeDeleteMember(deleteTarget);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

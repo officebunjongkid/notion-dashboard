@@ -10,7 +10,10 @@ export const metadata = {
 
 export default function ClientBriefHubPage() {
   return (
-    <main className="min-h-screen bg-[#FAFAF8] px-4 py-12 text-[#111316] sm:px-6 sm:py-16">
+    <main
+      style={{ colorScheme: "light" }}
+      className="min-h-screen bg-[#FAFAF8] px-4 py-12 text-[#111316] sm:px-6 sm:py-16"
+    >
       <div className="mx-auto max-w-5xl space-y-10">
         {/* Studio Header */}
         <header className="space-y-5 border-b border-black/10 pb-8">
@@ -51,15 +54,15 @@ export default function ClientBriefHubPage() {
               className="group flex flex-col justify-between rounded-2xl border border-black/10 bg-white p-6 transition duration-200 hover:-translate-y-0.5 hover:border-black/25 hover:shadow-[0_12px_30px_-14px_rgba(17,19,22,0.18)]"
             >
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-neutral-500">
-                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#111316] text-[11px] font-bold text-white">
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#111316] text-[11px] font-bold text-white">
                       0{idx + 1}
                     </span>
-                    {tpl.badge.replace(/^0\d\s+/, "")}
+                    <span className="leading-snug">{tpl.badge.replace(/^0\d\s+/, "")}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
-                    <Clock className="h-3.5 w-3.5" />
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap pt-1 text-[11px] text-neutral-500">
+                    <Clock className="h-3.5 w-3.5 shrink-0" />
                     {tpl.estimatedMinutes}
                   </span>
                 </div>
@@ -76,7 +79,7 @@ export default function ClientBriefHubPage() {
                 <ul className="space-y-1.5 border-t border-black/8 pt-4 text-xs text-neutral-600">
                   {tpl.sections.map((s) => (
                     <li key={s.id} className="truncate">
-                      · {s.title}
+                      {s.title}
                     </li>
                   ))}
                 </ul>
