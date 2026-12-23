@@ -115,11 +115,13 @@ async function fetchPaginatedEndpoint(
   const pageSize = 200;
 
   for (let page = 1; page <= maxPages; page++) {
-    const url = `${baseUrl}/${culture}/${resource}?currentPage=${page}&pageSize=${pageSize}`;
+    // FlowAccount OpenAPI (/test and /v1) serves resources directly without /{culture}/ prefix
+    const url = `${baseUrl}/${resource}?currentPage=${page}&pageSize=${pageSize}`;
     const res = await fetch(url, {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
+        "Accept-Language": culture,
       },
       cache: "no-store",
       signal: AbortSignal.timeout(12_000),
