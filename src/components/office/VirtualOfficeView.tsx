@@ -397,7 +397,14 @@ export function VirtualOfficeView({
   // Coffee corner mini-games modal + live battle invites
   type GameInvitePacket = Extract<
     GamePacket,
-    { type: "ox-challenge" | "catch-start" | "memory-start" }
+    {
+      type:
+        | "ox-challenge"
+        | "catch-invite"
+        | "catch-start"
+        | "memory-invite"
+        | "memory-start";
+    }
   >;
   const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
   const [activeGameInvite, setActiveGameInvite] = useState<GameInvitePacket | null>(null);
@@ -1383,16 +1390,16 @@ export function VirtualOfficeView({
         gameListenerRef.current?.(pkt);
         if (
           (pkt.type === "ox-challenge" && (pkt.toId === "all" || pkt.toId === myId)) ||
-          pkt.type === "catch-start" ||
-          pkt.type === "memory-start"
+          (pkt.type === "catch-invite" && (pkt.toId === "all" || pkt.toId === myId)) ||
+          (pkt.type === "memory-invite" && (pkt.toId === "all" || pkt.toId === myId))
         ) {
           setIncomingGameInvite(pkt);
           const title =
             pkt.type === "ox-challenge"
               ? `⚔️ ${pkt.fromName} ท้าแข่ง OX 1v1!`
-              : pkt.type === "catch-start"
-              ? `☕ ${pkt.fromName} ชวนแข่งรับกาแฟ 30 วิ!`
-              : `🧠 ${pkt.fromName} ชวนแข่งจับคู่การ์ด!`;
+              : pkt.type === "catch-invite"
+              ? `☕ ${pkt.fromName} เปิดห้องชวนแข่งรับกาแฟ!`
+              : `🧠 ${pkt.fromName} เปิดห้องชวนแข่งจับคู่การ์ด!`;
           if (!isActiveRef.current) setUnreadPublic((n) => n + 1);
           fireNotification(
             {
@@ -2137,9 +2144,10 @@ export function VirtualOfficeView({
           <span className="font-bold text-[#ffd43a]">
             {incomingGameInvite.type === "ox-challenge"
               ? `⚔️ ${incomingGameInvite.fromName} ท้าคุณแข่ง OX 1v1!`
-              : incomingGameInvite.type === "catch-start"
-              ? `☕ ${incomingGameInvite.fromName} ชวนแข่งรับกาแฟ 30 วิ!`
-              : `🧠 ${incomingGameInvite.fromName} ชวนแข่งจับคู่การ์ด!`}
+              : incomingGameInvite.type === "catch-invite" ||
+                incomingGameInvite.type === "catch-start"
+              ? `☕ ${incomingGameInvite.fromName} เปิดห้องชวนแข่งรับกาแฟ!`
+              : `🧠 ${incomingGameInvite.fromName} เปิดห้องชวนแข่งจับคู่การ์ด!`}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -2148,7 +2156,8 @@ export function VirtualOfficeView({
                 const gameId: MiniGameId =
                   incomingGameInvite.type === "ox-challenge"
                     ? "ox"
-                    : incomingGameInvite.type === "catch-start"
+                    : incomingGameInvite.type === "catch-invite" ||
+                      incomingGameInvite.type === "catch-start"
                     ? "catch"
                     : "memory";
                 setActiveGameInvite(incomingGameInvite);

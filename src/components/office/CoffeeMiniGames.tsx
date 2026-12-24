@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Coffee, RotateCcw, Swords, Trophy, Users, X } from "lucide-react";
 
-export type MiniGameId = "catch" | "ox" | "memory";
+export type MiniGameId = "catch" | "ox" | "memory" | "leaderboard";
 
 export type GamePacket =
   | {
@@ -34,6 +34,19 @@ export type GamePacket =
       nextMatchId: string;
     }
   | {
+      type: "catch-invite";
+      matchId: string;
+      fromId: string;
+      fromName: string;
+      toId: string;
+    }
+  | {
+      type: "catch-join";
+      matchId: string;
+      fromId: string;
+      fromName: string;
+    }
+  | {
       type: "catch-start";
       matchId: string;
       fromId: string;
@@ -47,6 +60,19 @@ export type GamePacket =
       fromName: string;
       score: number;
       done: boolean;
+    }
+  | {
+      type: "memory-invite";
+      matchId: string;
+      fromId: string;
+      fromName: string;
+      toId: string;
+    }
+  | {
+      type: "memory-join";
+      matchId: string;
+      fromId: string;
+      fromName: string;
     }
   | {
       type: "memory-start";
@@ -65,6 +91,22 @@ export type GamePacket =
       done: boolean;
       sec: number;
     };
+
+async function submitOfficeScore(
+  game: "catch" | "ox" | "memory",
+  score: number,
+  detail = ""
+) {
+  try {
+    await fetch("/api/office/scores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game, score, detail }),
+    });
+  } catch {
+    // Ignore transient network errors
+  }
+}
 
 export interface OnlinePeerBrief {
   id: string;
@@ -129,6 +171,9 @@ function CoffeeCatchGame({
   const [score, setScore] = useState(0);
   const [timeLeft, setTimeLeft] = useState(30);
   const [matchId, setMatchId] = useState<string | null>(null);
+  const [lobbyHost, setLobbyHost] = useState(false);
+  const [lobbyPlayers, setLobbyPlayers] = useState<Record<string, string>>({});
+  const [inLobby, setInLobby] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [leaderboard, setLeaderboard] = useState<
     Record<string, { name: string; score: number; done: boolean }>
@@ -206,9 +251,23 @@ function CoffeeCatchGame({
     [myId, myName, startRaceNow]
   );
 
-  // Auto-join if opened from an invite
+  // Auto-join lobby if opened from an invite
   useEffect(() => {
-    if (initialInvite?.type === "catch-start") {
+    if (initialInvite?.type === "catch-invite") {
+      setMatchId(initialInvite.matchId);
+      setLobbyHost(false);
+      setInLobby(true);
+      setLobbyPlayers({
+        [initialInvite.fromId]: initialInvite.fromName,
+        [myId]: myName,
+      });
+      sendGamePacket({
+        type: "catch-join",
+        matchId: initialInvite.matchId,
+        fromId: myId,
+        fromName: myName,
+      });
+    } else if (initialInvite?.type === "catch-start") {
       joinBattle(
         initialInvite.matchId,
         initialInvite.fromId,
@@ -216,7 +275,7 @@ function CoffeeCatchGame({
         initialInvite.startAt
       );
     }
-  }, [initialInvite, joinBattle]);
+  }, [initialInvite, joinBattle, myId, myName, sendGamePacket]);
 
   // Countdown tick for synchronized battle start
   useEffect(() => {
@@ -232,7 +291,15 @@ function CoffeeCatchGame({
   // Handle incoming catch packets
   useEffect(() => {
     if (!lastPacket) return;
-    if (lastPacket.type === "catch-score" && lastPacket.matchId === matchIdRef.current) {
+    if (lastPacket.type === "catch-join" && lastPacket.matchId === matchIdRef.current) {
+      setLobbyPlayers((prev) => ({
+        ...prev,
+        [lastPacket.fromId]: lastPacket.fromName,
+      }));
+    } else if (lastPacket.type === "catch-start" && lastPacket.matchId === matchIdRef.current) {
+      setInLobby(false);
+      joinBattle(lastPacket.matchId, lastPacket.fromId, lastPacket.fromName, lastPacket.startAt);
+    } else if (lastPacket.type === "catch-score" && lastPacket.matchId === matchIdRef.current) {
       setLeaderboard((prev) => ({
         ...prev,
         [lastPacket.fromId]: {
@@ -242,19 +309,35 @@ function CoffeeCatchGame({
         },
       }));
     }
-  }, [lastPacket]);
+  }, [joinBattle, lastPacket]);
 
-  function startBattleHost() {
+  function openBattleLobby() {
     const id = makeMatchId();
-    const startAt = Date.now() + 3000;
+    setMatchId(id);
+    setLobbyHost(true);
+    setInLobby(true);
+    setLobbyPlayers({ [myId]: myName });
+    sendGamePacket({
+      type: "catch-invite",
+      matchId: id,
+      fromId: myId,
+      fromName: myName,
+      toId: "all",
+    });
+  }
+
+  function launchBattleFromLobby() {
+    if (!matchIdRef.current) return;
+    const startAt = Date.now() + 2500;
+    setInLobby(false);
     sendGamePacket({
       type: "catch-start",
-      matchId: id,
+      matchId: matchIdRef.current,
       fromId: myId,
       fromName: myName,
       startAt,
     });
-    joinBattle(id, myId, myName, startAt);
+    joinBattle(matchIdRef.current, myId, myName, startAt);
   }
 
   // Timer + periodic battle score broadcast
@@ -281,6 +364,7 @@ function CoffeeCatchGame({
               done: true,
             });
           }
+          if (curScore > 0) void submitOfficeScore("catch", curScore);
           setBest((b) => {
             const next = Math.max(b, curScore);
             try {
@@ -438,8 +522,37 @@ function CoffeeCatchGame({
           className="h-[280px] w-[300px] touch-none rounded-xl border border-[#594d31] bg-[#22201e] sm:h-[300px] sm:w-[320px]"
         />
         {!running && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-black/70 p-4 text-center">
-            {countdown !== null ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-black/75 p-4 text-center">
+            {inLobby ? (
+              <>
+                <p className="text-sm font-extrabold text-[#ffd43a]">
+                  ⚔️ ห้องรอแข่งรับกาแฟ ({Object.keys(lobbyPlayers).length} คน)
+                </p>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {Object.entries(lobbyPlayers).map(([uid, name]) => (
+                    <span
+                      key={uid}
+                      className="rounded-full bg-[#3b3222] px-2.5 py-0.5 text-[11px] font-bold text-[#ffd43a]"
+                    >
+                      {name}
+                    </span>
+                  ))}
+                </div>
+                {lobbyHost ? (
+                  <button
+                    type="button"
+                    onClick={launchBattleFromLobby}
+                    className="mt-2 rounded-full bg-[#ffd43a] px-5 py-1.5 text-xs font-bold text-[#272116] hover:bg-[#ffe477]"
+                  >
+                    🚀 เริ่มแข่งพร้อมกันเลย!
+                  </button>
+                ) : (
+                  <p className="mt-1 text-[11px] text-[#bab5a9]">
+                    รอหัวห้องกดเริ่มแข่ง…
+                  </p>
+                )}
+              </>
+            ) : countdown !== null ? (
               <>
                 <p className="text-xs font-bold text-[#f7cf50]">⚔️ กำลังเริ่มแข่งพร้อมกัน!</p>
                 <p className="text-4xl font-extrabold text-[#ffd43a]">{countdown}</p>
@@ -464,11 +577,11 @@ function CoffeeCatchGame({
                   </button>
                   <button
                     type="button"
-                    onClick={startBattleHost}
+                    onClick={openBattleLobby}
                     className="inline-flex items-center gap-1 rounded-full bg-[#ffd43a] px-4 py-1.5 text-xs font-bold text-[#272116] hover:bg-[#ffe477]"
                   >
                     <Swords className="h-3.5 w-3.5" />
-                    ชวนทั้งออฟฟิศแข่ง!
+                    สร้างห้องชวนแข่ง!
                   </button>
                 </div>
               </>
@@ -686,6 +799,9 @@ function OxGame({
         idx,
         mark: myMark,
       });
+      if (checkOxWinner(next)?.winner === myMark) {
+        void submitOfficeScore("ox", 1, "pvp");
+      }
       return;
     }
     const afterPlayer = [...board];
@@ -693,6 +809,7 @@ function OxGame({
     const pRes = checkOxWinner(afterPlayer);
     if (pRes) {
       setBoard(afterPlayer);
+      if (pRes.winner === "X") void submitOfficeScore("ox", 1, "bot");
       setStats((s) => ({
         ...s,
         win: s.win + (pRes.winner === "X" ? 1 : 0),
@@ -904,6 +1021,9 @@ function MemoryMatchGame({
   const [moves, setMoves] = useState(0);
   const [locked, setLocked] = useState(false);
   const [matchId, setMatchId] = useState<string | null>(null);
+  const [lobbyHost, setLobbyHost] = useState(false);
+  const [inLobby, setInLobby] = useState(false);
+  const [lobbyPlayers, setLobbyPlayers] = useState<Record<string, string>>({});
   const [startedAt, setStartedAt] = useState<number>(() => Date.now());
   const [raceBoard, setRaceBoard] = useState<
     Record<string, { name: string; pairs: number; moves: number; done: boolean; sec: number }>
@@ -957,19 +1077,43 @@ function MemoryMatchGame({
   );
 
   useEffect(() => {
-    if (initialInvite?.type === "memory-start" && initialInvite.icons.length === 12) {
+    if (initialInvite?.type === "memory-invite") {
+      setMatchId(initialInvite.matchId);
+      setLobbyHost(false);
+      setInLobby(true);
+      setLobbyPlayers({
+        [initialInvite.fromId]: initialInvite.fromName,
+        [myId]: myName,
+      });
+      sendGamePacket({
+        type: "memory-join",
+        matchId: initialInvite.matchId,
+        fromId: myId,
+        fromName: myName,
+      });
+    } else if (initialInvite?.type === "memory-start" && initialInvite.icons.length === 12) {
+      setInLobby(false);
       startDeck(initialInvite.icons, initialInvite.matchId, {
         id: initialInvite.fromId,
         name: initialInvite.fromName,
       });
     }
-  }, [initialInvite, startDeck]);
+  }, [initialInvite, myId, myName, sendGamePacket, startDeck]);
 
   useEffect(() => {
-    if (
-      lastPacket?.type === "memory-progress" &&
-      lastPacket.matchId === matchIdRef.current
-    ) {
+    if (!lastPacket || lastPacket.matchId !== matchIdRef.current) return;
+    if (lastPacket.type === "memory-join") {
+      setLobbyPlayers((prev) => ({
+        ...prev,
+        [lastPacket.fromId]: lastPacket.fromName,
+      }));
+    } else if (lastPacket.type === "memory-start" && lastPacket.icons.length === 12) {
+      setInLobby(false);
+      startDeck(lastPacket.icons, lastPacket.matchId, {
+        id: lastPacket.fromId,
+        name: lastPacket.fromName,
+      });
+    } else if (lastPacket.type === "memory-progress") {
       setRaceBoard((prev) => ({
         ...prev,
         [lastPacket.fromId]: {
@@ -981,19 +1125,35 @@ function MemoryMatchGame({
         },
       }));
     }
-  }, [lastPacket]);
+  }, [lastPacket, startDeck]);
 
-  function startBattleRace() {
+  function openMemoryLobby() {
     const id = makeMatchId();
+    setMatchId(id);
+    setLobbyHost(true);
+    setInLobby(true);
+    setLobbyPlayers({ [myId]: myName });
+    sendGamePacket({
+      type: "memory-invite",
+      matchId: id,
+      fromId: myId,
+      fromName: myName,
+      toId: "all",
+    });
+  }
+
+  function launchMemoryFromLobby() {
+    if (!matchIdRef.current) return;
     const icons = makeShuffledIcons();
+    setInLobby(false);
     sendGamePacket({
       type: "memory-start",
-      matchId: id,
+      matchId: matchIdRef.current,
       fromId: myId,
       fromName: myName,
       icons,
     });
-    startDeck(icons, id);
+    startDeck(icons, matchIdRef.current);
   }
 
   const won = deck.every((c) => c.matched);
@@ -1032,6 +1192,7 @@ function MemoryMatchGame({
           });
         }
         if (done) {
+          void submitOfficeScore("memory", nextMoves, String(sec));
           setBestMoves((prev) => {
             const best = prev === null ? nextMoves : Math.min(prev, nextMoves);
             try {
@@ -1067,27 +1228,56 @@ function MemoryMatchGame({
         </span>
       </div>
 
-      <div className="mx-auto grid w-[276px] grid-cols-4 gap-2">
-        {deck.map((card, idx) => {
-          const open = card.matched || flipped.includes(idx);
-          return (
+      {inLobby ? (
+        <div className="space-y-2 rounded-xl border border-[#806b3e] bg-[#262627] p-4 text-center">
+          <p className="text-sm font-extrabold text-[#ffd43a]">
+            🧠 ห้องรอแข่งจับคู่การ์ด ({Object.keys(lobbyPlayers).length} คน)
+          </p>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {Object.entries(lobbyPlayers).map(([uid, name]) => (
+              <span
+                key={uid}
+                className="rounded-full bg-[#3b3222] px-2.5 py-0.5 text-[11px] font-bold text-[#ffd43a]"
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+          {lobbyHost ? (
             <button
-              key={card.id}
               type="button"
-              onClick={() => flipCard(idx)}
-              className={`flex h-[60px] items-center justify-center rounded-xl border text-2xl transition ${
-                card.matched
-                  ? "border-emerald-500/60 bg-emerald-500/15"
-                  : open
-                  ? "border-[#ffd43a] bg-[#3b3222]"
-                  : "border-[#41403c] bg-[#262627] hover:border-[#806b3e]"
-              }`}
+              onClick={launchMemoryFromLobby}
+              className="mt-2 rounded-full bg-[#ffd43a] px-5 py-1.5 text-xs font-bold text-[#272116] hover:bg-[#ffe477]"
             >
-              {open ? card.icon : "❓"}
+              🚀 แจกการ์ดเริ่มแข่งเลย!
             </button>
-          );
-        })}
-      </div>
+          ) : (
+            <p className="text-[11px] text-[#bab5a9]">รอหัวห้องกดเริ่มแข่ง…</p>
+          )}
+        </div>
+      ) : (
+        <div className="mx-auto grid w-[276px] grid-cols-4 gap-2">
+          {deck.map((card, idx) => {
+            const open = card.matched || flipped.includes(idx);
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => flipCard(idx)}
+                className={`flex h-[60px] items-center justify-center rounded-xl border text-2xl transition ${
+                  card.matched
+                    ? "border-emerald-500/60 bg-emerald-500/15"
+                    : open
+                    ? "border-[#ffd43a] bg-[#3b3222]"
+                    : "border-[#41403c] bg-[#262627] hover:border-[#806b3e]"
+                }`}
+              >
+                {open ? card.icon : "❓"}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-bold text-[#f7cf50]">
@@ -1096,7 +1286,10 @@ function MemoryMatchGame({
         <div className="flex gap-1.5">
           <button
             type="button"
-            onClick={() => startDeck(makeShuffledIcons(), null)}
+            onClick={() => {
+              setInLobby(false);
+              startDeck(makeShuffledIcons(), null);
+            }}
             className="inline-flex items-center gap-1 rounded-full bg-[#262627] px-3 py-1 text-xs text-[#f8f3e8]"
           >
             <RotateCcw className="h-3 w-3" />
@@ -1104,11 +1297,11 @@ function MemoryMatchGame({
           </button>
           <button
             type="button"
-            onClick={startBattleRace}
+            onClick={openMemoryLobby}
             className="inline-flex items-center gap-1 rounded-full bg-[#ffd43a] px-3 py-1 text-xs font-bold text-[#272116]"
           >
             <Swords className="h-3 w-3" />
-            แข่งทั้งออฟฟิศ
+            สร้างห้องแข่ง!
           </button>
         </div>
       </div>
@@ -1136,6 +1329,99 @@ function MemoryMatchGame({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ==================== 4. OFFICE LEADERBOARD ====================
+interface LeaderboardData {
+  catch: Array<{ userId: string; name: string; score: number }>;
+  ox: Array<{ userId: string; name: string; wins: number }>;
+  memory: Array<{ userId: string; name: string; moves: number; sec: number }>;
+}
+
+function OfficeLeaderboard({ myId }: { myId: string }) {
+  const [data, setData] = useState<LeaderboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/office/scores", { cache: "no-store" });
+      if (res.ok) setData((await res.json()) as LeaderboardData);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (loading && !data) {
+    return <p className="py-8 text-center text-xs text-[#bab5a9]">กำลังโหลดตารางคะแนน…</p>;
+  }
+
+  return (
+    <div className="space-y-3 text-xs">
+      <div className="flex items-center justify-between">
+        <p className="font-bold text-[#ffd43a]">🏆 ตารางคะแนนรวมออฟฟิศ</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="inline-flex items-center gap-1 rounded-full bg-[#262627] px-2.5 py-1 text-[11px] text-[#f8f3e8]"
+        >
+          <RotateCcw className="h-3 w-3" />
+          รีเฟรช
+        </button>
+      </div>
+
+      {[
+        {
+          title: "☕ รับแก้วกาแฟ (คะแนนสูงสุด)",
+          rows: (data?.catch ?? []).map((r) => ({
+            id: r.userId,
+            name: r.name,
+            val: `${r.score} แต้ม`,
+          })),
+        },
+        {
+          title: "⭕❌ OX (ชนะสะสม)",
+          rows: (data?.ox ?? []).map((r) => ({
+            id: r.userId,
+            name: r.name,
+            val: `${r.wins} ครั้ง`,
+          })),
+        },
+        {
+          title: "🧠 จับคู่การ์ด (น้อยครั้งสุด)",
+          rows: (data?.memory ?? []).map((r) => ({
+            id: r.userId,
+            name: r.name,
+            val: `${r.moves} ครั้ง${r.sec ? ` (${r.sec}s)` : ""}`,
+          })),
+        },
+      ].map((sec) => (
+        <div key={sec.title} className="rounded-xl border border-[#41403c] bg-[#262627] p-2.5">
+          <p className="mb-1.5 text-[11px] font-bold text-[#f7cf50]">{sec.title}</p>
+          {sec.rows.length === 0 ? (
+            <p className="text-[11px] text-[#bab5a9]">ยังไม่มีสถิติ — มาเป็นคนแรกเลย!</p>
+          ) : (
+            <div className="space-y-1">
+              {sec.rows.slice(0, 5).map((r, i) => (
+                <div key={r.id} className="flex items-center justify-between">
+                  <span>
+                    {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}.`}{" "}
+                    {r.name}
+                    {r.id === myId ? " (คุณ)" : ""}
+                  </span>
+                  <span className="font-bold text-[#ffd43a]">{r.val}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -1185,19 +1471,20 @@ export function CoffeeMiniGames({
           </button>
         </div>
 
-        <div className="mb-4 grid grid-cols-3 gap-1.5">
+        <div className="mb-4 grid grid-cols-4 gap-1.5">
           {(
             [
               ["catch", "☕ รับกาแฟ"],
               ["ox", "⭕❌ OX"],
               ["memory", "🧠 จับคู่"],
+              ["leaderboard", "🏆 อันดับ"],
             ] as const
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
               onClick={() => setGame(id)}
-              className={`rounded-lg py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
                 game === id
                   ? "bg-[#ffd43a] text-[#272116]"
                   : "bg-[#262627] text-[#bab5a9] hover:text-white"
@@ -1236,6 +1523,7 @@ export function CoffeeMiniGames({
             initialInvite={initialInvite}
           />
         )}
+        {game === "leaderboard" && <OfficeLeaderboard myId={myId} />}
       </div>
     </div>
   );

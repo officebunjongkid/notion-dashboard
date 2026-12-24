@@ -886,6 +886,39 @@ create policy "Bunjongkid office realtime write"
     )
   );
 
+-- 9. Coffee Corner Mini-Game Leaderboard
+create table if not exists public.office_game_scores (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  member_name text not null,
+  game text not null check (game in ('catch', 'ox', 'memory')),
+  score integer not null check (score >= 0 and score <= 10000),
+  detail text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_office_game_scores_game_score
+  on public.office_game_scores(game, score desc, created_at desc);
+
+alter table public.office_game_scores enable row level security;
+
+create policy "Team members can view office game scores"
+  on public.office_game_scores
+  for select
+  to authenticated
+  using (
+    exists (select 1 from public.profiles p where p.id = (select auth.uid()))
+  );
+
+create policy "Users can submit own office game scores"
+  on public.office_game_scores
+  for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+grant select, insert on public.office_game_scores to authenticated;
+grant all on public.office_game_scores to service_role;
+
 -- ============================================================================
 -- Example: Promote an existing user to Executive (run after creating user)
 -- update public.profiles
