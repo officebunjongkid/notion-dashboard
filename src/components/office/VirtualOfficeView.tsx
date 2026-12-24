@@ -143,10 +143,48 @@ interface VideoTile {
   muted: boolean;
 }
 
+export interface OfficeNotification {
+  title: string;
+  body: string;
+  tab: "public" | "private";
+  kind: "chat" | "ring";
+}
+
 interface VirtualOfficeViewProps {
   currentUser: AppUser;
   accentColor: string;
   isActive?: boolean;
+  onUnreadChange?: (count: number) => void;
+  onNotify?: (notice: OfficeNotification) => void;
+}
+
+function playNotifyChime(kind: "chat" | "ring") {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = kind === "ring" ? [880, 1174, 880] : [660, 880];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.11);
+      gain.gain.setValueAtTime(0.08, now + i * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.2);
+    });
+    window.setTimeout(() => void ctx.close(), 700);
+  } catch {
+    // Ignore autoplay restrictions
+  }
 }
 
 function loadStoredLook(): AvatarLook {
@@ -234,9 +272,13 @@ export function VirtualOfficeView({
   currentUser,
   accentColor,
   isActive = true,
+  onUnreadChange,
+  onNotify,
 }: VirtualOfficeViewProps) {
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
   const spawn = useMemo(() => resolveDeskForUser(currentUser), [currentUser]);
   const myId = currentUser.id;
   const realtimeEnabled = isSupabaseConfigured() && !currentUser.isDemo;
@@ -299,7 +341,19 @@ export function VirtualOfficeView({
   const [privateDraft, setPrivateDraft] = useState("");
   const [privateMessages, setPrivateMessages] = useState<PrivateChatItem[]>([]);
   const [privateRecipients, setPrivateRecipients] = useState<string[]>([]);
+  const [unreadPublic, setUnreadPublic] = useState(0);
   const [unreadPrivate, setUnreadPrivate] = useState(0);
+  const [typingMap, setTypingMap] = useState<
+    Record<string, { name: string; tab: "public" | "private"; until: number }>
+  >({});
+  const lastTypingSentRef = useRef(0);
+  const [browserNotifPerm, setBrowserNotifPerm] = useState<
+    NotificationPermission | "unsupported"
+  >(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? Notification.permission
+      : "unsupported"
+  );
   const chatTabRef = useRef(chatTab);
   chatTabRef.current = chatTab;
   const logEndRef = useRef<HTMLDivElement | null>(null);
@@ -880,10 +934,61 @@ export function VirtualOfficeView({
       targetRef.current = null;
       syncMediaRoom();
     } else {
+      setUnreadPublic(0);
+      if (chatTabRef.current === "private") setUnreadPrivate(0);
       syncMediaRoom();
       void loadAttendance();
     }
   }, [isActive, loadAttendance, syncMediaRoom]);
+
+  // Report total unread count to parent sidebar badge
+  useEffect(() => {
+    onUnreadChange?.(unreadPublic + unreadPrivate);
+  }, [onUnreadChange, unreadPrivate, unreadPublic]);
+
+  // Expire stale typing indicators
+  useEffect(() => {
+    const keys = Object.keys(typingMap);
+    if (keys.length === 0) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setTypingMap((prev) => {
+        let changed = false;
+        const next: typeof prev = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (v.until > now) next[k] = v;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [typingMap]);
+
+  const fireNotification = useCallback(
+    (notice: OfficeNotification, showToast: boolean) => {
+      playNotifyChime(notice.kind);
+      if (showToast) {
+        onNotifyRef.current?.(notice);
+      }
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        document.hidden &&
+        Notification.permission === "granted"
+      ) {
+        try {
+          new Notification(notice.title, {
+            body: notice.body,
+            icon: "/virtual-office/bjk-logo.png",
+          });
+        } catch {
+          // Ignore browser notification errors
+        }
+      }
+    },
+    []
+  );
 
   async function handleClockAction(action: "clock_in" | "clock_out") {
     if (busyClock) return;
@@ -1050,6 +1155,30 @@ export function VirtualOfficeView({
           sender.bubble = text;
           sender.bubbleT = Date.now();
         }
+        const senderName = cleanText(m.name, 24) || "TEAM";
+        if (m.id) {
+          setTypingMap((prev) => {
+            if (!prev[m.id!]) return prev;
+            const next = { ...prev };
+            delete next[m.id!];
+            return next;
+          });
+        }
+        if (!isActiveRef.current) {
+          setUnreadPublic((n) => n + 1);
+        }
+        fireNotification(
+          {
+            title:
+              m.scope === "zone"
+                ? `${senderName} · ${cleanText(m.zone, 40)}`
+                : `${senderName} (ออฟฟิศเสมือน)`,
+            body: text,
+            tab: "public",
+            kind: "chat",
+          },
+          !isActiveRef.current || chatTabRef.current !== "public"
+        );
       })
       .on("broadcast", { event: "private-chat" }, ({ payload }) => {
         // shortcut: client-side recipient filter on authenticated private company channel; do not send secrets here.
@@ -1064,36 +1193,90 @@ export function VirtualOfficeView({
           t?: number;
         };
         if (!m?.from || !Array.isArray(m.to) || !m.to.includes(myId)) return;
+        const senderName = cleanText(m.name, 24) || "TEAM";
+        const bodyText = cleanText(m.text, 500);
+        const placeText = cleanText(m.place, 40);
         setPrivateMessages((prev) => [
           ...prev.slice(-79),
           {
             id: `${Date.now()}-${Math.random()}`,
             from: m.from!,
-            name: cleanText(m.name, 24) || "TEAM",
+            name: senderName,
             toNames: cleanText(m.toNames, 80),
-            text: cleanText(m.text, 500),
+            text: bodyText,
             invite: Boolean(m.invite),
-            place: cleanText(m.place, 40),
+            place: placeText,
             outgoing: false,
             t: Number(m.t) || Date.now(),
           },
         ]);
-        if (chatTabRef.current !== "private") {
+        setTypingMap((prev) => {
+          if (!prev[m.from!]) return prev;
+          const next = { ...prev };
+          delete next[m.from!];
+          return next;
+        });
+        if (!isActiveRef.current || chatTabRef.current !== "private") {
           setUnreadPrivate((n) => n + 1);
         }
+        fireNotification(
+          {
+            title: m.invite
+              ? `📍 ${senderName} ชวนมาหาที่ ${placeText}`
+              : `💬 ข้อความส่วนตัวจาก ${senderName}`,
+            body: bodyText || `ชวนมาหาที่ ${placeText}`,
+            tab: "private",
+            kind: m.invite ? "ring" : "chat",
+          },
+          !isActiveRef.current || chatTabRef.current !== "private"
+        );
+      })
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        const m = payload as {
+          id?: string;
+          name?: string;
+          tab?: "public" | "private";
+          to?: string[];
+        };
+        if (!m?.id || m.id === myId) return;
+        if (m.tab === "private" && (!Array.isArray(m.to) || !m.to.includes(myId))) {
+          return;
+        }
+        setTypingMap((prev) => ({
+          ...prev,
+          [m.id!]: {
+            name: cleanText(m.name, 24) || "TEAM",
+            tab: m.tab === "private" ? "private" : "public",
+            until: Date.now() + 3200,
+          },
+        }));
       })
       .on("broadcast", { event: "ring" }, ({ payload }) => {
         const m = payload as { from?: string; to?: string; name?: string };
         if (!m?.name) return;
+        const targetName = cleanText(m.name, 24);
         setPublicMessages((prev) => [
           ...prev.slice(-119),
           {
             id: `${Date.now()}-${Math.random()}`,
             kind: "ring",
-            text: `🔔 ${cleanText(m.name, 24)} กำลังถูกกดกริ่งเรียก`,
+            text: `🔔 ${targetName} กำลังถูกกดกริ่งเรียก`,
             t: Date.now(),
           },
         ]);
+        if (m.to === myId) {
+          if (!isActiveRef.current) setUnreadPublic((n) => n + 1);
+          const caller = m.from ? usersRef.current.get(m.from)?.name : null;
+          fireNotification(
+            {
+              title: "🔔 มีคนกดกริ่งเรียกคุณ!",
+              body: caller ? `${caller} กำลังเรียกคุณในออฟฟิศเสมือน` : "มีคนเรียกคุณในออฟฟิศเสมือน",
+              tab: "public",
+              kind: "ring",
+            },
+            true
+          );
+        }
       })
       .on("broadcast", { event: "room-set" }, ({ payload }) => {
         const m = payload as {
@@ -1721,7 +1904,38 @@ export function VirtualOfficeView({
     broadcastEvent("room-clear", { room: activeMeeting.id });
   }
 
+  function emitTyping(tab: "public" | "private") {
+    const now = performance.now();
+    if (now - lastTypingSentRef.current < 1800) return;
+    const me = usersRef.current.get(myId);
+    if (!me) return;
+    if (tab === "private" && privateRecipients.length === 0) return;
+    lastTypingSentRef.current = now;
+    broadcastEvent("typing", {
+      id: myId,
+      name: me.name,
+      tab,
+      ...(tab === "private" ? { to: privateRecipients } : {}),
+    });
+  }
+
+  async function handleEnableBrowserNotifications() {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    try {
+      const perm = await Notification.requestPermission();
+      setBrowserNotifPerm(perm);
+    } catch {
+      // Ignore permission prompt errors
+    }
+  }
+
   const otherUsers = onlineUsers.filter((u) => u.id !== myId);
+  const publicTypers = Object.values(typingMap)
+    .filter((t) => t.tab === "public")
+    .map((t) => t.name);
+  const privateTypers = Object.values(typingMap)
+    .filter((t) => t.tab === "private")
+    .map((t) => t.name);
   const myOpenSession = attendance?.myOpenSession ?? null;
   const todayIso = toBangkokDateIso(new Date().toISOString());
 
@@ -1842,6 +2056,18 @@ export function VirtualOfficeView({
             <Clock className="h-3.5 w-3.5" />
             ประวัติ
           </button>
+
+          {browserNotifPerm === "default" && (
+            <button
+              type="button"
+              onClick={() => void handleEnableBrowserNotifications()}
+              className="bento-subcard inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-slate-700 transition hover:opacity-85 dark:text-[#D5D8E0]"
+              title="เปิดการแจ้งเตือนบนเดสก์ท็อปเมื่อมีข้อความเข้า"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              แจ้งเตือน
+            </button>
+          )}
         </div>
       </div>
 
@@ -2210,6 +2436,11 @@ export function VirtualOfficeView({
                   )}
                   <div ref={logEndRef} />
                 </div>
+                {publicTypers.length > 0 && (
+                  <p className="px-3 pb-1 text-[11px] text-[#f7cf50] animate-pulse">
+                    {publicTypers.join(", ")} กำลังพิมพ์…
+                  </p>
+                )}
                 <form
                   onSubmit={handleSendPublicChat}
                   className="flex gap-1.5 border-t border-[#41403c] p-2.5"
@@ -2226,7 +2457,10 @@ export function VirtualOfficeView({
                   </select>
                   <input
                     value={chatDraft}
-                    onChange={(e) => setChatDraft(e.target.value)}
+                    onChange={(e) => {
+                      setChatDraft(e.target.value);
+                      if (e.target.value.trim()) emitTyping("public");
+                    }}
                     placeholder="พิมพ์ข้อความ…"
                     maxLength={500}
                     className="min-w-0 flex-1 rounded-lg border border-[#41403c] bg-[#262627] px-2.5 py-1 text-xs text-[#f8f3e8]"
@@ -2282,6 +2516,11 @@ export function VirtualOfficeView({
                   ))}
                   <div ref={privateEndRef} />
                 </div>
+                {privateTypers.length > 0 && (
+                  <p className="px-3 pb-1 text-[11px] text-[#f7cf50] animate-pulse">
+                    {privateTypers.join(", ")} กำลังพิมพ์…
+                  </p>
+                )}
                 <div className="space-y-1.5 border-t border-[#41403c] p-2.5">
                   <div className="flex flex-wrap gap-1.5">
                     {otherUsers.length === 0 ? (
@@ -2316,7 +2555,10 @@ export function VirtualOfficeView({
                   </div>
                   <input
                     value={privateDraft}
-                    onChange={(e) => setPrivateDraft(e.target.value)}
+                    onChange={(e) => {
+                      setPrivateDraft(e.target.value);
+                      if (e.target.value.trim()) emitTyping("private");
+                    }}
                     placeholder="ข้อความส่วนตัว…"
                     maxLength={500}
                     className="w-full rounded-lg border border-[#41403c] bg-[#262627] px-2.5 py-1 text-xs text-[#f8f3e8]"

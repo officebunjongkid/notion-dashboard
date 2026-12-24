@@ -41,6 +41,7 @@ import {
 } from "@/components/DetailViews";
 import { MyOverviewView } from "@/components/MyOverviewView";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import type { OfficeNotification } from "@/components/office/VirtualOfficeView";
 import { OnlinePresenceBar } from "@/components/OnlinePresenceBar";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
 
@@ -181,6 +182,28 @@ export function DashboardClient({
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [officeUnread, setOfficeUnread] = useState(0);
+  const [officeToast, setOfficeToast] = useState<OfficeNotification | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const handleOfficeNotify = useCallback((notice: OfficeNotification) => {
+    setOfficeToast(notice);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setOfficeToast(null);
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   async function executeLogout() {
     setLoggingOut(true);
@@ -806,6 +829,17 @@ export function DashboardClient({
                             {!sidebarCollapsed && (
                               <span className="truncate">{item.label}</span>
                             )}
+                            {item.id === "office" && officeUnread > 0 && (
+                              <span
+                                className={
+                                  sidebarCollapsed
+                                    ? "absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white"
+                                    : "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white"
+                                }
+                              >
+                                {officeUnread > 9 ? "9+" : officeUnread}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -1410,6 +1444,8 @@ export function DashboardClient({
             currentUser={currentUser}
             accentColor={settings.accentColor}
             isActive={activeTab === "office"}
+            onUnreadChange={setOfficeUnread}
+            onNotify={handleOfficeNotify}
           />
         </div>
 
@@ -1595,6 +1631,33 @@ export function DashboardClient({
           </div>
         )}
       </main>
+      {officeToast && (
+        <div className="fixed right-4 top-4 z-50 flex max-w-xs items-start gap-2.5 rounded-2xl border border-[#806b3e] bg-[#19191b]/95 p-3.5 text-[#f8f3e8] shadow-2xl backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("office");
+              setOfficeToast(null);
+            }}
+            className="min-w-0 flex-1 text-left"
+          >
+            <p className="truncate text-xs font-bold text-[#ffd43a]">
+              {officeToast.title}
+            </p>
+            <p className="mt-0.5 line-clamp-2 text-xs text-[#f8f3e8]">
+              {officeToast.body}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOfficeToast(null)}
+            aria-label="ปิดการแจ้งเตือน"
+            className="text-[#bab5a9] hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
       <ConfirmDialog
         open={logoutConfirmOpen}
         title={
