@@ -83,3 +83,28 @@ export function formatShortMonthDay(iso: string | null): string {
   if (!monthName) return iso.slice(0, 10);
   return `${monthName} ${parts.day}`;
 }
+
+export function formatDurationThai(
+  clockIn: string,
+  clockOut: string | null,
+  nowMs = Date.now()
+): string {
+  const start = Date.parse(clockIn);
+  const end = clockOut ? Date.parse(clockOut) : nowMs;
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return "-";
+  const totalMin = Math.floor((end - start) / 60_000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m} นาที`;
+  return m === 0 ? `${h} ชม.` : `${h} ชม. ${m} นาที`;
+}
+
+export function formatThaiDateTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "—";
+  return new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(ms);
+}

@@ -6,6 +6,7 @@ export type DensityMode = "comfortable" | "compact";
 export type AutoRefreshSeconds = 0 | 60 | 300 | 900;
 export type NavTab =
   | "my_overview"
+  | "office"
   | "overview"
   | "executive"
   | "performance"

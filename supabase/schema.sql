@@ -798,6 +798,94 @@ grant execute on function public.heartbeat_presence() to authenticated;
 revoke all on function public.get_online_members(integer) from public;
 grant execute on function public.get_online_members(integer) to authenticated;
 
+-- 8. Virtual Office & Attendance (work_sessions + private Realtime channel policies)
+create table if not exists public.work_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  member_name text not null,
+  mode text not null default 'office' check (mode in ('office', 'wfh')),
+  clock_in timestamptz not null default now(),
+  clock_out timestamptz,
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  constraint work_sessions_clock_order check (clock_out is null or clock_out >= clock_in)
+);
+
+create unique index if not exists idx_work_sessions_one_open_per_user
+  on public.work_sessions(user_id)
+  where clock_out is null;
+
+create index if not exists idx_work_sessions_user_clock_in
+  on public.work_sessions(user_id, clock_in desc);
+
+create index if not exists idx_work_sessions_clock_in
+  on public.work_sessions(clock_in desc);
+
+alter table public.work_sessions enable row level security;
+
+drop policy if exists "Team members can view work sessions" on public.work_sessions;
+create policy "Team members can view work sessions"
+  on public.work_sessions
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1 from public.profiles p where p.id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "Users can clock in own session" on public.work_sessions;
+create policy "Users can clock in own session"
+  on public.work_sessions
+  for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can clock out own session" on public.work_sessions;
+create policy "Users can clock out own session"
+  on public.work_sessions
+  for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Owners or executives can delete work sessions" on public.work_sessions;
+create policy "Owners or executives can delete work sessions"
+  on public.work_sessions
+  for delete
+  to authenticated
+  using ((select auth.uid()) = user_id or public.is_executive());
+
+grant select, insert, update, delete on public.work_sessions to authenticated;
+grant all on public.work_sessions to service_role;
+
+-- Realtime private channel RLS (do NOT run ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY)
+drop policy if exists "Bunjongkid office realtime read" on realtime.messages;
+create policy "Bunjongkid office realtime read"
+  on realtime.messages
+  for select
+  to authenticated
+  using (
+    (select realtime.topic()) = 'bunjongkid-office'
+    and realtime.messages.extension in ('broadcast', 'presence')
+    and exists (
+      select 1 from public.profiles p where p.id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "Bunjongkid office realtime write" on realtime.messages;
+create policy "Bunjongkid office realtime write"
+  on realtime.messages
+  for insert
+  to authenticated
+  with check (
+    (select realtime.topic()) = 'bunjongkid-office'
+    and realtime.messages.extension in ('broadcast', 'presence')
+    and exists (
+      select 1 from public.profiles p where p.id = (select auth.uid())
+    )
+  );
+
 -- ============================================================================
 -- Example: Promote an existing user to Executive (run after creating user)
 -- update public.profiles

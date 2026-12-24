@@ -909,6 +909,7 @@ export function SettingsView({
                   className="w-full rounded-full bento-input px-3.5 py-1.5 text-xs text-slate-700 focus:outline-none dark:text-[#F5F6F8] dark:[&>option]:bg-[#16181C]"
                 >
                   <option value="my_overview">{nav.my_overview}</option>
+                  <option value="office">{nav.office}</option>
                   <option value="overview">{nav.overview}</option>
                   <option value="submit">{nav.submit}</option>
                   <option value="hub">{nav.hub}</option>

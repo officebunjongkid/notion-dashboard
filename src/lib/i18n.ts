@@ -4,6 +4,7 @@ export const MESSAGES = {
   th: {
     nav: {
       my_overview: "งานของฉัน",
+      office: "ออฟฟิศเสมือน",
       overview: "Overview บริษัท",
       executive: "Executive",
       performance: "วัดผลทีม",
@@ -149,6 +150,7 @@ export const MESSAGES = {
   en: {
     nav: {
       my_overview: "My Overview",
+      office: "Virtual Office",
       overview: "Company Overview",
       executive: "Executive",
       performance: "Performance",

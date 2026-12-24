@@ -8,6 +8,7 @@ import {
   Building2,
   CalendarRange,
   CheckCircle2,
+  Clock,
   Coins,
   Download,
   FileSpreadsheet,
@@ -38,6 +39,7 @@ import {
   YAxis,
 } from "recharts";
 import { ClientApprovalsPanel } from "@/components/approvals/ClientApprovalsPanel";
+import { AttendanceBoard } from "@/components/office/AttendanceBoard";
 import { TeamCapacityTimeline } from "@/components/capacity/TeamCapacityTimeline";
 import { SalesPipelinePanel } from "@/components/crm/SalesPipelinePanel";
 import {
@@ -169,7 +171,9 @@ export function ExecutiveDashboardView({
   const [financeSub, setFinanceSub] = useState<"finance" | "clients">(
     "finance"
   );
-  const [teamSub, setTeamSub] = useState<"team" | "capacity">("team");
+  const [teamSub, setTeamSub] = useState<"team" | "capacity" | "attendance">(
+    "team"
+  );
   const [opsSub, setOpsSub] = useState<"members" | "digest" | "audit">("members");
 
   // Isolated filters per section (fixes cross-tab search pollution bug)
@@ -1533,6 +1537,11 @@ export function ExecutiveDashboardView({
                   label: "ตารางกำลังคน (7–14 วัน)",
                   icon: CalendarRange,
                 },
+                {
+                  id: "attendance",
+                  label: "ลงเวลาเข้างาน / WFH",
+                  icon: Clock,
+                },
               ] as const
             ).map((sub) => {
               const Icon = sub.icon;
@@ -1563,6 +1572,8 @@ export function ExecutiveDashboardView({
               accentColor={accentColor}
               externalLeaves={leaveRequests}
             />
+          ) : teamSub === "attendance" ? (
+            <AttendanceBoard scope="all" accentColor={accentColor} />
           ) : (
             <div className="space-y-4">
               {/* Filters */}

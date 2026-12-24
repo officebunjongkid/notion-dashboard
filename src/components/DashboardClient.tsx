@@ -9,6 +9,7 @@ import {
   Bell,
   BookOpen,
   Briefcase,
+  Building2,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -58,6 +59,13 @@ const ExecutiveDashboardView = dynamic(
 );
 const CompanyHubView = dynamic(
   () => import("@/components/CompanyHubView").then((m) => m.CompanyHubView),
+  { ssr: false, loading: TabLoader }
+);
+const VirtualOfficeView = dynamic(
+  () =>
+    import("@/components/office/VirtualOfficeView").then(
+      (m) => m.VirtualOfficeView
+    ),
   { ssr: false, loading: TabLoader }
 );
 const SettingsView = dynamic(
@@ -240,6 +248,7 @@ export function DashboardClient({
     setSettings(loaded);
     const allowedIds = new Set<NavTab>([
       "my_overview",
+      "office",
       "overview",
       "performance",
       "projects",
@@ -486,6 +495,7 @@ export function DashboardClient({
   }> = useMemo(
     () => [
       { id: "my_overview", label: dict.nav.my_overview, icon: User, group: "daily" },
+      { id: "office", label: dict.nav.office, icon: Building2, group: "daily" },
       { id: "workspace", label: dict.nav.workspace, icon: Briefcase, group: "daily" },
       { id: "overview", label: dict.nav.overview, icon: Home, group: "ops" },
       ...(canUseExecutive
@@ -1391,6 +1401,14 @@ export function DashboardClient({
             accentColor={settings.accentColor}
             isDark={resolvedDark}
             onGoSubmit={() => setActiveTab("submit")}
+          />
+        )}
+
+        {/* VIRTUAL OFFICE (unmounts on leave to release Realtime & WebRTC mic/cam) */}
+        {activeTab === "office" && (
+          <VirtualOfficeView
+            currentUser={currentUser}
+            accentColor={settings.accentColor}
           />
         )}
 

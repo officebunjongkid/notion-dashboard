@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarRange,
   Check,
+  Clock,
   ExternalLink,
   Pin,
   Plus,
@@ -14,6 +15,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AttendanceBoard } from "@/components/office/AttendanceBoard";
 import { TeamCapacityTimeline } from "@/components/capacity/TeamCapacityTimeline";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DEPARTMENT_LABELS, type AppUser, type Department } from "@/types/auth";
@@ -87,9 +89,9 @@ export function CompanyHubView({
   accentColor,
 }: CompanyHubViewProps) {
   const isExec = currentUser.role === "executive";
-  const [subTab, setSubTab] = useState<"leaves" | "capacity" | "resources">(
-    "leaves"
-  );
+  const [subTab, setSubTab] = useState<
+    "leaves" | "attendance" | "capacity" | "resources"
+  >("leaves");
 
   // Leaves state
   const [leaves, setLeaves] = useState<LeaveRequestRecord[]>([]);
@@ -316,6 +318,11 @@ export function CompanyHubView({
                   id: "leaves",
                   label: `ปฏิทินลา / WFH (${leaves.length})`,
                   icon: CalendarDays,
+                },
+                {
+                  id: "attendance",
+                  label: "ลงเวลาเข้างาน / WFH",
+                  icon: Clock,
                 },
                 {
                   id: "capacity",
@@ -604,7 +611,16 @@ export function CompanyHubView({
         </div>
       )}
 
-      {/* SUB-TAB 2: TEAM CAPACITY TIMELINE */}
+      {/* SUB-TAB 2: TEAM ATTENDANCE / WFH */}
+      {subTab === "attendance" && (
+        <AttendanceBoard
+          scope="team"
+          accentColor={accentColor}
+          allowClockControls
+        />
+      )}
+
+      {/* SUB-TAB 3: TEAM CAPACITY TIMELINE */}
       {subTab === "capacity" && (
         <TeamCapacityTimeline
           tasks={tasks}
