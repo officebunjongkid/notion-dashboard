@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   CoffeeMiniGames,
+  type GamePacket,
   type MiniGameId,
 } from "@/components/office/CoffeeMiniGames";
 import {
@@ -393,10 +394,24 @@ export function VirtualOfficeView({
   dressOpenRef.current = dressOpen;
   draftLookRef.current = draftLook;
 
-  // Coffee corner mini-games modal
+  // Coffee corner mini-games modal + live battle invites
+  type GameInvitePacket = Extract<
+    GamePacket,
+    { type: "ox-challenge" | "catch-start" | "memory-start" }
+  >;
   const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
+  const [activeGameInvite, setActiveGameInvite] = useState<GameInvitePacket | null>(null);
+  const [incomingGameInvite, setIncomingGameInvite] = useState<GameInvitePacket | null>(null);
+  const gameListenerRef = useRef<((pkt: GamePacket) => void) | null>(null);
   const miniGameOpenRef = useRef(false);
   miniGameOpenRef.current = activeMiniGame !== null;
+
+  const registerGameListener = useCallback(
+    (fn: ((pkt: GamePacket) => void) | null) => {
+      gameListenerRef.current = fn;
+    },
+    []
+  );
 
   // Attendance state
   const [attendance, setAttendance] = useState<AttendanceSnapshot | null>(null);
@@ -1361,6 +1376,34 @@ export function VirtualOfficeView({
         };
         if (!m?.from || m.to !== myId || !m.data) return;
         onSignal(m.from, m.data);
+      })
+      .on("broadcast", { event: "game" }, ({ payload }) => {
+        const pkt = payload as GamePacket | null;
+        if (!pkt || typeof pkt.type !== "string" || pkt.fromId === myId) return;
+        gameListenerRef.current?.(pkt);
+        if (
+          (pkt.type === "ox-challenge" && (pkt.toId === "all" || pkt.toId === myId)) ||
+          pkt.type === "catch-start" ||
+          pkt.type === "memory-start"
+        ) {
+          setIncomingGameInvite(pkt);
+          const title =
+            pkt.type === "ox-challenge"
+              ? `⚔️ ${pkt.fromName} ท้าแข่ง OX 1v1!`
+              : pkt.type === "catch-start"
+              ? `☕ ${pkt.fromName} ชวนแข่งรับกาแฟ 30 วิ!`
+              : `🧠 ${pkt.fromName} ชวนแข่งจับคู่การ์ด!`;
+          if (!isActiveRef.current) setUnreadPublic((n) => n + 1);
+          fireNotification(
+            {
+              title,
+              body: "เปิดแท็บออฟฟิศเสมือนเพื่อกดเข้าร่วมแข่ง",
+              tab: "public",
+              kind: "ring",
+            },
+            true
+          );
+        }
       });
 
     void (async () => {
@@ -2089,6 +2132,44 @@ export function VirtualOfficeView({
         </p>
       )}
 
+      {incomingGameInvite && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#806b3e] bg-[#26231c] px-4 py-2.5 text-xs text-[#f8f3e8]">
+          <span className="font-bold text-[#ffd43a]">
+            {incomingGameInvite.type === "ox-challenge"
+              ? `⚔️ ${incomingGameInvite.fromName} ท้าคุณแข่ง OX 1v1!`
+              : incomingGameInvite.type === "catch-start"
+              ? `☕ ${incomingGameInvite.fromName} ชวนแข่งรับกาแฟ 30 วิ!`
+              : `🧠 ${incomingGameInvite.fromName} ชวนแข่งจับคู่การ์ด!`}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const gameId: MiniGameId =
+                  incomingGameInvite.type === "ox-challenge"
+                    ? "ox"
+                    : incomingGameInvite.type === "catch-start"
+                    ? "catch"
+                    : "memory";
+                setActiveGameInvite(incomingGameInvite);
+                setActiveMiniGame(gameId);
+                setIncomingGameInvite(null);
+              }}
+              className="rounded-full bg-[#ffd43a] px-3.5 py-1 text-xs font-bold text-[#272116] hover:bg-[#ffe477]"
+            >
+              รับคำท้า / เข้าร่วม
+            </button>
+            <button
+              type="button"
+              onClick={() => setIncomingGameInvite(null)}
+              className="text-[#bab5a9] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile View Switcher */}
       <div className="flex gap-1.5 lg:hidden">
         {(
@@ -2802,7 +2883,18 @@ export function VirtualOfficeView({
       {activeMiniGame && (
         <CoffeeMiniGames
           initialGame={activeMiniGame}
-          onClose={() => setActiveMiniGame(null)}
+          initialInvite={activeGameInvite}
+          myId={myId}
+          myName={spawn.displayName}
+          onlinePeers={otherUsers.map((u) => ({ id: u.id, name: u.name }))}
+          sendGamePacket={(pkt) =>
+            broadcastEvent("game", pkt as unknown as Record<string, unknown>)
+          }
+          registerListener={registerGameListener}
+          onClose={() => {
+            setActiveMiniGame(null);
+            setActiveGameInvite(null);
+          }}
         />
       )}
 
