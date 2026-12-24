@@ -146,6 +146,7 @@ interface VideoTile {
 interface VirtualOfficeViewProps {
   currentUser: AppUser;
   accentColor: string;
+  isActive?: boolean;
 }
 
 function loadStoredLook(): AvatarLook {
@@ -232,7 +233,10 @@ function VideoStreamTile({ tile }: { tile: VideoTile }) {
 export function VirtualOfficeView({
   currentUser,
   accentColor,
+  isActive = true,
 }: VirtualOfficeViewProps) {
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
   const spawn = useMemo(() => resolveDeskForUser(currentUser), [currentUser]);
   const myId = currentUser.id;
   const realtimeEnabled = isSupabaseConfigured() && !currentUser.isDemo;
@@ -688,7 +692,7 @@ export function VirtualOfficeView({
 
   const syncMediaRoom = useCallback(() => {
     const me = usersRef.current.get(myId);
-    const nextRoom = me ? roomAt(me.x, me.y) ?? null : null;
+    const nextRoom = isActiveRef.current && me ? roomAt(me.x, me.y) ?? null : null;
     if (nextRoom !== mediaRoomRef.current) {
       mediaRoomRef.current = nextRoom;
       mediaRequestsRef.current.clear();
@@ -818,7 +822,7 @@ export function VirtualOfficeView({
       from: string,
       data: { sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit }
     ) => {
-      if (!data || !inSameMediaRoom(usersRef.current.get(from))) return;
+      if (!isActiveRef.current || !data || !inSameMediaRoom(usersRef.current.get(from))) return;
       let peer = peersRef.current.get(from);
       if (!peer && data.sdp?.type === "offer") peer = makePeer(from);
       if (!peer) return;
@@ -869,6 +873,18 @@ export function VirtualOfficeView({
   useEffect(() => {
     void loadAttendance();
   }, [loadAttendance]);
+
+  // Pause WebRTC & keyboard when tab is hidden, refresh attendance/media when active
+  useEffect(() => {
+    if (!isActive) {
+      keysRef.current = {};
+      targetRef.current = null;
+      syncMediaRoom();
+    } else {
+      syncMediaRoom();
+      void loadAttendance();
+    }
+  }, [isActive, loadAttendance, syncMediaRoom]);
 
   async function handleClockAction(action: "clock_in" | "clock_out") {
     if (busyClock) return;
@@ -1180,7 +1196,7 @@ export function VirtualOfficeView({
 
     // Periodic peer connection attempt while inside a media room
     const peerInterval = window.setInterval(() => {
-      if (!mediaRoomRef.current) return;
+      if (!isActiveRef.current || !mediaRoomRef.current) return;
       for (const u of usersRef.current.values()) {
         if (
           u.id !== myId &&
@@ -1211,18 +1227,24 @@ export function VirtualOfficeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myId, realtimeEnabled, spawn.displayName, spawn.role, spawn.x, spawn.y]);
 
-  // ================= Keyboard & Canvas 60fps Loop =================
+  // ================= Keyboard & Canvas 60fps Loop (runs only when tab is active) =================
   useEffect(() => {
-    const floor = document.createElement("canvas");
-    floor.width = OFFICE_MAP_WIDTH;
-    floor.height = OFFICE_MAP_HEIGHT;
-    const fCtx = floor.getContext("2d");
-    if (fCtx) paintOfficeMap(fCtx, OFFICE_ZONES, PERSONAL_ROOMS, OFFICE_TEAM);
-    floorCanvasRef.current = floor;
+    if (!isActive) return;
 
-    const logo = new Image();
-    logo.src = "/virtual-office/bjk-logo.png";
-    lobbyLogoRef.current = logo;
+    if (!floorCanvasRef.current) {
+      const floor = document.createElement("canvas");
+      floor.width = OFFICE_MAP_WIDTH;
+      floor.height = OFFICE_MAP_HEIGHT;
+      const fCtx = floor.getContext("2d");
+      if (fCtx) paintOfficeMap(fCtx, OFFICE_ZONES, PERSONAL_ROOMS, OFFICE_TEAM);
+      floorCanvasRef.current = floor;
+    }
+
+    if (!lobbyLogoRef.current) {
+      const logo = new Image();
+      logo.src = "/virtual-office/bjk-logo.png";
+      lobbyLogoRef.current = logo;
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = document.activeElement?.tagName ?? "";
@@ -1541,7 +1563,7 @@ export function VirtualOfficeView({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [broadcastEvent, inSameMediaRoom, myId, refreshMeetingUi, syncMediaRoom, syncVoice, trackPresence]);
+  }, [broadcastEvent, inSameMediaRoom, isActive, myId, refreshMeetingUi, syncMediaRoom, syncVoice, trackPresence]);
 
   // ================= UI Handlers =================
   function handleCanvasClick(e: React.MouseEvent<HTMLCanvasElement>) {

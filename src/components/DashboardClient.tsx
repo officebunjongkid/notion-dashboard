@@ -1404,13 +1404,14 @@ export function DashboardClient({
           />
         )}
 
-        {/* VIRTUAL OFFICE (unmounts on leave to release Realtime & WebRTC mic/cam) */}
-        {activeTab === "office" && (
+        {/* VIRTUAL OFFICE (always mounted on login so avatar joins office immediately; canvas & WebRTC pause when hidden) */}
+        <div className={activeTab === "office" ? "block" : "hidden"}>
           <VirtualOfficeView
             currentUser={currentUser}
             accentColor={settings.accentColor}
+            isActive={activeTab === "office"}
           />
-        )}
+        </div>
 
         {/* TASKS DETAIL */}
         {activeTab === "tasks" && (
