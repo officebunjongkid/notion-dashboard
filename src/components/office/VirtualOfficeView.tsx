@@ -5,6 +5,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   Bell,
   Clock,
+  Coffee,
+  Gamepad2,
   LogIn,
   LogOut,
   Mic,
@@ -15,6 +17,10 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import {
+  CoffeeMiniGames,
+  type MiniGameId,
+} from "@/components/office/CoffeeMiniGames";
 import {
   formatBangkokTime,
   formatDurationThai,
@@ -386,6 +392,11 @@ export function VirtualOfficeView({
   const draftLookRef = useRef<AvatarLook>(draftLook);
   dressOpenRef.current = dressOpen;
   draftLookRef.current = draftLook;
+
+  // Coffee corner mini-games modal
+  const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
+  const miniGameOpenRef = useRef(false);
+  miniGameOpenRef.current = activeMiniGame !== null;
 
   // Attendance state
   const [attendance, setAttendance] = useState<AttendanceSnapshot | null>(null);
@@ -1433,6 +1444,7 @@ export function VirtualOfficeView({
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (miniGameOpenRef.current) return;
       const tag = document.activeElement?.tagName ?? "";
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const k = e.key.toLowerCase();
@@ -2131,8 +2143,18 @@ export function VirtualOfficeView({
           />
 
           <p className="mt-2 text-center text-[11px] text-[#bab5a9]">
-            คลิกบนแผนที่ หรือใช้ปุ่มลูกศร / W A S D เพื่อเดิน · เข้าห้อง Meeting หรือห้องส่วนตัวเพื่อเปิดไมค์/กล้อง
+            คลิกบนแผนที่ หรือใช้ปุ่มลูกศร / W A S D เพื่อเดิน · เข้าห้อง Meeting หรือห้องส่วนตัวเพื่อเปิดไมค์/กล้อง · เดินไปมุมกาแฟเพื่อเล่นมินิเกม
           </p>
+          {zoneName === "มุมกาแฟ" && (
+            <button
+              type="button"
+              onClick={() => setActiveMiniGame("catch")}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#ffd43a] px-4 py-1.5 text-xs font-bold text-[#272116] shadow-md transition hover:bg-[#ffe477]"
+            >
+              <Gamepad2 className="h-3.5 w-3.5" />
+              เปิดมุมเกมกาแฟ (3 เกม)
+            </button>
+          )}
         </div>
 
         {/* Office Sidebar */}
@@ -2175,6 +2197,33 @@ export function VirtualOfficeView({
               <p className="text-[11px] text-[#bab5a9]">
                 ในห้อง: {nearbyNames.join(", ")}
               </p>
+            )}
+
+            {zoneName === "มุมกาแฟ" && (
+              <div className="mt-2.5 space-y-2 rounded-xl border border-[#806b3e] bg-[#262627] p-2.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#ffd43a]">
+                  <Coffee className="h-3.5 w-3.5" />
+                  มุมเกมกาแฟ (พักเบรก)
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ["catch", "☕ รับกาแฟ"],
+                      ["ox", "⭕❌ OX"],
+                      ["memory", "🧠 จับคู่"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setActiveMiniGame(id)}
+                      className="rounded-lg bg-[#ffd43a] py-1.5 text-[11px] font-bold text-[#272116] hover:bg-[#ffe477]"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             {activeMeeting && (
@@ -2747,6 +2796,14 @@ export function VirtualOfficeView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Coffee Corner Mini-Games Modal */}
+      {activeMiniGame && (
+        <CoffeeMiniGames
+          initialGame={activeMiniGame}
+          onClose={() => setActiveMiniGame(null)}
+        />
       )}
 
       {/* Attendance History Modal */}
