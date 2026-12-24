@@ -2461,6 +2461,12 @@ export function VirtualOfficeView({
                       setChatDraft(e.target.value);
                       if (e.target.value.trim()) emitTyping("public");
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        handleSendPublicChat(e);
+                      }
+                    }}
                     placeholder="พิมพ์ข้อความ…"
                     maxLength={500}
                     className="min-w-0 flex-1 rounded-lg border border-[#41403c] bg-[#262627] px-2.5 py-1 text-xs text-[#f8f3e8]"
@@ -2558,6 +2564,12 @@ export function VirtualOfficeView({
                     onChange={(e) => {
                       setPrivateDraft(e.target.value);
                       if (e.target.value.trim()) emitTyping("private");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        handleSendPrivate(false);
+                      }
                     }}
                     placeholder="ข้อความส่วนตัว…"
                     maxLength={500}
