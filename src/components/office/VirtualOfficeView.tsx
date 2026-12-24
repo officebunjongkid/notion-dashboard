@@ -243,6 +243,8 @@ export function VirtualOfficeView({
   const floorCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lobbyLogoRef = useRef<HTMLImageElement | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const subscribedRef = useRef(false);
+  const presenceTimerRef = useRef<number | null>(null);
 
   const usersRef = useRef<Map<string, OfficeUser>>(new Map());
   const keysRef = useRef<Record<string, boolean>>({});
@@ -384,21 +386,35 @@ export function VirtualOfficeView({
     privateEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [privateMessages]);
 
-  // Helper: broadcast message safely
+  // Helper: broadcast message safely (only over active WS subscription — never HTTP fallback)
   const broadcastEvent = useCallback((event: string, payload: Record<string, unknown>) => {
     const ch = channelRef.current;
-    if (!ch) return;
+    if (!ch || !subscribedRef.current) return;
     void ch.send({ type: "broadcast", event, payload });
   }, []);
 
-  // Helper: track low-frequency Presence state
+  // Helper: track low-frequency Presence state (hard 600ms floor prevents ClientPresenceRateLimitReached)
   const trackPresence = useCallback(
     (force = false) => {
       const ch = channelRef.current;
       const me = usersRef.current.get(myId);
-      if (!ch || !me) return;
+      if (!ch || !me || !subscribedRef.current) return;
       const now = performance.now();
-      if (!force && now - lastPresenceSentRef.current < PRESENCE_SYNC_MS) return;
+      const minGap = force ? 600 : PRESENCE_SYNC_MS;
+      const wait = minGap - (now - lastPresenceSentRef.current);
+      if (wait > 0) {
+        if (force && presenceTimerRef.current === null) {
+          presenceTimerRef.current = window.setTimeout(() => {
+            presenceTimerRef.current = null;
+            trackPresence(true);
+          }, wait);
+        }
+        return;
+      }
+      if (presenceTimerRef.current !== null) {
+        window.clearTimeout(presenceTimerRef.current);
+        presenceTimerRef.current = null;
+      }
       lastPresenceSentRef.current = now;
       const payload: PresencePayload = {
         userId: me.id,
@@ -1139,20 +1155,26 @@ export function VirtualOfficeView({
         const { data } = await supabase.auth.getSession();
         if (cancelled) return;
         if (data.session?.access_token) {
-          supabase.realtime.setAuth(data.session.access_token);
+          await supabase.realtime.setAuth(data.session.access_token);
         }
+        if (cancelled) return;
         channel.subscribe((status) => {
           if (cancelled) return;
           if (status === "SUBSCRIBED") {
+            subscribedRef.current = true;
             setRtStatus("connected");
             trackPresence(true);
             broadcastEvent("room-sync-req", {});
-          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+            subscribedRef.current = false;
             setRtStatus("error");
           }
         });
       } catch {
-        if (!cancelled) setRtStatus("error");
+        if (!cancelled) {
+          subscribedRef.current = false;
+          setRtStatus("error");
+        }
       }
     })();
 
@@ -1173,6 +1195,11 @@ export function VirtualOfficeView({
 
     return () => {
       cancelled = true;
+      subscribedRef.current = false;
+      if (presenceTimerRef.current !== null) {
+        window.clearTimeout(presenceTimerRef.current);
+        presenceTimerRef.current = null;
+      }
       window.clearInterval(peerInterval);
       for (const id of Array.from(peersRef.current.keys())) closePeer(id);
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
