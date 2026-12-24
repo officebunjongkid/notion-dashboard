@@ -5,7 +5,10 @@ export type ArcadeGameId =
   | "gartic"
   | "snake"
   | "bomberman"
-  | "bombparty";
+  | "bombparty"
+  | "uno"
+  | "spyfall"
+  | "flappy";
 
 export type ArcadeTabId = ArcadeGameId | "leaderboard";
 
@@ -71,6 +74,27 @@ export const ARCADE_GAMES: readonly ArcadeGameMeta[] = [
     label: "Bomb Party",
     players: "2–10 คน",
     desc: "ต่อคำตามพยางค์ก่อนระเบิดเวลาหมด 3 หัวใจ",
+  },
+  {
+    id: "uno",
+    icon: "🃏",
+    label: "UNO การ์ดสี",
+    players: "1–8 คน",
+    desc: "ลงการ์ดสี/เลข +2 +4 ข้ามตา กลับทิศ หมดมือก่อนชนะ",
+  },
+  {
+    id: "spyfall",
+    icon: "🕵️",
+    label: "สายลับออฟฟิศ",
+    players: "3–10 คน",
+    desc: "ทุกคนรู้สถานที่ลับ ยกเว้นสายลับ 1 คน ถามตอบแล้วโหวตจับ!",
+  },
+  {
+    id: "flappy",
+    icon: "🐤",
+    label: "Flappy Race",
+    players: "1–10 คน",
+    desc: "นกกระโดดลอดท่อด่านเดียวกันพร้อมกัน เห็นเงาเพื่อนบินสดๆ",
   },
 ];
 

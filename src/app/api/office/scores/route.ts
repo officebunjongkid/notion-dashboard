@@ -18,6 +18,9 @@ const VALID_GAMES = new Set([
   "snake",
   "bomberman",
   "bombparty",
+  "uno",
+  "spyfall",
+  "flappy",
 ]);
 
 type GameType =
@@ -27,7 +30,10 @@ type GameType =
   | "gartic"
   | "snake"
   | "bomberman"
-  | "bombparty";
+  | "bombparty"
+  | "uno"
+  | "spyfall"
+  | "flappy";
 
 interface ScoreRow {
   userId: string;
@@ -66,6 +72,9 @@ function aggregateLeaderboard(rows: ScoreRow[]) {
     snake: new Map(),
     bomberman: new Map(),
     bombparty: new Map(),
+    uno: new Map(),
+    spyfall: new Map(),
+    flappy: new Map(),
   };
 
   for (const r of rows) {
@@ -88,6 +97,9 @@ function aggregateLeaderboard(rows: ScoreRow[]) {
     snake: [],
     bomberman: [],
     bombparty: [],
+    uno: [],
+    spyfall: [],
+    flappy: [],
   };
 
   for (const game of Object.keys(byGame) as GameType[]) {

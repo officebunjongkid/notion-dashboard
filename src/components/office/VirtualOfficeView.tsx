@@ -2215,7 +2215,7 @@ export function VirtualOfficeView({
               className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#ffd43a] px-4 py-1.5 text-xs font-bold text-[#272116] shadow-md transition hover:bg-[#ffe477]"
             >
               <Gamepad2 className="h-3.5 w-3.5" />
-              เปิดมุมเกมกาแฟ (7 เกม · 2–10 คน)
+              เปิดมุมเกมกาแฟ (10 เกม · 2–10 คน)
             </button>
           )}
         </div>
@@ -2266,7 +2266,7 @@ export function VirtualOfficeView({
               <div className="mt-2.5 space-y-2 rounded-xl border border-[#806b3e] bg-[#262627] p-2.5">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#ffd43a]">
                   <Coffee className="h-3.5 w-3.5" />
-                  Coffee Arcade (7 เกม · 2–10 คน)
+                  Coffee Arcade (10 เกม · 2–10 คน)
                 </p>
                 <div className="flex flex-wrap gap-1">
                   {ARCADE_GAMES.map((g) => (

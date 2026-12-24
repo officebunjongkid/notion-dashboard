@@ -4,10 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Coffee, Play, RotateCcw, Swords, Trophy, Users, X } from "lucide-react";
 import { BombermanGame } from "./BombermanGame";
 import { BombPartyGame } from "./BombPartyGame";
+import { FlappyRaceGame } from "./FlappyRaceGame";
 import { GarticGame } from "./GarticGame";
 import { PacmanArenaGame } from "./PacmanArenaGame";
 import { SnakeArenaGame } from "./SnakeArenaGame";
+import { SpyfallGame } from "./SpyfallGame";
 import { TetrisBattleGame } from "./TetrisBattleGame";
+import { UnoGame } from "./UnoGame";
 import {
   ARCADE_GAMES,
   type ArcadeGameId,
@@ -63,7 +66,7 @@ function ArcadeLeaderboard({ myId, refreshKey }: { myId: string; refreshKey: num
       <div className="flex items-center justify-between">
         <p className="flex items-center gap-1.5 font-bold text-[#ffd43a]">
           <Trophy className="h-4 w-4" />
-          ตารางคะแนนรวมมุมกาแฟ (7 เกม)
+          ตารางคะแนนรวมมุมกาแฟ (10 เกม)
         </p>
         <button
           type="button"
@@ -407,6 +410,9 @@ export function ArcadeHubModal({
             {tab === "snake" && <SnakeArenaGame {...gameProps} />}
             {tab === "bomberman" && <BombermanGame {...gameProps} />}
             {tab === "bombparty" && <BombPartyGame {...gameProps} />}
+            {tab === "uno" && <UnoGame {...gameProps} />}
+            {tab === "spyfall" && <SpyfallGame {...gameProps} />}
+            {tab === "flappy" && <FlappyRaceGame {...gameProps} />}
 
             <div className="flex justify-end border-t border-[#41403c] pt-2">
               <button
