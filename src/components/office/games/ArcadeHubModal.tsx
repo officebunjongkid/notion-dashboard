@@ -139,10 +139,12 @@ export function ArcadeHubModal({
   matchIdRef.current = matchId;
   const tabRef = useRef<ArcadeTabId>(tab);
   tabRef.current = tab;
+  const joinedInviteIdRef = useRef<string | null>(null);
 
-  // Auto-join lobby if opened from an invite banner
+  // Auto-join lobby ONCE per invite (never reset mid-game on parent re-renders)
   useEffect(() => {
-    if (!initialInvite) return;
+    if (!initialInvite || joinedInviteIdRef.current === initialInvite.matchId) return;
+    joinedInviteIdRef.current = initialInvite.matchId;
     setTab(initialInvite.game);
     setMatchId(initialInvite.matchId);
     setIsHost(false);

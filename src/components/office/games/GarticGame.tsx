@@ -72,6 +72,10 @@ export function GarticGame({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
   const lastPtRef = useRef<{ x: number; y: number } | null>(null);
+  const pendingStrokesRef = useRef<
+    Array<[number, number, number, number, string, number]>
+  >([]);
+  const flushTimerRef = useRef<number | null>(null);
   const savedRef = useRef(false);
 
   const roster = players.length > 0 ? players : [{ id: myId, name: myName }];
@@ -167,7 +171,16 @@ export function GarticGame({
   // Incoming strokes & guesses
   useEffect(() => {
     if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "stroke") {
+    if (lastEvent.action === "strokes") {
+      const segs = lastEvent.data?.segs as
+        | Array<[number, number, number, number, string, number]>
+        | undefined;
+      if (Array.isArray(segs)) {
+        for (const [x1, y1, x2, y2, c, sz] of segs) {
+          drawSegment(x1, y1, x2, y2, c || "#111", Number(sz) || 4);
+        }
+      }
+    } else if (lastEvent.action === "stroke") {
       const d = lastEvent.data as {
         x1: number;
         y1: number;
@@ -213,6 +226,24 @@ export function GarticGame({
     }
   }, [clearCanvasLocal, drawSegment, drawer.id, drawer.name, lastEvent, myId]);
 
+  const flushStrokes = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    if (pendingStrokesRef.current.length === 0) return;
+    const batch = pendingStrokesRef.current.splice(0, 60);
+    sendEvent("strokes", { segs: batch });
+  }, [sendEvent]);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+      }
+    };
+  }, []);
+
   function getPos(e: React.PointerEvent<HTMLCanvasElement>) {
     const cv = canvasRef.current!;
     const r = cv.getBoundingClientRect();
@@ -231,21 +262,28 @@ export function GarticGame({
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!drawingRef.current || !isDrawer || !lastPtRef.current) return;
     const pt = getPos(e);
+    const dx = pt.x - lastPtRef.current.x;
+    const dy = pt.y - lastPtRef.current.y;
+    if (dx * dx + dy * dy < 9) return; // skip sub-3px jitter
     drawSegment(lastPtRef.current.x, lastPtRef.current.y, pt.x, pt.y, color, brushSize);
-    sendEvent("stroke", {
-      x1: Math.round(lastPtRef.current.x),
-      y1: Math.round(lastPtRef.current.y),
-      x2: Math.round(pt.x),
-      y2: Math.round(pt.y),
+    pendingStrokesRef.current.push([
+      Math.round(lastPtRef.current.x),
+      Math.round(lastPtRef.current.y),
+      Math.round(pt.x),
+      Math.round(pt.y),
       color,
-      size: brushSize,
-    });
+      brushSize,
+    ]);
+    if (flushTimerRef.current === null) {
+      flushTimerRef.current = window.setTimeout(flushStrokes, 110);
+    }
     lastPtRef.current = pt;
   }
 
   function handlePointerUp() {
     drawingRef.current = false;
     lastPtRef.current = null;
+    flushStrokes();
   }
 
   function submitGuess(e: React.FormEvent) {

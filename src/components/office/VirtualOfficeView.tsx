@@ -475,6 +475,13 @@ export function VirtualOfficeView({
     void ch.send({ type: "broadcast", event, payload });
   }, []);
 
+  const sendArcadePacket = useCallback(
+    (pkt: ArcadePacket) => {
+      broadcastEvent("game", pkt as unknown as Record<string, unknown>);
+    },
+    [broadcastEvent]
+  );
+
   // Helper: track low-frequency Presence state (join, status, look, mode only — never on walking!)
   const trackPresence = useCallback(
     (force = false) => {
@@ -2869,9 +2876,7 @@ export function VirtualOfficeView({
           initialInvite={activeGameInvite}
           myId={myId}
           myName={spawn.displayName}
-          sendPacket={(pkt) =>
-            broadcastEvent("game", pkt as unknown as Record<string, unknown>)
-          }
+          sendPacket={sendArcadePacket}
           registerListener={registerGameListener}
           onClose={() => {
             setActiveMiniGame(null);
