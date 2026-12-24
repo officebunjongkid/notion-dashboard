@@ -62,7 +62,7 @@ export const OFFICE_TEAM: readonly TeamMemberDesk[] = [
   { name: "KIK", role: "Graphic", desk: [60, 200], aliases: ["kik", "กิ๊ก"] },
   { name: "MEEPOOH", role: "AE", desk: [185, 200], aliases: ["meepooh", "pooh", "หมีพูห์", "pumara"] },
   { name: "SONG", role: "บัญชี", desk: [310, 200], aliases: ["song", "สอง"] },
-  { name: "P'TAE", role: "CEO", desk: [52, 374], aliases: ["tetae", "tae", "พี่เต้", "bunjongkid"] },
+  { name: "P'TAE", role: "CEO", desk: [52, 374], aliases: ["tetae", "tae", "พี่เต้"] },
   { name: "P'THEP", role: "Founder", desk: [170, 374], aliases: ["thepkumi", "thep", "พี่เทพ"] },
   { name: "P'JOE", role: "Art Director", desk: [390, 374], aliases: ["joe", "พี่โจ"] },
 ];
@@ -236,13 +236,24 @@ export function resolveDeskForUser(user: AppUser): {
   x: number;
   y: number;
 } {
-  const candidates = [
-    user.fullName,
-    user.notionName ?? "",
-    user.email.split("@")[0] ?? "",
-  ]
+  const emailLocal = (user.email.split("@")[0] ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9ก-๙]/g, "");
+  const candidates = [user.fullName, user.notionName ?? "", emailLocal]
     .map((s) => s.toLowerCase().replace(/[^a-z0-9ก-๙]/g, ""))
     .filter(Boolean);
+
+  // Exact email local-part mapping for shared/domain emails that shouldn't substring-match
+  if (emailLocal === "bunjongkid") {
+    const tae = OFFICE_TEAM.find((m) => m.name === "P'TAE")!;
+    return {
+      deskName: tae.name,
+      displayName: tae.name,
+      role: tae.role,
+      x: tae.desk[0] + 40,
+      y: tae.desk[1] + 62,
+    };
+  }
 
   for (const member of OFFICE_TEAM) {
     const keys = [member.name, ...(member.aliases ?? [])].map((s) =>
