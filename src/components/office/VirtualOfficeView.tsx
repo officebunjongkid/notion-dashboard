@@ -75,7 +75,7 @@ const ICE_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
 const MOVE_BROADCAST_MS = 120; // ~8/s max per walking user (well within Supabase Free broadcast limit)
-const PRESENCE_SYNC_MS = 1600; // low-frequency state sync (stays within Supabase Free 20 presence/s limit)
+const PRESENCE_MIN_GAP_MS = 3500; // hard 3.5s floor — guarantees zero ClientPresenceRateLimitReached kicks
 
 interface OfficeUser {
   id: string;
@@ -397,16 +397,15 @@ export function VirtualOfficeView({
     void ch.send({ type: "broadcast", event, payload });
   }, []);
 
-  // Helper: track low-frequency Presence state (hard 600ms floor prevents ClientPresenceRateLimitReached)
+  // Helper: track low-frequency Presence state (join, status, look, mode only — never on walking!)
   const trackPresence = useCallback(
     (force = false) => {
       const ch = channelRef.current;
       const me = usersRef.current.get(myId);
       if (!ch || !me || !subscribedRef.current) return;
       const now = performance.now();
-      const minGap = force ? 600 : PRESENCE_SYNC_MS;
-      const wait = minGap - (now - lastPresenceSentRef.current);
-      if (wait > 0) {
+      const wait = PRESENCE_MIN_GAP_MS - (now - lastPresenceSentRef.current);
+      if (wait > 0 && lastPresenceSentRef.current > 0) {
         if (force && presenceTimerRef.current === null) {
           presenceTimerRef.current = window.setTimeout(() => {
             presenceTimerRef.current = null;
@@ -1126,6 +1125,10 @@ export function VirtualOfficeView({
         refreshMeetingUi(usersRef.current.get(myId));
       })
       .on("broadcast", { event: "room-sync-req" }, () => {
+        const me = usersRef.current.get(myId);
+        if (me) {
+          broadcastEvent("move", { id: me.id, x: Math.round(me.x), y: Math.round(me.y) });
+        }
         if (roomsRef.current.A || roomsRef.current.B) {
           broadcastEvent("room-sync", {
             A: roomsRef.current.A,
@@ -1313,7 +1316,6 @@ export function VirtualOfficeView({
           }
           if (changedZone) {
             syncMediaRoom();
-            trackPresence(true);
           } else if (mediaRoomRef.current) {
             syncVoice();
           }
@@ -1321,7 +1323,6 @@ export function VirtualOfficeView({
           broadcastEvent("move", { id: me.id, x: Math.round(me.x), y: Math.round(me.y) });
           lastMoveSentRef.current = performance.now();
           pendingMoveRef.current = false;
-          trackPresence(false);
         }
       }
 
