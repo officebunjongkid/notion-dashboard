@@ -10,7 +10,24 @@ import {
 
 export const dynamic = "force-dynamic";
 
-type GameType = "catch" | "ox" | "memory";
+const VALID_GAMES = new Set([
+  "worms",
+  "tetris",
+  "pacman",
+  "gartic",
+  "snake",
+  "bomberman",
+  "bombparty",
+]);
+
+type GameType =
+  | "worms"
+  | "tetris"
+  | "pacman"
+  | "gartic"
+  | "snake"
+  | "bomberman"
+  | "bombparty";
 
 interface ScoreRow {
   userId: string;
@@ -37,50 +54,50 @@ async function readLocal(): Promise<ScoreRow[]> {
 
 async function writeLocal(rows: ScoreRow[]): Promise<void> {
   await fs.mkdir(path.dirname(LOCAL_PATH), { recursive: true });
-  await fs.writeFile(LOCAL_PATH, JSON.stringify(rows.slice(0, 300), null, 2), "utf8");
+  await fs.writeFile(LOCAL_PATH, JSON.stringify(rows.slice(0, 500), null, 2), "utf8");
 }
 
 function aggregateLeaderboard(rows: ScoreRow[]) {
-  const catchBest = new Map<string, { name: string; score: number }>();
-  const oxWins = new Map<string, { name: string; wins: number }>();
-  const memoryBest = new Map<string, { name: string; moves: number; sec: number }>();
+  const byGame: Record<GameType, Map<string, { name: string; best: number; wins: number }>> = {
+    worms: new Map(),
+    tetris: new Map(),
+    pacman: new Map(),
+    gartic: new Map(),
+    snake: new Map(),
+    bomberman: new Map(),
+    bombparty: new Map(),
+  };
 
   for (const r of rows) {
-    if (r.game === "catch") {
-      const prev = catchBest.get(r.userId);
-      if (!prev || r.score > prev.score) {
-        catchBest.set(r.userId, { name: r.memberName, score: r.score });
-      }
-    } else if (r.game === "ox") {
-      const prev = oxWins.get(r.userId);
-      oxWins.set(r.userId, {
-        name: r.memberName,
-        wins: (prev?.wins ?? 0) + (r.score > 0 ? 1 : 0),
-      });
-    } else if (r.game === "memory" && r.score > 0) {
-      const sec = Number(r.detail) || 0;
-      const prev = memoryBest.get(r.userId);
-      if (!prev || r.score < prev.moves || (r.score === prev.moves && sec < prev.sec)) {
-        memoryBest.set(r.userId, { name: r.memberName, moves: r.score, sec });
-      }
-    }
+    const bucket = byGame[r.game];
+    if (!bucket) continue;
+    const prev = bucket.get(r.userId) ?? { name: r.memberName, best: 0, wins: 0 };
+    const isWin = r.detail === "win";
+    bucket.set(r.userId, {
+      name: r.memberName,
+      best: Math.max(prev.best, r.score),
+      wins: prev.wins + (isWin ? 1 : 0),
+    });
   }
 
-  return {
-    catch: Array.from(catchBest.entries())
-      .map(([userId, v]) => ({ userId, ...v }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 10),
-    ox: Array.from(oxWins.entries())
-      .map(([userId, v]) => ({ userId, ...v }))
-      .filter((v) => v.wins > 0)
-      .sort((a, b) => b.wins - a.wins)
-      .slice(0, 10),
-    memory: Array.from(memoryBest.entries())
-      .map(([userId, v]) => ({ userId, ...v }))
-      .sort((a, b) => a.moves - b.moves || a.sec - b.sec)
-      .slice(0, 10),
+  const out: Record<GameType, Array<{ userId: string; name: string; best: number; wins: number }>> = {
+    worms: [],
+    tetris: [],
+    pacman: [],
+    gartic: [],
+    snake: [],
+    bomberman: [],
+    bombparty: [],
   };
+
+  for (const game of Object.keys(byGame) as GameType[]) {
+    out[game] = Array.from(byGame[game].entries())
+      .map(([userId, v]) => ({ userId, ...v }))
+      .sort((a, b) => b.wins - a.wins || b.best - a.best)
+      .slice(0, 10);
+  }
+
+  return out;
 }
 
 export async function GET() {
@@ -94,20 +111,22 @@ export async function GET() {
         .from("office_game_scores")
         .select("user_id, member_name, game, score, detail, created_at")
         .order("created_at", { ascending: false })
-        .limit(300);
+        .limit(500);
       if (error) throw new Error(error.message);
-      const rows: ScoreRow[] = (data ?? []).map((r) => ({
-        userId: String(r.user_id),
-        memberName: String(r.member_name),
-        game: r.game as GameType,
-        score: Number(r.score) || 0,
-        detail: String(r.detail ?? ""),
-        createdAt: String(r.created_at),
-      }));
+      const rows: ScoreRow[] = (data ?? [])
+        .filter((r) => VALID_GAMES.has(String(r.game)))
+        .map((r) => ({
+          userId: String(r.user_id),
+          memberName: String(r.member_name),
+          game: r.game as GameType,
+          score: Number(r.score) || 0,
+          detail: String(r.detail ?? ""),
+          createdAt: String(r.created_at),
+        }));
       return NextResponse.json(aggregateLeaderboard(rows), { status: 200 });
     }
 
-    const rows = await readLocal();
+    const rows = (await readLocal()).filter((r) => VALID_GAMES.has(r.game));
     return NextResponse.json(aggregateLeaderboard(rows), { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "โหลดตารางคะแนนไม่สำเร็จ";
@@ -126,11 +145,11 @@ export async function POST(request: NextRequest) {
       detail?: string;
     } | null;
 
-    if (!body || (body.game !== "catch" && body.game !== "ox" && body.game !== "memory")) {
+    if (!body?.game || !VALID_GAMES.has(body.game)) {
       return NextResponse.json({ error: "Invalid game" }, { status: 400 });
     }
     const score = Math.round(Number(body.score));
-    if (!Number.isFinite(score) || score < 0 || score > 10000) {
+    if (!Number.isFinite(score) || score < 0 || score > 100000) {
       return NextResponse.json({ error: "Invalid score" }, { status: 400 });
     }
     const detail =
@@ -156,7 +175,7 @@ export async function POST(request: NextRequest) {
     rows.unshift({
       userId: auth.user.id,
       memberName,
-      game: body.game,
+      game: body.game as GameType,
       score,
       detail,
       createdAt: new Date().toISOString(),

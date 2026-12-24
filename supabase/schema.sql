@@ -891,8 +891,8 @@ create table if not exists public.office_game_scores (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
   member_name text not null,
-  game text not null check (game in ('catch', 'ox', 'memory')),
-  score integer not null check (score >= 0 and score <= 10000),
+  game text not null check (game in ('worms', 'tetris', 'pacman', 'gartic', 'snake', 'bomberman', 'bombparty')),
+  score integer not null check (score >= 0 and score <= 100000),
   detail text not null default '',
   created_at timestamptz not null default now()
 );

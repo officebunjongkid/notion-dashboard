@@ -17,11 +17,12 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { ArcadeHubModal } from "@/components/office/games/ArcadeHubModal";
 import {
-  CoffeeMiniGames,
-  type GamePacket,
-  type MiniGameId,
-} from "@/components/office/CoffeeMiniGames";
+  ARCADE_GAMES,
+  type ArcadePacket,
+  type ArcadeTabId,
+} from "@/components/office/games/types";
 import {
   formatBangkokTime,
   formatDurationThai,
@@ -394,27 +395,17 @@ export function VirtualOfficeView({
   dressOpenRef.current = dressOpen;
   draftLookRef.current = draftLook;
 
-  // Coffee corner mini-games modal + live battle invites
-  type GameInvitePacket = Extract<
-    GamePacket,
-    {
-      type:
-        | "ox-challenge"
-        | "catch-invite"
-        | "catch-start"
-        | "memory-invite"
-        | "memory-start";
-    }
-  >;
-  const [activeMiniGame, setActiveMiniGame] = useState<MiniGameId | null>(null);
+  // Coffee corner arcade modal + live battle invites
+  type GameInvitePacket = Extract<ArcadePacket, { type: "lobby-invite" }>;
+  const [activeMiniGame, setActiveMiniGame] = useState<ArcadeTabId | null>(null);
   const [activeGameInvite, setActiveGameInvite] = useState<GameInvitePacket | null>(null);
   const [incomingGameInvite, setIncomingGameInvite] = useState<GameInvitePacket | null>(null);
-  const gameListenerRef = useRef<((pkt: GamePacket) => void) | null>(null);
+  const gameListenerRef = useRef<((pkt: ArcadePacket) => void) | null>(null);
   const miniGameOpenRef = useRef(false);
   miniGameOpenRef.current = activeMiniGame !== null;
 
   const registerGameListener = useCallback(
-    (fn: ((pkt: GamePacket) => void) | null) => {
+    (fn: ((pkt: ArcadePacket) => void) | null) => {
       gameListenerRef.current = fn;
     },
     []
@@ -1385,26 +1376,17 @@ export function VirtualOfficeView({
         onSignal(m.from, m.data);
       })
       .on("broadcast", { event: "game" }, ({ payload }) => {
-        const pkt = payload as GamePacket | null;
+        const pkt = payload as ArcadePacket | null;
         if (!pkt || typeof pkt.type !== "string" || pkt.fromId === myId) return;
         gameListenerRef.current?.(pkt);
-        if (
-          (pkt.type === "ox-challenge" && (pkt.toId === "all" || pkt.toId === myId)) ||
-          (pkt.type === "catch-invite" && (pkt.toId === "all" || pkt.toId === myId)) ||
-          (pkt.type === "memory-invite" && (pkt.toId === "all" || pkt.toId === myId))
-        ) {
+        if (pkt.type === "lobby-invite") {
           setIncomingGameInvite(pkt);
-          const title =
-            pkt.type === "ox-challenge"
-              ? `⚔️ ${pkt.fromName} ท้าแข่ง OX 1v1!`
-              : pkt.type === "catch-invite"
-              ? `☕ ${pkt.fromName} เปิดห้องชวนแข่งรับกาแฟ!`
-              : `🧠 ${pkt.fromName} เปิดห้องชวนแข่งจับคู่การ์ด!`;
+          const meta = ARCADE_GAMES.find((g) => g.id === pkt.game);
           if (!isActiveRef.current) setUnreadPublic((n) => n + 1);
           fireNotification(
             {
-              title,
-              body: "เปิดแท็บออฟฟิศเสมือนเพื่อกดเข้าร่วมแข่ง",
+              title: `${meta?.icon ?? "🎮"} ${pkt.fromName} ชวนเล่น ${meta?.label ?? pkt.game}!`,
+              body: "เปิดแท็บออฟฟิศเสมือนเพื่อกดเข้าร่วมห้องแข่ง",
               tab: "public",
               kind: "ring",
             },
@@ -2142,31 +2124,22 @@ export function VirtualOfficeView({
       {incomingGameInvite && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#806b3e] bg-[#26231c] px-4 py-2.5 text-xs text-[#f8f3e8]">
           <span className="font-bold text-[#ffd43a]">
-            {incomingGameInvite.type === "ox-challenge"
-              ? `⚔️ ${incomingGameInvite.fromName} ท้าคุณแข่ง OX 1v1!`
-              : incomingGameInvite.type === "catch-invite" ||
-                incomingGameInvite.type === "catch-start"
-              ? `☕ ${incomingGameInvite.fromName} เปิดห้องชวนแข่งรับกาแฟ!`
-              : `🧠 ${incomingGameInvite.fromName} เปิดห้องชวนแข่งจับคู่การ์ด!`}
+            {(() => {
+              const meta = ARCADE_GAMES.find((g) => g.id === incomingGameInvite.game);
+              return `${meta?.icon ?? "🎮"} ${incomingGameInvite.fromName} เปิดห้องชวนเล่น ${meta?.label ?? incomingGameInvite.game}!`;
+            })()}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                const gameId: MiniGameId =
-                  incomingGameInvite.type === "ox-challenge"
-                    ? "ox"
-                    : incomingGameInvite.type === "catch-invite" ||
-                      incomingGameInvite.type === "catch-start"
-                    ? "catch"
-                    : "memory";
                 setActiveGameInvite(incomingGameInvite);
-                setActiveMiniGame(gameId);
+                setActiveMiniGame(incomingGameInvite.game);
                 setIncomingGameInvite(null);
               }}
               className="rounded-full bg-[#ffd43a] px-3.5 py-1 text-xs font-bold text-[#272116] hover:bg-[#ffe477]"
             >
-              รับคำท้า / เข้าร่วม
+              เข้าร่วมห้องแข่ง
             </button>
             <button
               type="button"
@@ -2238,11 +2211,11 @@ export function VirtualOfficeView({
           {zoneName === "มุมกาแฟ" && (
             <button
               type="button"
-              onClick={() => setActiveMiniGame("catch")}
+              onClick={() => setActiveMiniGame("worms")}
               className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#ffd43a] px-4 py-1.5 text-xs font-bold text-[#272116] shadow-md transition hover:bg-[#ffe477]"
             >
               <Gamepad2 className="h-3.5 w-3.5" />
-              เปิดมุมเกมกาแฟ (3 เกม)
+              เปิดมุมเกมกาแฟ (7 เกม · 2–10 คน)
             </button>
           )}
         </div>
@@ -2293,25 +2266,26 @@ export function VirtualOfficeView({
               <div className="mt-2.5 space-y-2 rounded-xl border border-[#806b3e] bg-[#262627] p-2.5">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#ffd43a]">
                   <Coffee className="h-3.5 w-3.5" />
-                  มุมเกมกาแฟ (พักเบรก)
+                  Coffee Arcade (7 เกม · 2–10 คน)
                 </p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      ["catch", "☕ รับกาแฟ"],
-                      ["ox", "⭕❌ OX"],
-                      ["memory", "🧠 จับคู่"],
-                    ] as const
-                  ).map(([id, label]) => (
+                <div className="flex flex-wrap gap-1">
+                  {ARCADE_GAMES.map((g) => (
                     <button
-                      key={id}
+                      key={g.id}
                       type="button"
-                      onClick={() => setActiveMiniGame(id)}
-                      className="rounded-lg bg-[#ffd43a] py-1.5 text-[11px] font-bold text-[#272116] hover:bg-[#ffe477]"
+                      onClick={() => setActiveMiniGame(g.id)}
+                      className="rounded-lg bg-[#ffd43a] px-2 py-1 text-[10px] font-bold text-[#272116] hover:bg-[#ffe477]"
                     >
-                      {label}
+                      {g.icon} {g.label}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setActiveMiniGame("leaderboard")}
+                    className="rounded-lg border border-[#41403c] bg-[#19191b] px-2 py-1 text-[10px] font-bold text-[#ffd43a]"
+                  >
+                    🏆 อันดับ
+                  </button>
                 </div>
               </div>
             )}
@@ -2888,15 +2862,14 @@ export function VirtualOfficeView({
         </div>
       )}
 
-      {/* Coffee Corner Mini-Games Modal */}
+      {/* Coffee Corner 7-Game Arcade Modal */}
       {activeMiniGame && (
-        <CoffeeMiniGames
-          initialGame={activeMiniGame}
+        <ArcadeHubModal
+          initialTab={activeMiniGame}
           initialInvite={activeGameInvite}
           myId={myId}
           myName={spawn.displayName}
-          onlinePeers={otherUsers.map((u) => ({ id: u.id, name: u.name }))}
-          sendGamePacket={(pkt) =>
+          sendPacket={(pkt) =>
             broadcastEvent("game", pkt as unknown as Record<string, unknown>)
           }
           registerListener={registerGameListener}
