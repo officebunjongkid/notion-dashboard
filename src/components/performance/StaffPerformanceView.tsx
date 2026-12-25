@@ -132,6 +132,14 @@ const EVIDENCE_KIND_META: Record<
     label: "เอกสารบัญชี",
     badgeClass: "bg-cyan-500/15 text-cyan-500",
   },
+  attendance: {
+    label: "เข้างาน Office/WFH",
+    badgeClass: "bg-blue-500/15 text-blue-500",
+  },
+  flowaccount: {
+    label: "FlowAccount",
+    badgeClass: "bg-lime-500/15 text-lime-500",
+  },
   leave: {
     label: "วันลา (ไม่หักคะแนน)",
     badgeClass: "bg-zinc-500/15 text-zinc-400",
@@ -199,6 +207,8 @@ export function StaffPerformanceView({
   const [hrPrivateNote, setHrPrivateNote] = useState("");
   const [savingHrNote, setSavingHrNote] = useState(false);
   const [hrSavedMsg, setHrSavedMsg] = useState<string | null>(null);
+  const [microReviewBusyId, setMicroReviewBusyId] = useState<string | null>(null);
+  const [microReviewedIds, setMicroReviewedIds] = useState<Record<string, string>>({});
 
   const fetchPerformance = useCallback(async () => {
     setLoading(true);
@@ -398,6 +408,48 @@ export function StaffPerformanceView({
       setFormError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleMicroReview(
+    ev: EmployeePerformanceSummary["evidence"][number],
+    preset: "pass" | "minor" | "major"
+  ) {
+    if (!selectedEmployee || !data?.canReview || microReviewBusyId) return;
+    const cfg =
+      preset === "pass"
+        ? { qualityScore: 5, revisionRounds: 1, comment: "ผ่านรอบแรก (Quick Micro-Review)", tag: "ผ่านรอบแรก ★5" }
+        : preset === "minor"
+        ? { qualityScore: 4, revisionRounds: 2, comment: "แก้เล็กน้อย (Quick Micro-Review)", tag: "แก้เล็กน้อย ★4" }
+        : { qualityScore: 2, revisionRounds: 4, comment: "แก้หนัก (Quick Micro-Review)", tag: "แก้หนัก ★2" };
+
+    setMicroReviewBusyId(ev.id);
+    try {
+      const res = await fetch("/api/performance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetUserId: selectedEmployee.userId,
+          targetName: selectedEmployee.fullName,
+          department: selectedEmployee.department,
+          reviewDate: ev.date,
+          projectTitle: ev.projectTitle === "-" ? "" : ev.projectTitle,
+          workTitle: ev.title,
+          size: "M" as WorkSize,
+          qualityScore: cfg.qualityScore,
+          revisionRounds: cfg.revisionRounds,
+          evidenceUrl: ev.url && ev.url.startsWith("http") ? ev.url : "",
+          comment: cfg.comment,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "บันทึกคะแนนไม่สำเร็จ");
+      setMicroReviewedIds((prev) => ({ ...prev, [ev.id]: cfg.tag }));
+      await fetchPerformance();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "บันทึกคะแนนไม่สำเร็จ");
+    } finally {
+      setMicroReviewBusyId(null);
     }
   }
 
@@ -853,6 +905,12 @@ export function StaffPerformanceView({
                               ข้อมูลน้อย
                             </span>
                           )}
+                          <span
+                            className="rounded-md bg-black/5 px-1.5 py-0.5 text-[10px] font-medium opacity-70 dark:bg-white/10"
+                            title="สัดส่วนเสาคะแนนที่มีข้อมูลจริงในช่วงเวลานี้"
+                          >
+                            ข้อมูล {emp.dataCoveragePct}%
+                          </span>
                         </div>
                         <div className="text-[11px] opacity-60">
                           {DEPARTMENT_LABELS[emp.department].th}
@@ -983,13 +1041,21 @@ export function StaffPerformanceView({
                         ข้อมูลน้อย (&lt; 3 ชิ้น)
                       </span>
                     )}
+                    <span
+                      className="rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-500"
+                      title="คำนวณคะแนนจากเฉพาะเสาที่มีข้อมูลจริง (Dynamic Normalization)"
+                    >
+                      Data Coverage {selectedEmployee.dataCoveragePct}%
+                    </span>
                   </div>
                   <p className="mt-1 text-sm font-medium">
                     {selectedEmployee.hrRecommendation}
                   </p>
                   <p className="mt-0.5 text-xs opacity-65">
                     วันทำงานจริง {selectedEmployee.workingDays} วัน (หักวันลา{" "}
-                    {selectedEmployee.leaveDays} วัน) • หลักฐานทั้งหมด{" "}
+                    {selectedEmployee.leaveDays} วัน) • เข้างาน{" "}
+                    {selectedEmployee.attendanceDays} วัน (
+                    {selectedEmployee.attendanceHours} ชม.) • หลักฐานทั้งหมด{" "}
                     {selectedEmployee.evidence.length} รายการ
                   </p>
                 </div>
@@ -1459,7 +1525,51 @@ export function StaffPerformanceView({
                                   </div>
                                 </div>
 
-                                <div className="flex shrink-0 items-center gap-1.5">
+                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                  {data.canReview &&
+                                    (ev.kind === "daily_report" ||
+                                      ev.kind === "notion_task") &&
+                                    (microReviewedIds[ev.id] ? (
+                                      <span className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-500">
+                                        ✓ {microReviewedIds[ev.id]}
+                                      </span>
+                                    ) : (
+                                      <div className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={microReviewBusyId === ev.id}
+                                          onClick={() =>
+                                            void handleMicroReview(ev, "pass")
+                                          }
+                                          className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-600 transition hover:bg-emerald-500/25 disabled:opacity-40 dark:text-emerald-300"
+                                          title="ให้คะแนน 5/5 ดาว • แก้ 1 รอบ"
+                                        >
+                                          👍 ผ่าน
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={microReviewBusyId === ev.id}
+                                          onClick={() =>
+                                            void handleMicroReview(ev, "minor")
+                                          }
+                                          className="rounded-lg bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-600 transition hover:bg-amber-500/25 disabled:opacity-40 dark:text-amber-300"
+                                          title="ให้คะแนน 4/5 ดาว • แก้ 2 รอบ"
+                                        >
+                                          ✏️ แก้น้อย
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={microReviewBusyId === ev.id}
+                                          onClick={() =>
+                                            void handleMicroReview(ev, "major")
+                                          }
+                                          className="rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-500/25 disabled:opacity-40 dark:text-rose-300"
+                                          title="ให้คะแนน 2/5 ดาว • แก้ 4 รอบ"
+                                        >
+                                          ⚠️ แก้หนัก
+                                        </button>
+                                      </div>
+                                    ))}
                                   {ev.url && (
                                     <a
                                       href={ev.url}

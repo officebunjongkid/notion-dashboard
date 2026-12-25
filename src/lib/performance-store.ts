@@ -11,8 +11,10 @@ import {
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase";
+import type { WorkSessionRecord } from "@/types/attendance";
 import type { AppUser, Department } from "@/types/auth";
 import type { TaskItem } from "@/types/dashboard";
+import type { FlowAccountDataset } from "@/types/executive";
 import type { DailyReportRecord, DepartmentItemRecord } from "@/types/phase2";
 import type { LeaveRequestRecord, TeamProfileRecord } from "@/types/phase4";
 import type {
@@ -619,6 +621,9 @@ interface PeriodScoreResult {
   approvalsCount: number;
   dailyReportsCount: number;
   reportLinkRate: number;
+  attendanceDays: number;
+  attendanceHours: number;
+  dataCoveragePct: number;
   leaveDays: number;
   workingDays: number;
   hasData: boolean;
@@ -640,6 +645,8 @@ function evaluatePeriodForMember(params: {
   salesDeals: SalesDealRecord[];
   projectMargins: ProjectMarginRecord[];
   accountingDocs: DepartmentItemRecord[];
+  workSessions: WorkSessionRecord[];
+  flowAccount: FlowAccountDataset | null;
   collectEvidence: boolean;
 }): PeriodScoreResult {
   const {
@@ -656,6 +663,8 @@ function evaluatePeriodForMember(params: {
     salesDeals,
     projectMargins,
     accountingDocs,
+    workSessions,
+    flowAccount,
     collectEvidence,
   } = params;
 
@@ -763,12 +772,13 @@ function evaluatePeriodForMember(params: {
     qualitySignals.push(approvalPct);
   }
 
+  let hasQualitySignal = qualitySignals.length > 0;
   let qualityScore =
     qualitySignals.length > 0
       ? Math.round(
           qualitySignals.reduce((acc, v) => acc + v, 0) / qualitySignals.length
         )
-      : 75;
+      : 0;
 
   const avgQualityStars =
     memberRatings.length > 0
@@ -782,7 +792,7 @@ function evaluatePeriodForMember(params: {
       ? `เฉลี่ย ${avgQualityStars}/5 ★ • แก้ ${avgRevisionRounds ?? "-"} รอบ`
       : memberApprovals.length > 0
       ? `Client Review ${memberApprovals.length} รายการ`
-      : "ยังไม่มีคะแนนตรวจงาน (ค่ากลาง 75)";
+      : "ยังไม่มีคะแนนตรวจงาน (ยังไม่คิดน้ำหนัก)";
 
   // --- Base Pillar 2: Weighted Output ---
   const ratingPoints = memberRatings.reduce(
@@ -796,6 +806,7 @@ function evaluatePeriodForMember(params: {
     memberDeals.filter((d) => d.stage === "won").length * 5 +
     memberAccDocs.length * 2;
   const targetPoints = Math.max(3, workingDays * 0.9);
+  let hasOutputSignal = weightedPoints > 0 || memberReports.length > 0;
   let outputScore =
     weightedPoints > 0
       ? clamp(Math.round((weightedPoints / targetPoints) * 100), 20, 100)
@@ -818,6 +829,7 @@ function evaluatePeriodForMember(params: {
           100
         )
       : 100;
+  let hasOnTimeSignal = totalTrackedTasks > 0;
   let onTimeScore =
     totalTrackedTasks > 0
       ? clamp(
@@ -827,12 +839,28 @@ function evaluatePeriodForMember(params: {
           0,
           100
         )
-      : memberRatings.length > 0 || memberReports.length > 0
-      ? 80
       : 0;
-  let onTimeDetailText = `ตรงเวลา ${tasksOnTimeRate}% • เลยกำหนด ${tasksOverdue} งาน`;
+  let onTimeDetailText =
+    totalTrackedTasks > 0
+      ? `ตรงเวลา ${tasksOnTimeRate}% • เลยกำหนด ${tasksOverdue} งาน`
+      : "ยังไม่มีงานที่มีกำหนดส่งในช่วงนี้";
 
-  // --- Role-Specific Overrides: AE (CRM Sales + Project Margins) ---
+  // --- FlowAccount Live Signals (for Accounting & AE when manual docs/deals are empty) ---
+  const faInvoicesInPeriod =
+    flowAccount && flowAccount.source !== "demo"
+      ? (flowAccount.invoices ?? []).filter(
+          (inv) => inv.status !== "draft" && inRange(inv.issueDate, startIso, endIso)
+        )
+      : [];
+  const faExpensesInPeriod =
+    flowAccount && flowAccount.source !== "demo"
+      ? (flowAccount.expenses ?? []).filter(
+          (exp) => exp.status !== "draft" && inRange(exp.issueDate, startIso, endIso)
+        )
+      : [];
+  let usedFlowAccount = false;
+
+  // --- Role-Specific Overrides: AE (CRM Sales + Project Margins + FlowAccount fallback) ---
   if (member.department === "ae") {
     if (memberDeals.length > 0) {
       const wonDeals = memberDeals.filter((d) => d.stage === "won");
@@ -855,7 +883,18 @@ function evaluatePeriodForMember(params: {
         qualitySignals.length > 0
           ? Math.round(dealScore * 0.65 + qualityScore * 0.35)
           : dealScore;
+      hasQualitySignal = true;
       qualityDetailText = `ดีล ${memberDeals.length} (ปิดได้ ${wonDeals.length} • Win ${winRate}%)`;
+    } else if (faInvoicesInPeriod.length > 0) {
+      const paidInv = faInvoicesInPeriod.filter((i) => i.status === "paid").length;
+      const collectionPct = Math.round((paidInv / faInvoicesInPeriod.length) * 100);
+      qualityScore =
+        qualitySignals.length > 0
+          ? Math.round(collectionPct * 0.5 + qualityScore * 0.5)
+          : collectionPct;
+      hasQualitySignal = true;
+      usedFlowAccount = true;
+      qualityDetailText = `FlowAccount เก็บเงินแล้ว ${paidInv}/${faInvoicesInPeriod.length} บิล (${collectionPct}%)`;
     }
     if (memberMargins.length > 0) {
       const healthyMargins = memberMargins.filter(
@@ -865,11 +904,12 @@ function evaluatePeriodForMember(params: {
       ).length;
       const marginPct = Math.round((healthyMargins / memberMargins.length) * 100);
       outputScore = clamp(marginPct, 35, 100);
+      hasOutputSignal = true;
       outputDetailText = `คุมกำไร/Scope ผ่าน ${healthyMargins}/${memberMargins.length} โปรเจกต์`;
     }
   }
 
-  // --- Role-Specific Overrides: Accounting (Document Checklist Accuracy + On-Time Billing) ---
+  // --- Role-Specific Overrides: Accounting (Document Checklist Accuracy + FlowAccount Billing) ---
   if (member.department === "accounting" && memberAccDocs.length > 0) {
     let checkSum = 0;
     let overdueDocs = 0;
@@ -894,6 +934,7 @@ function evaluatePeriodForMember(params: {
       qualitySignals.length > 0
         ? Math.round(accQuality * 0.7 + qualityScore * 0.3)
         : accQuality;
+    hasQualitySignal = true;
     qualityDetailText = `เอกสารครบถ้วน ${accQuality}% (${memberAccDocs.length} รายการ)`;
 
     const docOnTimePct = Math.round(
@@ -903,11 +944,86 @@ function evaluatePeriodForMember(params: {
       totalTrackedTasks > 0
         ? Math.round(docOnTimePct * 0.65 + onTimeScore * 0.35)
         : docOnTimePct;
+    hasOnTimeSignal = true;
     onTimeDetailText = `ตรงงวด ${docOnTimePct}% • ค้างเลยกำหนด ${overdueDocs} ใบ`;
     outputDetailText = `จัดการเอกสารบัญชี ${memberAccDocs.length} รายการ`;
+  } else if (
+    member.department === "accounting" &&
+    faInvoicesInPeriod.length + faExpensesInPeriod.length > 0
+  ) {
+    const faTotal = faInvoicesInPeriod.length + faExpensesInPeriod.length;
+    const paidInv = faInvoicesInPeriod.filter((i) => i.status === "paid").length;
+    const overdueInv = faInvoicesInPeriod.filter((i) => i.status === "overdue").length;
+    const faPaidPct =
+      faInvoicesInPeriod.length > 0
+        ? Math.round((paidInv / faInvoicesInPeriod.length) * 100)
+        : 90;
+    const faOnTimePct =
+      faInvoicesInPeriod.length > 0
+        ? Math.round(((faInvoicesInPeriod.length - overdueInv) / faInvoicesInPeriod.length) * 100)
+        : 100;
+    qualityScore =
+      qualitySignals.length > 0
+        ? Math.round(faPaidPct * 0.6 + qualityScore * 0.4)
+        : faPaidPct;
+    onTimeScore =
+      totalTrackedTasks > 0
+        ? Math.round(faOnTimePct * 0.65 + onTimeScore * 0.35)
+        : faOnTimePct;
+    outputScore = clamp(
+      Math.round((faTotal / Math.max(4, workingDays * 0.6)) * 100),
+      40,
+      100
+    );
+    hasQualitySignal = true;
+    hasOnTimeSignal = true;
+    hasOutputSignal = true;
+    usedFlowAccount = true;
+    qualityDetailText = `FlowAccount ปิดรับชำระ ${paidInv}/${faInvoicesInPeriod.length} บิล (${faPaidPct}%)`;
+    onTimeDetailText = `AR ไม่เลยกำหนด ${faOnTimePct}% • ค้าง ${overdueInv} บิล`;
+    outputDetailText = `FlowAccount ${faInvoicesInPeriod.length} บิล • ${faExpensesInPeriod.length} รายจ่าย`;
   }
 
-  // --- Pillar 4: Discipline & Handoff ---
+  // --- Pillar 4: Discipline & Handoff (Virtual Office Attendance + Daily Reports) ---
+  const memberSessions = workSessions.filter(
+    (s) =>
+      (s.userId === member.id || matchesMemberName(s.memberName, member)) &&
+      inRange(toBangkokDateIso(s.clockIn), startIso, endIso)
+  );
+  const attendanceDays = new Set(
+    memberSessions.map((s) => toBangkokDateIso(s.clockIn))
+  ).size;
+  let totalSessionMs = 0;
+  let completedSessions = 0;
+  for (const s of memberSessions) {
+    if (s.clockOut) {
+      completedSessions += 1;
+      const diff = Date.parse(s.clockOut) - Date.parse(s.clockIn);
+      if (Number.isFinite(diff) && diff > 0) {
+        totalSessionMs += Math.min(diff, 16 * 3_600_000);
+      }
+    }
+  }
+  const attendanceHours = Math.round((totalSessionMs / 3_600_000) * 10) / 10;
+  const targetAttendanceDays = Math.max(1, Math.round(workingDays * 0.75));
+  const attendanceConsistencyPct = clamp(
+    Math.round((attendanceDays / targetAttendanceDays) * 100),
+    0,
+    100
+  );
+  const clockOutRate =
+    memberSessions.length > 0
+      ? Math.round((completedSessions / memberSessions.length) * 100)
+      : 0;
+  const attendanceScore =
+    memberSessions.length > 0
+      ? clamp(
+          Math.round(attendanceConsistencyPct * 0.8 + clockOutRate * 0.2),
+          0,
+          100
+        )
+      : 0;
+
   const uniqueReportDays = new Set(memberReports.map((r) => r.reportDate)).size;
   const targetReportDays = Math.max(1, Math.round(workingDays * 0.65));
   const reportConsistencyPct = clamp(
@@ -920,7 +1036,7 @@ function evaluatePeriodForMember(params: {
     memberReports.length > 0
       ? Math.round((reportsWithLink / memberReports.length) * 100)
       : 0;
-  const disciplineScore =
+  const reportScore =
     memberReports.length > 0
       ? clamp(
           Math.round(reportConsistencyPct * 0.75 + reportLinkRate * 0.25),
@@ -928,7 +1044,22 @@ function evaluatePeriodForMember(params: {
           100
         )
       : 0;
-  const disciplineDetailText = `Daily Report ${memberReports.length} ครั้ง • แนบลิงก์ ${reportLinkRate}%`;
+
+  const hasDisciplineSignal =
+    memberReports.length > 0 || memberSessions.length > 0;
+  const disciplineScore =
+    memberSessions.length > 0 && memberReports.length > 0
+      ? clamp(Math.round(attendanceScore * 0.55 + reportScore * 0.45), 0, 100)
+      : memberSessions.length > 0
+      ? attendanceScore
+      : reportScore;
+
+  const disciplineDetailText =
+    memberSessions.length > 0 && memberReports.length > 0
+      ? `เข้างาน ${attendanceDays} วัน (${attendanceHours} ชม.) • ส่งงาน ${memberReports.length} ครั้ง`
+      : memberSessions.length > 0
+      ? `เข้างาน ${attendanceDays} วัน (${attendanceHours} ชม. • ออกงานครบ ${clockOutRate}%)`
+      : `ส่งงาน/Report ${memberReports.length} ครั้ง • แนบลิงก์ ${reportLinkRate}%`;
 
   const nonLeaveEvidenceCount =
     memberRatings.length +
@@ -937,22 +1068,34 @@ function evaluatePeriodForMember(params: {
     memberApprovals.length +
     memberDeals.length +
     memberMargins.length +
-    memberAccDocs.length;
+    memberAccDocs.length +
+    memberSessions.length +
+    (usedFlowAccount ? 1 : 0);
 
-  const hasData = nonLeaveEvidenceCount > 0;
+  // Dynamic Weight Normalization: only average pillars that actually have signals
+  let weightedSum = 0;
+  let activeWeightSum = 0;
+  if (hasQualitySignal) {
+    weightedSum += qualityScore * pillarCfg.qualityWeight;
+    activeWeightSum += pillarCfg.qualityWeight;
+  }
+  if (hasOutputSignal) {
+    weightedSum += outputScore * pillarCfg.outputWeight;
+    activeWeightSum += pillarCfg.outputWeight;
+  }
+  if (hasOnTimeSignal) {
+    weightedSum += onTimeScore * pillarCfg.onTimeWeight;
+    activeWeightSum += pillarCfg.onTimeWeight;
+  }
+  if (hasDisciplineSignal) {
+    weightedSum += disciplineScore * pillarCfg.disciplineWeight;
+    activeWeightSum += pillarCfg.disciplineWeight;
+  }
 
+  const dataCoveragePct = Math.round(activeWeightSum);
+  const hasData = nonLeaveEvidenceCount > 0 && activeWeightSum > 0;
   const totalScore = hasData
-    ? clamp(
-        Math.round(
-          (qualityScore * pillarCfg.qualityWeight +
-            outputScore * pillarCfg.outputWeight +
-            onTimeScore * pillarCfg.onTimeWeight +
-            disciplineScore * pillarCfg.disciplineWeight) /
-            100
-        ),
-        0,
-        100
-      )
+    ? clamp(Math.round(weightedSum / activeWeightSum), 0, 100)
     : 0;
 
   const evidence: PerformanceEvidenceItem[] = [];
@@ -1065,6 +1208,45 @@ function evaluatePeriodForMember(params: {
         url: dr.submissionUrl,
       });
     }
+    for (const s of memberSessions.slice(0, 15)) {
+      const day = toBangkokDateIso(s.clockIn);
+      const mins = s.clockOut
+        ? Math.max(
+            0,
+            Math.round((Date.parse(s.clockOut) - Date.parse(s.clockIn)) / 60_000)
+          )
+        : null;
+      const durText =
+        mins !== null
+          ? `${Math.floor(mins / 60)} ชม. ${mins % 60} น.`
+          : "ยังไม่ลงเวลาออก";
+      evidence.push({
+        id: `att-${s.id}`,
+        kind: "attendance",
+        date: day,
+        title: `ลงเวลาเข้างาน (${s.mode === "wfh" ? "WFH" : "Office"})`,
+        projectTitle: "Virtual Office Attendance",
+        metricBadge: `${s.mode.toUpperCase()} • ${durText}`,
+        detail: s.note || "บันทึกเวลาเข้า-ออกงานจริง",
+        actorName: s.memberName || member.fullName,
+        url: null,
+      });
+    }
+    if (usedFlowAccount) {
+      const paidInv = faInvoicesInPeriod.filter((i) => i.status === "paid").length;
+      const revSum = faInvoicesInPeriod.reduce((acc, i) => acc + i.total, 0);
+      evidence.push({
+        id: `fa-${startIso}-${endIso}`,
+        kind: "flowaccount",
+        date: effectiveEndIso,
+        title: `FlowAccount รอบ ${startIso.slice(0, 7)}`,
+        projectTitle: "FlowAccount Production",
+        metricBadge: `${faInvoicesInPeriod.length} บิล (ชำระ ${paidInv}) • ${faExpensesInPeriod.length} รายจ่าย`,
+        detail: `ยอดออกบิลรวม ฿${Math.round(revSum).toLocaleString("th-TH")}`,
+        actorName: "FlowAccount OpenAPI",
+        url: null,
+      });
+    }
     for (const lv of matchedLeaves) {
       evidence.push({
         id: `leave-${lv.id}`,
@@ -1102,6 +1284,9 @@ function evaluatePeriodForMember(params: {
     approvalsCount: memberApprovals.length,
     dailyReportsCount: memberReports.length,
     reportLinkRate,
+    attendanceDays,
+    attendanceHours,
+    dataCoveragePct,
     leaveDays,
     workingDays,
     hasData,
@@ -1125,6 +1310,8 @@ export function computeStaffPerformance(params: {
   projectMargins?: ProjectMarginRecord[];
   accountingDocs?: DepartmentItemRecord[];
   hrNotes?: ExecutiveHrNoteRecord[];
+  workSessions?: WorkSessionRecord[];
+  flowAccount?: FlowAccountDataset | null;
 }): EmployeePerformanceSummary[] {
   const {
     members,
@@ -1141,6 +1328,8 @@ export function computeStaffPerformance(params: {
     projectMargins = [],
     accountingDocs = [],
     hrNotes = [],
+    workSessions = [],
+    flowAccount = null,
   } = params;
 
   const { startIso, endIso, effectiveEndIso } = getPeriodBounds(
@@ -1177,6 +1366,8 @@ export function computeStaffPerformance(params: {
       salesDeals,
       projectMargins,
       accountingDocs,
+      workSessions,
+      flowAccount,
       collectEvidence: true,
     });
 
@@ -1194,6 +1385,8 @@ export function computeStaffPerformance(params: {
       salesDeals,
       projectMargins,
       accountingDocs,
+      workSessions,
+      flowAccount,
       collectEvidence: false,
     });
 
@@ -1214,6 +1407,8 @@ export function computeStaffPerformance(params: {
         salesDeals,
         projectMargins,
         accountingDocs,
+        workSessions,
+        flowAccount,
         collectEvidence: false,
       });
       monthlyTrend.push({
@@ -1272,6 +1467,9 @@ export function computeStaffPerformance(params: {
       approvalsCount: current.approvalsCount,
       dailyReportsCount: current.dailyReportsCount,
       reportLinkRate: current.reportLinkRate,
+      attendanceDays: current.attendanceDays,
+      attendanceHours: current.attendanceHours,
+      dataCoveragePct: current.dataCoveragePct,
       leaveDays: current.leaveDays,
       workingDays: current.workingDays,
       prevPeriodDelta,

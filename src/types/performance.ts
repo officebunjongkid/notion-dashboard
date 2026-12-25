@@ -63,6 +63,8 @@ export type EvidenceKind =
   | "crm_deal"
   | "project_margin"
   | "accounting_doc"
+  | "attendance"
+  | "flowaccount"
   | "leave";
 
 export interface RolePillarConfig {
@@ -148,6 +150,9 @@ export interface EmployeePerformanceSummary {
   approvalsCount: number;
   dailyReportsCount: number;
   reportLinkRate: number; // 0..100
+  attendanceDays: number;
+  attendanceHours: number;
+  dataCoveragePct: number; // 0..100
   leaveDays: number;
   workingDays: number;
   // Trend & Evidence

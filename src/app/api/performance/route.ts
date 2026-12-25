@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAttendanceSnapshot } from "@/lib/attendance-store";
 import { getCurrentUser } from "@/lib/auth";
 import { toBangkokDateIso } from "@/lib/date";
+import { readFlowAccountSnapshot } from "@/lib/flowaccount-store";
 import { getDashboardData } from "@/lib/notion";
 import {
   canReviewPerformance,
@@ -102,6 +104,8 @@ export async function GET(request: NextRequest) {
       projectMargins,
       accountingDocs,
       hrNotes,
+      attendanceSnapshot,
+      flowAccountSnapshot,
     ] = await Promise.all([
       getDashboardData().catch(() => ({
         tasks: [],
@@ -128,6 +132,15 @@ export async function GET(request: NextRequest) {
       canCompareAll
         ? listExecutiveHrNotes(user).catch(() => [])
         : Promise.resolve([]),
+      getAttendanceSnapshot(user, {
+        scope: canCompareAll ? "all" : "me",
+        limit: 200,
+      }).catch(() => null),
+      canCompareAll ||
+      user.department === "accounting" ||
+      user.department === "ae"
+        ? readFlowAccountSnapshot(user).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     // Determine which profiles are scored & returned
@@ -154,6 +167,10 @@ export async function GET(request: NextRequest) {
       projectMargins,
       accountingDocs,
       hrNotes: canCompareAll ? hrNotes : [],
+      workSessions: canCompareAll
+        ? attendanceSnapshot?.teamSessions ?? []
+        : attendanceSnapshot?.mySessions ?? [],
+      flowAccount: flowAccountSnapshot,
     }).map((emp) => (canCompareAll ? emp : { ...emp, hrNote: undefined }));
 
     const withData = employees.filter((e) => e.totalScore > 0);
