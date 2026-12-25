@@ -109,7 +109,7 @@ async function fetchPaginatedEndpoint(
   baseUrl: string,
   culture: string,
   resource: string,
-  maxPages = 3
+  maxPages = 10
 ): Promise<Record<string, unknown>[]> {
   const rows: Record<string, unknown>[] = [];
   const pageSize = 200;
