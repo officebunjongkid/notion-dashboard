@@ -218,12 +218,25 @@ function mapApiExpenseRow(
   const invStatus = mapApiInvoiceStatus(row.status, row.statusString);
   const status: FlowAccountExpense["status"] =
     invStatus === "draft" ? "draft" : invStatus === "pending" ? "pending" : "paid";
+  const firstItem =
+    Array.isArray(row.items) && row.items[0] && typeof row.items[0] === "object"
+      ? (row.items[0] as Record<string, unknown>)
+      : null;
   return {
     id: `fa-exp-${String(row.recordId ?? row.documentId ?? idx)}`,
     documentNo: str(row.documentSerial, `EXP-${idx + 1}`),
     vendorName: str(row.contactName, "ไม่ระบุผู้ขาย"),
-    category: str(row.expenseCategoryName ?? row.categoryName, "ค่าใช้จ่าย"),
-    description: str(row.remarks ?? row.description, "FlowAccount Expense"),
+    category: str(
+      row.expenseCategoryName ??
+        row.categoryName ??
+        firstItem?.debitNameLocal ??
+        firstItem?.nameLocal,
+      "ค่าใช้จ่าย"
+    ),
+    description: str(
+      row.remarks ?? row.description ?? firstItem?.description,
+      "FlowAccount Expense"
+    ),
     issueDate: normalizeFlowAccountDate(
       str(row.publishedOn ?? row.documentDate, "-")
     ),

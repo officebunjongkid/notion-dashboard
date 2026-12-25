@@ -125,7 +125,16 @@ export function ExecutiveCommandCenter({
       (s, d) => s + (d.estimatedValue * d.probability) / 100,
       0
     );
-    const monthlyExpense = finance?.summary.estimatedExpense ?? 350000;
+    const expenseMonths = (finance?.monthlySeries ?? []).filter(
+      (m) => m.expense > 0
+    );
+    const monthlyExpense =
+      expenseMonths.length > 0
+        ? Math.round(
+            expenseMonths.reduce((s, m) => s + m.expense, 0) /
+              expenseMonths.length
+          )
+        : finance?.summary.estimatedExpense ?? 350000;
     const coverageRatio =
       monthlyExpense > 0
         ? Number((weightedForecast / monthlyExpense).toFixed(2))
