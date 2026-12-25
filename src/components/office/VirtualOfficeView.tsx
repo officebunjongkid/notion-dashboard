@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
@@ -17,12 +18,19 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { ArcadeHubModal } from "@/components/office/games/ArcadeHubModal";
 import {
   ARCADE_GAMES,
   type ArcadePacket,
   type ArcadeTabId,
 } from "@/components/office/games/types";
+
+const ArcadeHubModal = dynamic(
+  () =>
+    import("@/components/office/games/ArcadeHubModal").then(
+      (m) => m.ArcadeHubModal
+    ),
+  { ssr: false }
+);
 import {
   formatBangkokTime,
   formatDurationThai,
@@ -64,10 +72,13 @@ import {
   type OfficeZone,
 } from "@/lib/virtual-office/office-layout";
 import {
-  drawPixelAvatar,
-  drawPixelClock,
-  paintOfficeMap,
-} from "@/lib/virtual-office/pixel-art";
+  OFFICE_THEMES,
+  OFFICE_THEME_MAP,
+  drawThemedAvatar,
+  drawThemedClock,
+  paintThemedOfficeMap,
+  type OfficeThemeId,
+} from "@/lib/virtual-office/office-themes";
 import type {
   AttendanceSnapshot,
   WorkMode,
@@ -78,7 +89,9 @@ import "./virtual-office.css";
 
 const CHANNEL_TOPIC = "bunjongkid-office";
 const LOOK_STORAGE_KEY = "bk-look";
-const OFFICE_FONT = "'LINE Seed Sans TH', system-ui, sans-serif";
+const THEME_STORAGE_KEY = "bk-office-theme";
+const OFFICE_FONT =
+  "'Sukhumvit Set', 'Sukhumvit', 'Anuphan', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 const ICE_CONFIG: RTCConfiguration = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
@@ -333,6 +346,36 @@ export function VirtualOfficeView({
   const micReadyRef = useRef(false);
 
   // React UI state
+  const [officeTheme, setOfficeTheme] = useState<OfficeThemeId>(() => {
+    if (typeof window === "undefined") return "pixel";
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY) as OfficeThemeId | null;
+      if (saved && saved in OFFICE_THEME_MAP) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "pixel";
+  });
+  const officeThemeRef = useRef<OfficeThemeId>(officeTheme);
+  officeThemeRef.current = officeTheme;
+
+  const handleSelectTheme = useCallback((next: OfficeThemeId) => {
+    setOfficeTheme(next);
+    officeThemeRef.current = next;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+    if (floorCanvasRef.current) {
+      const fCtx = floorCanvasRef.current.getContext("2d");
+      if (fCtx) {
+        fCtx.clearRect(0, 0, OFFICE_MAP_WIDTH, OFFICE_MAP_HEIGHT);
+        paintThemedOfficeMap(fCtx, next, OFFICE_ZONES, PERSONAL_ROOMS, OFFICE_TEAM);
+      }
+    }
+  }, []);
+
   const [rtStatus, setRtStatus] = useState<"connecting" | "connected" | "demo" | "error">(
     realtimeEnabled ? "connecting" : "demo"
   );
@@ -1472,7 +1515,15 @@ export function VirtualOfficeView({
       floor.width = OFFICE_MAP_WIDTH;
       floor.height = OFFICE_MAP_HEIGHT;
       const fCtx = floor.getContext("2d");
-      if (fCtx) paintOfficeMap(fCtx, OFFICE_ZONES, PERSONAL_ROOMS, OFFICE_TEAM);
+      if (fCtx) {
+        paintThemedOfficeMap(
+          fCtx,
+          officeThemeRef.current,
+          OFFICE_ZONES,
+          PERSONAL_ROOMS,
+          OFFICE_TEAM
+        );
+      }
       floorCanvasRef.current = floor;
     }
 
@@ -1564,13 +1615,15 @@ export function VirtualOfficeView({
       const cv = canvasRef.current;
       const ctx = cv?.getContext("2d");
       if (cv && ctx && floorCanvasRef.current) {
+        const themeId = officeThemeRef.current;
+        const themeMeta = OFFICE_THEME_MAP[themeId];
         ctx.drawImage(floorCanvasRef.current, 0, 0);
 
         for (const z of OFFICE_ZONES) {
           ctx.font = `700 13px ${OFFICE_FONT}`;
           const w = ctx.measureText(z.name).width + 18;
-          drawRoundedRect(ctx, z.x + 11, z.y + 15, w, 20, 4, "#2b2927");
-          ctx.fillStyle = "#ffdf69";
+          drawRoundedRect(ctx, z.x + 11, z.y + 15, w, 20, 4, themeMeta.zoneBg);
+          ctx.fillStyle = themeMeta.zoneText;
           ctx.fillText(z.name, z.x + 20, z.y + 29);
         }
 
@@ -1582,9 +1635,9 @@ export function VirtualOfficeView({
           ctx.font = `700 11px ${OFFICE_FONT}`;
           ctx.textAlign = "center";
           const w = Math.ceil(ctx.measureText(name).width) + 12;
-          ctx.fillStyle = occupied ? "#ffd43a" : "#343137";
+          ctx.fillStyle = occupied ? themeMeta.deskTagOnlineBg : themeMeta.deskTagBg;
           ctx.fillRect(dx + 40 - w / 2, dy - 13, w, 14);
-          ctx.fillStyle = occupied ? "#262017" : "#fff3d7";
+          ctx.fillStyle = occupied ? themeMeta.deskTagOnlineText : themeMeta.deskTagText;
           ctx.fillText(name, dx + 40, dy - 2);
           if (occupied) {
             ctx.fillStyle = "#e2ecad";
@@ -1658,7 +1711,7 @@ export function VirtualOfficeView({
           clockLabelRef.current = bangkokClock.format(new Date());
           lastClockMinRef.current = minute;
         }
-        drawPixelClock(ctx, clockLabelRef.current);
+        drawThemedClock(ctx, themeId, clockLabelRef.current, OFFICE_FONT);
 
         drawRoundedRect(ctx, 554, 650, 92, 58, 4, "#fff2d4", "#be728c", 2);
         const img = lobbyLogoRef.current;
@@ -1685,12 +1738,13 @@ export function VirtualOfficeView({
         for (const u of ordered) {
           const walking = nowPerf - (u.movedAt || 0) < 150;
           const seed = u.id.split("").reduce((s, ch) => s + ch.charCodeAt(0), 0);
-          drawPixelAvatar(
+          drawThemedAvatar(
             ctx,
+            themeId,
             u.x,
             u.y,
             { ...u.look, skin: SKINS[u.look.skin] || SKINS[1] },
-            { t, walking, face: u.face, seed }
+            { t, walking, face: u.face, seed, isMe: u.id === myId }
           );
           ctx.font = `700 12px ${OFFICE_FONT}`;
           ctx.textAlign = "center";
@@ -1778,12 +1832,13 @@ export function VirtualOfficeView({
           pv.ellipse(170, 330, 90, 22, 0, 0, Math.PI * 2);
           pv.fill();
           const l = draftLookRef.current;
-          drawPixelAvatar(
+          drawThemedAvatar(
             pv,
+            officeThemeRef.current,
             170,
             320,
             { ...l, skin: SKINS[l.skin] || SKINS[1] },
-            { scale: 3.6, t, face: 1, seed: 1 }
+            { scale: 3.6, t, face: 1, seed: 1, isMe: true }
           );
         }
       }
@@ -1989,6 +2044,7 @@ export function VirtualOfficeView({
     .map((t) => t.name);
   const myOpenSession = attendance?.myOpenSession ?? null;
   const todayIso = toBangkokDateIso(new Date().toISOString());
+  const currentThemeMeta = OFFICE_THEME_MAP[officeTheme];
 
   return (
     <section className="vo-root space-y-3">
@@ -2191,10 +2247,37 @@ export function VirtualOfficeView({
       <div className="grid overflow-hidden rounded-[24px] border border-[#594d31] bg-[#19191b] text-[#f8f3e8] shadow-xl lg:grid-cols-[minmax(0,1fr)_328px]">
         {/* Map Stage */}
         <div
-          className={`relative flex flex-col items-center justify-center bg-[radial-gradient(ellipse_at_50%_32%,#292827,#121213)] p-3 sm:p-4 ${
+          style={{ background: currentThemeMeta.stageBg }}
+          className={`relative flex flex-col items-center justify-center p-3 sm:p-4 ${
             mobilePane === "map" ? "flex" : "hidden lg:flex"
           }`}
         >
+          {/* Theme Switcher Bar */}
+          <div className="mb-2.5 flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#bab5a9]">
+              สไตล์แผนที่
+            </span>
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#41403c] bg-[#19191b]/85 p-1">
+              {OFFICE_THEMES.map((t) => {
+                const active = officeTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleSelectTheme(t.id)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      active
+                        ? "bg-[#ffd43a] text-[#272116] shadow-sm"
+                        : "text-[#bab5a9] hover:text-white"
+                    }`}
+                  >
+                    {t.icon} {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {videoTiles.length > 0 && (
             <div className="mb-3 flex flex-wrap justify-center gap-2">
               {videoTiles.map((tile) => (
@@ -2207,6 +2290,7 @@ export function VirtualOfficeView({
             ref={canvasRef}
             width={OFFICE_MAP_WIDTH}
             height={OFFICE_MAP_HEIGHT}
+            data-pixelated={currentThemeMeta.pixelated ? "true" : "false"}
             onClick={handleCanvasClick}
             aria-label="แผนที่ออฟฟิศเสมือน BUNJONGKID"
             className="vo-canvas h-auto w-full max-w-[1200px] cursor-pointer rounded"
@@ -2739,6 +2823,7 @@ export function VirtualOfficeView({
                 ref={previewCanvasRef}
                 width={340}
                 height={420}
+                data-pixelated={currentThemeMeta.pixelated ? "true" : "false"}
                 className="vo-canvas h-[210px] w-[170px] shrink-0 self-center rounded-lg bg-[#32302a]"
               />
               <div className="flex-1 space-y-2.5 text-xs">
