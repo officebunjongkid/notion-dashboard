@@ -65,7 +65,7 @@ export function GarticGame({
   myName,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -170,61 +170,63 @@ export function GarticGame({
 
   // Incoming strokes & guesses
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "strokes") {
-      const segs = lastEvent.data?.segs as
-        | Array<[number, number, number, number, string, number]>
-        | undefined;
-      if (Array.isArray(segs)) {
-        for (const [x1, y1, x2, y2, c, sz] of segs) {
-          drawSegment(x1, y1, x2, y2, c || "#111", Number(sz) || 4);
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "strokes") {
+        const segs = pkt.data?.segs as
+          | Array<[number, number, number, number, string, number]>
+          | undefined;
+        if (Array.isArray(segs)) {
+          for (const [x1, y1, x2, y2, c, sz] of segs) {
+            drawSegment(x1, y1, x2, y2, c || "#111", Number(sz) || 4);
+          }
         }
-      }
-    } else if (lastEvent.action === "stroke") {
-      const d = lastEvent.data as {
-        x1: number;
-        y1: number;
-        x2: number;
-        y2: number;
-        color: string;
-        size: number;
-      };
-      if (typeof d?.x1 === "number") {
-        drawSegment(d.x1, d.y1, d.x2, d.y2, d.color || "#111", Number(d.size) || 4);
-      }
-    } else if (lastEvent.action === "clear") {
-      clearCanvasLocal();
-    } else if (lastEvent.action === "guess") {
-      const text = String(lastEvent.data?.text ?? "").trim();
-      const correct = Boolean(lastEvent.data?.correct);
-      const pts = Number(lastEvent.data?.pts) || 0;
-      if (correct) {
-        setGuessedIds((prev) =>
-          prev.includes(lastEvent.fromId) ? prev : [...prev, lastEvent.fromId]
-        );
-        setScores((prev) => ({
-          ...prev,
-          [lastEvent.fromId]: {
-            name: lastEvent.fromName,
-            pts: (prev[lastEvent.fromId]?.pts ?? 0) + pts,
+      } else if (pkt.action === "stroke") {
+        const d = pkt.data as {
+          x1: number;
+          y1: number;
+          x2: number;
+          y2: number;
+          color: string;
+          size: number;
+        };
+        if (typeof d?.x1 === "number") {
+          drawSegment(d.x1, d.y1, d.x2, d.y2, d.color || "#111", Number(d.size) || 4);
+        }
+      } else if (pkt.action === "clear") {
+        clearCanvasLocal();
+      } else if (pkt.action === "guess") {
+        const text = String(pkt.data?.text ?? "").trim();
+        const correct = Boolean(pkt.data?.correct);
+        const pts = Number(pkt.data?.pts) || 0;
+        if (correct) {
+          setGuessedIds((prev) =>
+            prev.includes(pkt.fromId) ? prev : [...prev, pkt.fromId]
+          );
+          setScores((prev) => ({
+            ...prev,
+            [pkt.fromId]: {
+              name: pkt.fromName,
+              pts: (prev[pkt.fromId]?.pts ?? 0) + pts,
+            },
+            [drawer.id]: {
+              name: drawer.name,
+              pts: (prev[drawer.id]?.pts ?? 0) + 35,
+            },
+          }));
+        }
+        setLogs((prev) => [
+          ...prev.slice(-30),
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            name: pkt.fromName,
+            text: correct ? "🎉 ทายถูกแล้ว!" : text,
+            correct,
           },
-          [drawer.id]: {
-            name: drawer.name,
-            pts: (prev[drawer.id]?.pts ?? 0) + 35,
-          },
-        }));
+        ]);
       }
-      setLogs((prev) => [
-        ...prev.slice(-30),
-        {
-          id: `${Date.now()}-${Math.random()}`,
-          name: lastEvent.fromName,
-          text: correct ? "🎉 ทายถูกแล้ว!" : text,
-          correct,
-        },
-      ]);
-    }
-  }, [clearCanvasLocal, drawSegment, drawer.id, drawer.name, lastEvent, myId]);
+    });
+  }, [clearCanvasLocal, drawSegment, drawer.id, drawer.name, myId, subscribeEvent]);
 
   const flushStrokes = useCallback(() => {
     if (flushTimerRef.current !== null) {

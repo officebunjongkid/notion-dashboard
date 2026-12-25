@@ -67,7 +67,7 @@ export function WormsGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -245,43 +245,45 @@ export function WormsGame({
 
   // Incoming multiplayer events
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "move") {
-      const d = lastEvent.data as { id?: string; x?: number; face?: 1 | -1; angle?: number };
-      const w = wormsRef.current.find((u) => u.id === d?.id);
-      if (w && typeof d.x === "number") {
-        w.x = Math.max(16, Math.min(W - 16, d.x));
-        w.y = terrainRef.current[Math.round(w.x)] - 8;
-        if (d.face === 1 || d.face === -1) w.face = d.face;
-        if (typeof d.angle === "number") w.angle = d.angle;
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "move") {
+        const d = pkt.data as { id?: string; x?: number; face?: 1 | -1; angle?: number };
+        const w = wormsRef.current.find((u) => u.id === d?.id);
+        if (w && typeof d.x === "number") {
+          w.x = Math.max(16, Math.min(W - 16, d.x));
+          w.y = terrainRef.current[Math.round(w.x)] - 8;
+          if (d.face === 1 || d.face === -1) w.face = d.face;
+          if (typeof d.angle === "number") w.angle = d.angle;
+        }
+      } else if (pkt.action === "fire") {
+        const d = pkt.data as {
+          id?: string;
+          x?: number;
+          face?: 1 | -1;
+          angle?: number;
+          power?: number;
+          weapon?: Weapon;
+          nextWind?: number;
+        };
+        const shooter = wormsRef.current.find((u) => u.id === d?.id);
+        if (!shooter) return;
+        if (typeof d.x === "number") {
+          shooter.x = Math.max(16, Math.min(W - 16, d.x));
+          shooter.y = terrainRef.current[Math.round(shooter.x)] - 8;
+        }
+        if (d.face === 1 || d.face === -1) shooter.face = d.face;
+        if (typeof d.angle === "number") shooter.angle = d.angle;
+        launchProjectile(
+          shooter,
+          shooter.angle,
+          Number(d.power) || 55,
+          d.weapon === "grenade" ? "grenade" : "bazooka",
+          typeof d.nextWind === "number" ? d.nextWind : 0
+        );
       }
-    } else if (lastEvent.action === "fire") {
-      const d = lastEvent.data as {
-        id?: string;
-        x?: number;
-        face?: 1 | -1;
-        angle?: number;
-        power?: number;
-        weapon?: Weapon;
-        nextWind?: number;
-      };
-      const shooter = wormsRef.current.find((u) => u.id === d?.id);
-      if (!shooter) return;
-      if (typeof d.x === "number") {
-        shooter.x = Math.max(16, Math.min(W - 16, d.x));
-        shooter.y = terrainRef.current[Math.round(shooter.x)] - 8;
-      }
-      if (d.face === 1 || d.face === -1) shooter.face = d.face;
-      if (typeof d.angle === "number") shooter.angle = d.angle;
-      launchProjectile(
-        shooter,
-        shooter.angle,
-        Number(d.power) || 55,
-        d.weapon === "grenade" ? "grenade" : "bazooka",
-        typeof d.nextWind === "number" ? d.nextWind : 0
-      );
-    }
-  }, [lastEvent, launchProjectile, myId]);
+    });
+  }, [launchProjectile, myId, subscribeEvent]);
 
   // Keyboard controls
   useEffect(() => {
@@ -349,7 +351,10 @@ export function WormsGame({
       setWind(windRef.current);
     };
 
+    let lastT = performance.now();
     const loop = (t: number) => {
+      const dtScale = Math.min(2.5, Math.max(0.25, (t - lastT) / 16.6667));
+      lastT = t;
       const active = wormsRef.current[turnIdxRef.current];
       const keys = keysRef.current;
 
@@ -358,20 +363,20 @@ export function WormsGame({
         let moved = false;
         if (keys.arrowleft || keys.a) {
           active.face = -1;
-          active.x = Math.max(16, active.x - 1.6);
+          active.x = Math.max(16, active.x - 1.6 * dtScale);
           moved = true;
         }
         if (keys.arrowright || keys.d) {
           active.face = 1;
-          active.x = Math.min(W - 16, active.x + 1.6);
+          active.x = Math.min(W - 16, active.x + 1.6 * dtScale);
           moved = true;
         }
         if (keys.arrowup || keys.w) {
-          active.angle = Math.min(85, active.angle + 1.5);
+          active.angle = Math.min(85, active.angle + 1.5 * dtScale);
           moved = true;
         }
         if (keys.arrowdown || keys.s) {
-          active.angle = Math.max(5, active.angle - 1.5);
+          active.angle = Math.max(5, active.angle - 1.5 * dtScale);
           moved = true;
         }
         if (moved) {
@@ -387,7 +392,7 @@ export function WormsGame({
           }
         }
         if (chargingRef.current) {
-          powerRef.current = Math.min(100, powerRef.current + 1.8);
+          powerRef.current = Math.min(100, powerRef.current + 1.8 * dtScale);
           setPowerUi(Math.round(powerRef.current));
           if (powerRef.current >= 100) fireMyShot();
         }
@@ -396,11 +401,11 @@ export function WormsGame({
       // Projectile physics
       const p = projRef.current;
       if (p) {
-        p.ttl -= 1;
-        if (p.weapon === "bazooka") p.vx += windRef.current * 0.14;
-        p.vy += GRAVITY;
-        p.x += p.vx;
-        p.y += p.vy;
+        p.ttl -= dtScale;
+        if (p.weapon === "bazooka") p.vx += windRef.current * 0.14 * dtScale;
+        p.vy += GRAVITY * dtScale;
+        p.x += p.vx * dtScale;
+        p.y += p.vy * dtScale;
 
         const outOfBounds = p.x < -10 || p.x > W + 10 || p.y > H + 10;
         if (outOfBounds || p.ttl <= 0) {
@@ -612,6 +617,36 @@ export function WormsGame({
           )}
         </div>
       </div>
+
+      {isMyTurn && (
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:hidden">
+          {(
+            [
+              ["arrowleft", "◀ เดินซ้าย"],
+              ["arrowright", "เดินขวา ▶"],
+              ["arrowup", "▲ องศาขึ้น"],
+              ["arrowdown", "▼ องศาลง"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onPointerDown={() => {
+                keysRef.current[key] = true;
+              }}
+              onPointerUp={() => {
+                keysRef.current[key] = false;
+              }}
+              onPointerLeave={() => {
+                keysRef.current[key] = false;
+              }}
+              className="rounded-lg border border-[#41403c] bg-[#262627] px-2.5 py-1.5 text-[11px] font-bold text-[#f8f3e8] select-none active:bg-[#ffd43a] active:text-[#272116]"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <p className="text-[10px] text-[#bab5a9]">
         ← → เดิน · ↑ ↓ ปรับองศา · กด Space ค้าง (หรือปุ่มแดง) ชาร์จแรงยิง

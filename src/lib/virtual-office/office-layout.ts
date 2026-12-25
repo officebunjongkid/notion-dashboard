@@ -216,11 +216,18 @@ export const ABSENT_STATUSES = new Set<OfficeStatus>([
   "restroom",
 ]);
 
-const ZOOM_RE = /^https:\/\/(?:[\w-]+\.)?zoom\.us\/(?:j|my|w)\/[\w.?=&%-]+$/i;
+const MEETING_URL_RE =
+  /^https:\/\/(?:(?:[\w-]+\.)?zoom\.us\/(?:j|my|w)\/[\w.?=&%-]+|meet\.google\.com\/[\w-]+(?:\?[\w.?=&%-]+)?|teams\.(?:microsoft|live)\.com\/[\w/.?=&%-]+)$/i;
 
 export function safeZoomUrl(raw: string): string | null {
   const trimmed = raw.trim();
-  return ZOOM_RE.test(trimmed) ? trimmed : null;
+  return MEETING_URL_RE.test(trimmed) ? trimmed : null;
+}
+
+export function meetingLinkLabel(url: string): string {
+  if (/meet\.google\.com/i.test(url)) return "เข้า Google Meet";
+  if (/teams\.(?:microsoft|live)\.com/i.test(url)) return "เข้า Teams";
+  return "เข้า Zoom";
 }
 
 export function cleanText(raw: unknown, maxLen: number): string {
@@ -255,14 +262,28 @@ export function resolveDeskForUser(user: AppUser): {
     };
   }
 
+  // 1. Exact match first (prevents accidental substring collisions)
   for (const member of OFFICE_TEAM) {
     const keys = [member.name, ...(member.aliases ?? [])].map((s) =>
       s.toLowerCase().replace(/[^a-z0-9ก-๙]/g, "")
     );
-    const matched = candidates.some((c) =>
-      keys.some((k) => k && (c === k || c.includes(k)))
-    );
-    if (matched) {
+    if (candidates.some((c) => keys.some((k) => k && c === k))) {
+      return {
+        deskName: member.name,
+        displayName: member.name,
+        role: member.role,
+        x: member.desk[0] + 40,
+        y: member.desk[1] + 62,
+      };
+    }
+  }
+
+  // 2. Substring fallback only for keys >= 4 chars
+  for (const member of OFFICE_TEAM) {
+    const keys = [member.name, ...(member.aliases ?? [])]
+      .map((s) => s.toLowerCase().replace(/[^a-z0-9ก-๙]/g, ""))
+      .filter((k) => k.length >= 4);
+    if (candidates.some((c) => keys.some((k) => c.includes(k)))) {
       return {
         deskName: member.name,
         displayName: member.name,

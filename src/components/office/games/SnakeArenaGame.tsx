@@ -39,13 +39,14 @@ export function SnakeArenaGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const snakesRef = useRef<Map<string, SnakeState>>(new Map());
   const foodRef = useRef<[number, number]>([13, 9]);
+  const foodRngRef = useRef<() => number>(makeSeededRng(seed + 777));
   const nextDirRef = useRef<[number, number]>([1, 0]);
   const savedRef = useRef(false);
 
@@ -109,25 +110,27 @@ export function SnakeArenaGame({
 
   // Remote sync
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "snake") {
-      const d = lastEvent.data as {
-        body?: Array<[number, number]>;
-        alive?: boolean;
-        score?: number;
-        food?: [number, number];
-      };
-      const sn = snakesRef.current.get(lastEvent.fromId);
-      if (sn && Array.isArray(d?.body)) {
-        sn.body = d.body;
-        sn.alive = Boolean(d.alive);
-        sn.score = Number(d.score) || 0;
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "snake") {
+        const d = pkt.data as {
+          body?: Array<[number, number]>;
+          alive?: boolean;
+          score?: number;
+          food?: [number, number];
+        };
+        const sn = snakesRef.current.get(pkt.fromId);
+        if (sn && Array.isArray(d?.body)) {
+          sn.body = d.body;
+          sn.alive = Boolean(d.alive);
+          sn.score = Number(d.score) || 0;
+        }
+        if (Array.isArray(d?.food) && d.food.length === 2) {
+          foodRef.current = d.food;
+        }
       }
-      if (Array.isArray(d?.food) && d.food.length === 2) {
-        foodRef.current = d.food;
-      }
-    }
-  }, [lastEvent, myId]);
+    });
+  }, [myId, subscribeEvent]);
 
   // Keyboard
   useEffect(() => {
@@ -176,9 +179,10 @@ export function SnakeArenaGame({
         sn.body.unshift([nx, ny]);
         if (nx === foodRef.current[0] && ny === foodRef.current[1]) {
           sn.score += 10;
+          const rng = foodRngRef.current;
           foodRef.current = [
-            1 + Math.floor(Math.random() * (COLS - 2)),
-            1 + Math.floor(Math.random() * (ROWS - 2)),
+            1 + Math.floor(rng() * (COLS - 2)),
+            1 + Math.floor(rng() * (ROWS - 2)),
           ];
         } else {
           sn.body.pop();
@@ -323,6 +327,52 @@ export function SnakeArenaGame({
           </span>
         ))}
       </div>
+      {/* Mobile D-pad */}
+      <div className="mx-auto grid w-36 grid-cols-3 gap-1 sm:hidden">
+        <span />
+        <button
+          type="button"
+          onClick={() => {
+            const me = snakesRef.current.get(myId);
+            if (me && me.dir[1] !== 1) nextDirRef.current = [0, -1];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ▲
+        </button>
+        <span />
+        <button
+          type="button"
+          onClick={() => {
+            const me = snakesRef.current.get(myId);
+            if (me && me.dir[0] !== 1) nextDirRef.current = [-1, 0];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ◀
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const me = snakesRef.current.get(myId);
+            if (me && me.dir[1] !== -1) nextDirRef.current = [0, 1];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ▼
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const me = snakesRef.current.get(myId);
+            if (me && me.dir[0] !== -1) nextDirRef.current = [1, 0];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ▶
+        </button>
+      </div>
+
       <p className="text-[10px] text-[#bab5a9]">
         WASD / ลูกศร บังคับงูกิน ☕ และดักตัดหน้าเพื่อน!
       </p>

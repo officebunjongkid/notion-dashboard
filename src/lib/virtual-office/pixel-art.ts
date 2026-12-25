@@ -407,12 +407,57 @@ export function drawPixelClock(c: CanvasRenderingContext2D, time: string) {
   }
 }
 
+const shadeCache = new Map<string, string>();
 function shade(hex: string, f: number): string {
+  const key = `${hex}|${f}`;
+  const hit = shadeCache.get(key);
+  if (hit) return hit;
   const color = Number.parseInt(hex.slice(1), 16);
   const comp = (bits: number) =>
     Math.min(255, Math.round(((color >> bits) & 255) * f));
-  return `rgb(${comp(16)},${comp(8)},${comp(0)})`;
+  const out = `rgb(${comp(16)},${comp(8)},${comp(0)})`;
+  if (shadeCache.size < 512) shadeCache.set(key, out);
+  return out;
 }
+
+const HAIR_STYLES: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
+  [
+    [-6, -24, 12, 3],
+    [-7, -22, 4, 4],
+    [4, -22, 3, 3],
+    [-4, -21, 9, 1],
+  ],
+  [
+    [-6, -24, 12, 3],
+    [-8, -21, 3, 11],
+    [5, -21, 3, 11],
+    [-5, -21, 10, 2],
+  ],
+  [
+    [-6, -24, 12, 4],
+    [-3, -28, 6, 4],
+    [-7, -22, 3, 5],
+    [5, -22, 2, 2],
+  ],
+  [
+    [-7, -24, 14, 4],
+    [-8, -23, 3, 5],
+    [5, -23, 3, 4],
+    [-5, -26, 3, 3],
+    [0, -26, 4, 4],
+  ],
+  [
+    [-7, -24, 14, 5],
+    [-8, -21, 3, 8],
+    [5, -21, 3, 7],
+    [-4, -20, 9, 1],
+  ],
+  [
+    [-5, -23, 10, 2],
+    [-6, -21, 3, 2],
+    [5, -21, 1, 2],
+  ],
+];
 
 export function drawPixelAvatar(
   c: CanvasRenderingContext2D,
@@ -484,45 +529,7 @@ export function drawPixelAvatar(
     rect(c, shade(skin, 0.86), -4, -13, 9, 1);
   }
 
-  const styles = [
-    [
-      [-6, -24, 12, 3],
-      [-7, -22, 4, 4],
-      [4, -22, 3, 3],
-      [-4, -21, 9, 1],
-    ],
-    [
-      [-6, -24, 12, 3],
-      [-8, -21, 3, 11],
-      [5, -21, 3, 11],
-      [-5, -21, 10, 2],
-    ],
-    [
-      [-6, -24, 12, 4],
-      [-3, -28, 6, 4],
-      [-7, -22, 3, 5],
-      [5, -22, 2, 2],
-    ],
-    [
-      [-7, -24, 14, 4],
-      [-8, -23, 3, 5],
-      [5, -23, 3, 4],
-      [-5, -26, 3, 3],
-      [0, -26, 4, 4],
-    ],
-    [
-      [-7, -24, 14, 5],
-      [-8, -21, 3, 8],
-      [5, -21, 3, 7],
-      [-4, -20, 9, 1],
-    ],
-    [
-      [-5, -23, 10, 2],
-      [-6, -21, 3, 2],
-      [5, -21, 1, 2],
-    ],
-  ];
-  for (const [left, top, w, h] of styles[look.hair] || styles[0]) {
+  for (const [left, top, w, h] of HAIR_STYLES[look.hair] || HAIR_STYLES[0]) {
     rect(c, hair, left, top, w, h);
   }
   rect(c, shade(hair, 1.44), -5, -23, 5, 1);

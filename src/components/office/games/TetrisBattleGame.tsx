@@ -47,7 +47,7 @@ export function TetrisBattleGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -146,42 +146,44 @@ export function TetrisBattleGame({
 
   // Handle incoming garbage & rival stats
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "garbage") {
-      const count = Number(lastEvent.data?.lines) || 0;
-      if (count > 0 && aliveRef.current) {
-        pushGarbage(count);
-        setIncomingAlert(`💥 ${lastEvent.fromName} ส่งขยะมา +${count} แถว!`);
-        window.setTimeout(() => setIncomingAlert(null), 2000);
-      }
-    } else if (lastEvent.action === "state") {
-      const d = lastEvent.data as { score?: number; lines?: number; alive?: boolean };
-      setRivals((prev) => {
-        const next = {
-          ...prev,
-          [lastEvent.fromId]: {
-            name: lastEvent.fromName,
-            score: Number(d?.score) || 0,
-            lines: Number(d?.lines) || 0,
-            alive: Boolean(d?.alive),
-          },
-        };
-        // Check if we're the last survivor in multiplayer
-        if (matchId && aliveRef.current && Object.keys(next).length >= 2) {
-          const othersAlive = Object.entries(next).some(
-            ([uid, st]) => uid !== myId && st.alive
-          );
-          if (!othersAlive && !savedRef.current) {
-            savedRef.current = true;
-            void submitArcadeScore("tetris", scoreRef.current + 500, "win").then(
-              () => onScoreSaved?.()
-            );
-          }
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "garbage") {
+        const count = Number(pkt.data?.lines) || 0;
+        if (count > 0 && aliveRef.current) {
+          pushGarbage(count);
+          setIncomingAlert(`💥 ${pkt.fromName} ส่งขยะมา +${count} แถว!`);
+          window.setTimeout(() => setIncomingAlert(null), 2000);
         }
-        return next;
-      });
-    }
-  }, [lastEvent, matchId, myId, onScoreSaved, pushGarbage]);
+      } else if (pkt.action === "state") {
+        const d = pkt.data as { score?: number; lines?: number; alive?: boolean };
+        setRivals((prev) => {
+          const next = {
+            ...prev,
+            [pkt.fromId]: {
+              name: pkt.fromName,
+              score: Number(d?.score) || 0,
+              lines: Number(d?.lines) || 0,
+              alive: Boolean(d?.alive),
+            },
+          };
+          // Check if we're the last survivor in multiplayer
+          if (matchId && aliveRef.current && Object.keys(next).length >= 2) {
+            const othersAlive = Object.entries(next).some(
+              ([uid, st]) => uid !== myId && st.alive
+            );
+            if (!othersAlive && !savedRef.current) {
+              savedRef.current = true;
+              void submitArcadeScore("tetris", scoreRef.current + 500, "win").then(
+                () => onScoreSaved?.()
+              );
+            }
+          }
+          return next;
+        });
+      }
+    });
+  }, [matchId, myId, onScoreSaved, pushGarbage, subscribeEvent]);
 
   const lockPiece = useCallback(() => {
     const p = pieceRef.current;

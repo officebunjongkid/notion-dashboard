@@ -859,6 +859,43 @@ create policy "Owners or executives can delete work sessions"
 grant select, insert, update, delete on public.work_sessions to authenticated;
 grant all on public.work_sessions to service_role;
 
+create or replace function public.guard_work_sessions_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if auth.role() = 'service_role' or public.is_executive() then
+    return coalesce(new, old);
+  end if;
+
+  if tg_op = 'DELETE' then
+    raise exception 'Only executives can delete attendance sessions';
+  end if;
+
+  if tg_op = 'UPDATE' then
+    if new.user_id is distinct from old.user_id
+       or new.clock_in is distinct from old.clock_in
+       or new.mode is distinct from old.mode
+       or new.created_at is distinct from old.created_at then
+      raise exception 'Attendance clock_in and mode are immutable';
+    end if;
+    if old.clock_out is not null then
+      raise exception 'Closed attendance session cannot be modified';
+    end if;
+    return new;
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace trigger trg_guard_work_sessions_mutation
+before update or delete on public.work_sessions
+for each row
+execute function public.guard_work_sessions_mutation();
+
 -- Realtime private channel RLS (do NOT run ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY)
 drop policy if exists "Bunjongkid office realtime read" on realtime.messages;
 create policy "Bunjongkid office realtime read"

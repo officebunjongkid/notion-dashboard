@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { toBangkokDateIso } from "@/lib/date";
 import {
+  createSupabaseAdminClient,
   createSupabaseServerClient,
+  isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import type {
@@ -117,34 +119,61 @@ export async function getAttendanceSnapshot(
   if (useLiveSupabase(user)) {
     const supabase = await createSupabaseServerClient();
 
-    const [{ data: mine, error: mineErr }, { data: allRows, error: allErr }] =
-      await Promise.all([
-        supabase
-          .from("work_sessions")
-          .select("id, user_id, member_name, mode, clock_in, clock_out, note, created_at")
-          .eq("user_id", user.id)
-          .order("clock_in", { ascending: false })
-          .limit(30),
-        scope === "me"
-          ? Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null })
-          : supabase
-              .from("work_sessions")
-              .select("id, user_id, member_name, mode, clock_in, clock_out, note, created_at")
-              .order("clock_in", { ascending: false })
-              .limit(scope === "all" ? limit : 80),
-      ]);
+    const [
+      { data: mine, error: mineErr },
+      { data: allRows, error: allErr },
+      { data: openRows, error: openErr },
+    ] = await Promise.all([
+      supabase
+        .from("work_sessions")
+        .select("id, user_id, member_name, mode, clock_in, clock_out, note, created_at")
+        .eq("user_id", user.id)
+        .order("clock_in", { ascending: false })
+        .limit(30),
+      scope === "me"
+        ? Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null })
+        : supabase
+            .from("work_sessions")
+            .select("id, user_id, member_name, mode, clock_in, clock_out, note, created_at")
+            .order("clock_in", { ascending: false })
+            .limit(scope === "all" ? limit : 80),
+      scope === "me"
+        ? Promise.resolve({ data: [] as Array<Record<string, unknown>>, error: null })
+        : supabase
+            .from("work_sessions")
+            .select("id, user_id, member_name, mode, clock_in, clock_out, note, created_at")
+            .is("clock_out", null)
+            .order("clock_in", { ascending: false })
+            .limit(50),
+    ]);
 
     if (mineErr) throw new Error(mineErr.message);
     if (allErr) throw new Error(allErr.message);
+    if (openErr) throw new Error(openErr.message);
+
+    // Merge recent rows + any older unclosed sessions so missingClockOut never drops off
+    const mergedRawMap = new Map<string, Record<string, unknown>>();
+    for (const r of (allRows ?? []) as Array<Record<string, unknown>>) {
+      mergedRawMap.set(String(r.id), r);
+    }
+    for (const r of (openRows ?? []) as Array<Record<string, unknown>>) {
+      if (!mergedRawMap.has(String(r.id))) mergedRawMap.set(String(r.id), r);
+    }
+    const mergedAllRows = Array.from(mergedRawMap.values()).sort((a, b) =>
+      String(b.clock_in ?? "").localeCompare(String(a.clock_in ?? ""))
+    );
 
     const userIds = new Set<string>();
     for (const r of mine ?? []) userIds.add(String(r.user_id));
-    for (const r of allRows ?? []) userIds.add(String(r.user_id));
+    for (const r of mergedAllRows) userIds.add(String(r.user_id));
 
     const deptMap = new Map<string, Department>([[user.id, user.department]]);
     if (userIds.size > 0 && scope !== "me") {
-      // RLS may limit profiles visibility for non-executives; silently keep default on missing rows.
-      const { data: profiles } = await supabase
+      // Use admin client (id + department only) so staff see accurate teammate departments despite profiles RLS
+      const lookupClient = isSupabaseAdminConfigured()
+        ? createSupabaseAdminClient()
+        : supabase;
+      const { data: profiles } = await lookupClient
         .from("profiles")
         .select("id, department")
         .in("id", Array.from(userIds));
@@ -156,9 +185,7 @@ export async function getAttendanceSnapshot(
     const mySessions = ((mine ?? []) as Array<Record<string, unknown>>).map(
       (r) => mapSupabaseRow(r, deptMap)
     );
-    const mappedTeam = ((allRows ?? []) as Array<Record<string, unknown>>).map(
-      (r) => mapSupabaseRow(r, deptMap)
-    );
+    const mappedTeam = mergedAllRows.map((r) => mapSupabaseRow(r, deptMap));
     const teamSessions =
       scope === "all"
         ? mappedTeam

@@ -28,7 +28,7 @@ export function SpyfallGame({
   myName,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -75,22 +75,24 @@ export function SpyfallGame({
   }, [revealed]);
 
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "vote") {
-      const targetId = String(lastEvent.data?.targetId ?? "");
-      if (targetId) {
-        setVotes((prev) => ({ ...prev, [lastEvent.fromId]: targetId }));
-      }
-    } else if (lastEvent.action === "spy-guess") {
-      const place = String(lastEvent.data?.place ?? "");
-      if (place) {
-        setSpyGuess(place);
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "vote") {
+        const targetId = String(pkt.data?.targetId ?? "");
+        if (targetId) {
+          setVotes((prev) => ({ ...prev, [pkt.fromId]: targetId }));
+        }
+      } else if (pkt.action === "spy-guess") {
+        const place = String(pkt.data?.place ?? "");
+        if (place) {
+          setSpyGuess(place);
+          setRevealed(true);
+        }
+      } else if (pkt.action === "reveal") {
         setRevealed(true);
       }
-    } else if (lastEvent.action === "reveal") {
-      setRevealed(true);
-    }
-  }, [lastEvent, myId]);
+    });
+  }, [myId, subscribeEvent]);
 
   // Tally votes
   const tally: Record<string, number> = {};

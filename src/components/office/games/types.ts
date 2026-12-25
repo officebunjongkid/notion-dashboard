@@ -132,6 +132,8 @@ export type ArcadePacket =
       data?: Record<string, unknown>;
     };
 
+export type ArcadeGameEvent = Extract<ArcadePacket, { type: "game-event" }>;
+
 export interface GameComponentProps {
   myId: string;
   myName: string;
@@ -139,7 +141,7 @@ export interface GameComponentProps {
   isHost: boolean;
   players: ArcadePlayer[];
   seed: number;
-  lastEvent: Extract<ArcadePacket, { type: "game-event" }> | null;
+  subscribeEvent: (fn: (pkt: ArcadeGameEvent) => void) => () => void;
   sendEvent: (action: string, data?: Record<string, unknown>) => void;
   onScoreSaved?: () => void;
 }

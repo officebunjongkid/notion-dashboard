@@ -1,24 +1,31 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Coffee, Play, RotateCcw, Swords, Trophy, Users, X } from "lucide-react";
-import { BombermanGame } from "./BombermanGame";
-import { BombPartyGame } from "./BombPartyGame";
-import { FlappyRaceGame } from "./FlappyRaceGame";
-import { GarticGame } from "./GarticGame";
-import { PacmanArenaGame } from "./PacmanArenaGame";
-import { SnakeArenaGame } from "./SnakeArenaGame";
-import { SpyfallGame } from "./SpyfallGame";
-import { TetrisBattleGame } from "./TetrisBattleGame";
-import { UnoGame } from "./UnoGame";
 import {
   ARCADE_GAMES,
+  type ArcadeGameEvent,
   type ArcadeGameId,
   type ArcadePacket,
   type ArcadePlayer,
   type ArcadeTabId,
 } from "./types";
-import { WormsGame } from "./WormsGame";
+
+const loadingGame = () => (
+  <p className="py-12 text-center text-xs text-[#bab5a9]">กำลังโหลดเกม…</p>
+);
+
+const WormsGame = dynamic(() => import("./WormsGame").then((m) => m.WormsGame), { ssr: false, loading: loadingGame });
+const TetrisBattleGame = dynamic(() => import("./TetrisBattleGame").then((m) => m.TetrisBattleGame), { ssr: false, loading: loadingGame });
+const PacmanArenaGame = dynamic(() => import("./PacmanArenaGame").then((m) => m.PacmanArenaGame), { ssr: false, loading: loadingGame });
+const GarticGame = dynamic(() => import("./GarticGame").then((m) => m.GarticGame), { ssr: false, loading: loadingGame });
+const SnakeArenaGame = dynamic(() => import("./SnakeArenaGame").then((m) => m.SnakeArenaGame), { ssr: false, loading: loadingGame });
+const BombermanGame = dynamic(() => import("./BombermanGame").then((m) => m.BombermanGame), { ssr: false, loading: loadingGame });
+const BombPartyGame = dynamic(() => import("./BombPartyGame").then((m) => m.BombPartyGame), { ssr: false, loading: loadingGame });
+const UnoGame = dynamic(() => import("./UnoGame").then((m) => m.UnoGame), { ssr: false, loading: loadingGame });
+const SpyfallGame = dynamic(() => import("./SpyfallGame").then((m) => m.SpyfallGame), { ssr: false, loading: loadingGame });
+const FlappyRaceGame = dynamic(() => import("./FlappyRaceGame").then((m) => m.FlappyRaceGame), { ssr: false, loading: loadingGame });
 
 interface ArcadeHubModalProps {
   initialTab: ArcadeTabId;
@@ -132,13 +139,22 @@ export function ArcadeHubModal({
     { id: myId, name: myName },
   ]);
   const [seed, setSeed] = useState<number>(() => Date.now() & 0xfffffff);
-  const [lastEvent, setLastEvent] = useState<Extract<ArcadePacket, { type: "game-event" }> | null>(null);
   const [lbRefresh, setLbRefresh] = useState(0);
+
+  const eventListenersRef = useRef<Set<(pkt: ArcadeGameEvent) => void>>(new Set());
+  const subscribeEvent = useCallback((fn: (pkt: ArcadeGameEvent) => void) => {
+    eventListenersRef.current.add(fn);
+    return () => {
+      eventListenersRef.current.delete(fn);
+    };
+  }, []);
 
   const matchIdRef = useRef<string | null>(null);
   matchIdRef.current = matchId;
   const tabRef = useRef<ArcadeTabId>(tab);
   tabRef.current = tab;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const joinedInviteIdRef = useRef<string | null>(null);
 
   // Auto-join lobby ONCE per invite (never reset mid-game on parent re-renders)
@@ -175,14 +191,15 @@ export function ArcadeHubModal({
         setTab(pkt.game);
         setLobbyPlayers(pkt.players);
         setSeed(pkt.seed);
-        setLastEvent(null);
         setPhase("playing");
       } else if (
         pkt.type === "game-event" &&
         pkt.matchId === matchIdRef.current &&
         pkt.game === tabRef.current
       ) {
-        setLastEvent(pkt);
+        for (const fn of eventListenersRef.current) {
+          fn(pkt);
+        }
       }
     });
     return () => registerListener(null);
@@ -190,7 +207,7 @@ export function ArcadeHubModal({
 
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && phaseRef.current !== "playing") onClose();
     };
     window.addEventListener("keydown", onEsc);
     return () => window.removeEventListener("keydown", onEsc);
@@ -203,7 +220,6 @@ export function ArcadeHubModal({
     setPhase("menu");
     setMatchId(null);
     setIsHost(false);
-    setLastEvent(null);
   }
 
   function startSolo() {
@@ -211,7 +227,6 @@ export function ArcadeHubModal({
     setIsHost(true);
     setLobbyPlayers([{ id: myId, name: myName }]);
     setSeed(Date.now() & 0xfffffff);
-    setLastEvent(null);
     setPhase("playing");
   }
 
@@ -235,7 +250,6 @@ export function ArcadeHubModal({
     if (tab === "leaderboard" || !matchId) return;
     const matchSeed = Date.now() & 0xfffffff;
     setSeed(matchSeed);
-    setLastEvent(null);
     setPhase("playing");
     sendPacket({
       type: "lobby-start",
@@ -271,7 +285,7 @@ export function ArcadeHubModal({
     isHost,
     players: lobbyPlayers,
     seed,
-    lastEvent,
+    subscribeEvent,
     sendEvent,
     onScoreSaved: () => setLbRefresh((k) => k + 1),
   };

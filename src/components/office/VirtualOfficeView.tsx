@@ -61,6 +61,7 @@ import {
   WALK_SPEED,
   cleanLook,
   cleanText,
+  meetingLinkLabel,
   resolveDeskForUser,
   roomAt,
   safeZoomUrl,
@@ -92,9 +93,22 @@ const LOOK_STORAGE_KEY = "bk-look";
 const THEME_STORAGE_KEY = "bk-office-theme";
 const OFFICE_FONT =
   "'Sukhumvit Set', 'Sukhumvit', 'Anuphan', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
+const ICE_CONFIG: RTCConfiguration = (() => {
+  const servers: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL;
+  if (turnUrl) {
+    servers.push({
+      urls: turnUrl,
+      ...(process.env.NEXT_PUBLIC_TURN_USER
+        ? {
+            username: process.env.NEXT_PUBLIC_TURN_USER,
+            credential: process.env.NEXT_PUBLIC_TURN_PASS ?? "",
+          }
+        : {}),
+    });
+  }
+  return { iceServers: servers };
+})();
 const MOVE_BROADCAST_MS = 120; // ~8/s max per walking user (well within Supabase Free broadcast limit)
 const PRESENCE_MIN_GAP_MS = 3500; // hard 3.5s floor — guarantees zero ClientPresenceRateLimitReached kicks
 
@@ -152,6 +166,7 @@ interface PeerEntry {
   room: OfficeZone;
   signals: Promise<void>;
   localIce: RTCIceCandidateInit[];
+  pendingIce: RTCIceCandidateInit[];
   sentDescription: boolean;
   audio: HTMLAudioElement;
   audioBlocked: boolean;
@@ -179,6 +194,8 @@ interface VirtualOfficeViewProps {
   onNotify?: (notice: OfficeNotification) => void;
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+
 function playNotifyChime(kind: "chat" | "ring") {
   if (typeof window === "undefined") return;
   try {
@@ -187,7 +204,11 @@ function playNotifyChime(kind: "chat" | "ring") {
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      sharedAudioCtx = new AudioCtx();
+    }
+    const ctx = sharedAudioCtx;
+    if (ctx.state === "suspended") void ctx.resume();
     const now = ctx.currentTime;
     const notes = kind === "ring" ? [880, 1174, 880] : [660, 880];
     notes.forEach((freq, i) => {
@@ -202,7 +223,6 @@ function playNotifyChime(kind: "chat" | "ring") {
       osc.start(now + i * 0.11);
       osc.stop(now + i * 0.11 + 0.2);
     });
-    window.setTimeout(() => void ctx.close(), 700);
   } catch {
     // Ignore autoplay restrictions
   }
@@ -379,6 +399,9 @@ export function VirtualOfficeView({
   const [rtStatus, setRtStatus] = useState<"connecting" | "connected" | "demo" | "error">(
     realtimeEnabled ? "connecting" : "demo"
   );
+  const [rtReconnectNonce, setRtReconnectNonce] = useState(0);
+  const [mtError, setMtError] = useState<string | null>(null);
+  const ringTimerRef = useRef<number | null>(null);
   const [zoneName, setZoneName] = useState("—");
   const [nearbyNames, setNearbyNames] = useState<string[]>([]);
   const [onlineUsers, setOnlineUsers] = useState<OfficeUser[]>([]);
@@ -461,10 +484,16 @@ export function VirtualOfficeView({
   const [busyClock, setBusyClock] = useState(false);
   const [clockMsg, setClockMsg] = useState<string | null>(null);
   const [workLogOpen, setWorkLogOpen] = useState(false);
+  const workLogOpenRef = useRef(false);
+  workLogOpenRef.current = workLogOpen;
   const myModeRef = useRef<WorkMode | null>(null);
 
   // Mobile pane toggle
   const [mobilePane, setMobilePane] = useState<"map" | "chat" | "team" | "me">("map");
+  const mobilePaneRef = useRef(mobilePane);
+  mobilePaneRef.current = mobilePane;
+  const micActiveRef = useRef(false);
+  micActiveRef.current = micActive;
 
   const appendSys = useCallback((text: string) => {
     setPublicMessages((prev) => [
@@ -492,7 +521,7 @@ export function VirtualOfficeView({
     const expired = live && live.end < Date.now();
     if (expired) roomsRef.current[roomId] = null;
     const currentLive = expired ? null : live;
-    const key = JSON.stringify({ id: roomId, live: currentLive });
+    const key = `${roomId}|${currentLive?.client ?? ""}|${currentLive?.zoom ?? ""}|${currentLive?.end ?? 0}`;
     if (key !== lastMeetingKeyRef.current) {
       lastMeetingKeyRef.current = key;
       setActiveMeeting({
@@ -843,6 +872,7 @@ export function VirtualOfficeView({
         room: mediaRoomRef.current!,
         signals: Promise.resolve(),
         localIce: [],
+        pendingIce: [],
         sentDescription: false,
         audio: new Audio(),
         audioBlocked: false,
@@ -949,7 +979,10 @@ export function VirtualOfficeView({
       from: string,
       data: { sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit }
     ) => {
-      if (!isActiveRef.current || !data || !inSameMediaRoom(usersRef.current.get(from))) return;
+      if (!isActiveRef.current || !data || !mediaRoomRef.current) return;
+      // Allow incoming offer even if remote move packet hasn't arrived yet (prevents caller deadlock)
+      const remoteUser = usersRef.current.get(from);
+      if (data.sdp?.type !== "offer" && !inSameMediaRoom(remoteUser)) return;
       let peer = peersRef.current.get(from);
       if (!peer && data.sdp?.type === "offer") peer = makePeer(from);
       if (!peer) return;
@@ -959,6 +992,10 @@ export function VirtualOfficeView({
           if (peersRef.current.get(from) !== activePeer) return;
           if (data.sdp) {
             await activePeer.pc.setRemoteDescription(data.sdp);
+            // Flush any ICE candidates that arrived before remoteDescription
+            for (const queued of activePeer.pendingIce.splice(0)) {
+              await activePeer.pc.addIceCandidate(queued);
+            }
             if (data.sdp.type === "offer") {
               await attachLocalTracks(from, activePeer);
               await activePeer.pc.setLocalDescription(
@@ -966,8 +1003,12 @@ export function VirtualOfficeView({
               );
               sendDescription(from, activePeer);
             }
-          } else if (data.ice && activePeer.pc.remoteDescription) {
-            await activePeer.pc.addIceCandidate(data.ice);
+          } else if (data.ice) {
+            if (activePeer.pc.remoteDescription) {
+              await activePeer.pc.addIceCandidate(data.ice);
+            } else if (activePeer.pendingIce.length < 32) {
+              activePeer.pendingIce.push(data.ice);
+            }
           }
         })
         .catch(() => {
@@ -1020,10 +1061,10 @@ export function VirtualOfficeView({
     onUnreadChange?.(unreadPublic + unreadPrivate);
   }, [onUnreadChange, unreadPrivate, unreadPublic]);
 
-  // Expire stale typing indicators
+  // Expire stale typing indicators (gated on boolean so interval isn't recreated per keystroke)
+  const hasTypers = Object.keys(typingMap).length > 0;
   useEffect(() => {
-    const keys = Object.keys(typingMap);
-    if (keys.length === 0) return;
+    if (!hasTypers) return;
     const id = window.setInterval(() => {
       const now = Date.now();
       setTypingMap((prev) => {
@@ -1037,7 +1078,7 @@ export function VirtualOfficeView({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [typingMap]);
+  }, [hasTypers]);
 
   const fireNotification = useCallback(
     (notice: OfficeNotification, showToast: boolean) => {
@@ -1383,14 +1424,18 @@ export function VirtualOfficeView({
       })
       .on("broadcast", { event: "room-sync-req" }, () => {
         const me = usersRef.current.get(myId);
-        if (me) {
+        // Only reply if we've moved away from spawn, and only lowest-ID peer broadcasts room-sync
+        if (me && (Math.abs(me.x - spawn.x) > 4 || Math.abs(me.y - spawn.y) > 4)) {
           broadcastEvent("move", { id: me.id, x: Math.round(me.x), y: Math.round(me.y) });
         }
         if (roomsRef.current.A || roomsRef.current.B) {
-          broadcastEvent("room-sync", {
-            A: roomsRef.current.A,
-            B: roomsRef.current.B,
-          });
+          const allIds = Array.from(usersRef.current.keys()).sort();
+          if (allIds[0] === myId) {
+            broadcastEvent("room-sync", {
+              A: roomsRef.current.A,
+              B: roomsRef.current.B,
+            });
+          }
         }
       })
       .on("broadcast", { event: "room-sync" }, ({ payload }) => {
@@ -1445,6 +1490,13 @@ export function VirtualOfficeView({
         }
       });
 
+    let reconnectTimer: number | null = null;
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.access_token) {
+        void supabase.realtime.setAuth(session.access_token);
+      }
+    });
+
     void (async () => {
       try {
         const { data } = await supabase.auth.getSession();
@@ -1463,6 +1515,12 @@ export function VirtualOfficeView({
           } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
             subscribedRef.current = false;
             setRtStatus("error");
+            if (reconnectTimer === null) {
+              reconnectTimer = window.setTimeout(() => {
+                reconnectTimer = null;
+                if (!cancelled) setRtReconnectNonce((n) => n + 1);
+              }, 4500);
+            }
           }
         });
       } catch {
@@ -1491,9 +1549,18 @@ export function VirtualOfficeView({
     return () => {
       cancelled = true;
       subscribedRef.current = false;
+      authSub.subscription.unsubscribe();
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (presenceTimerRef.current !== null) {
         window.clearTimeout(presenceTimerRef.current);
         presenceTimerRef.current = null;
+      }
+      if (ringTimerRef.current !== null) {
+        window.clearTimeout(ringTimerRef.current);
+        ringTimerRef.current = null;
       }
       window.clearInterval(peerInterval);
       for (const id of Array.from(peersRef.current.keys())) closePeer(id);
@@ -1504,7 +1571,7 @@ export function VirtualOfficeView({
       channelRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myId, realtimeEnabled, spawn.displayName, spawn.role, spawn.x, spawn.y]);
+  }, [myId, realtimeEnabled, rtReconnectNonce, spawn.displayName, spawn.role, spawn.x, spawn.y]);
 
   // ================= Keyboard & Canvas 60fps Loop (runs only when tab is active) =================
   useEffect(() => {
@@ -1534,7 +1601,12 @@ export function VirtualOfficeView({
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (miniGameOpenRef.current) return;
+      if (e.key === "Escape") {
+        if (dressOpenRef.current) setDressOpen(false);
+        if (workLogOpenRef.current) setWorkLogOpen(false);
+        return;
+      }
+      if (miniGameOpenRef.current || dressOpenRef.current || workLogOpenRef.current) return;
       const tag = document.activeElement?.tagName ?? "";
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const k = e.key.toLowerCase();
@@ -1567,6 +1639,15 @@ export function VirtualOfficeView({
 
     let rafId = 0;
     const loop = (t: number) => {
+      // Skip heavy 60fps canvas work when browser tab is hidden or mobile pane is off-map
+      const isHiddenMap =
+        document.hidden ||
+        (window.innerWidth < 1024 && mobilePaneRef.current !== "map");
+      if (isHiddenMap) {
+        rafId = window.requestAnimationFrame(loop);
+        return;
+      }
+
       // 1. Movement step
       const me = usersRef.current.get(myId);
       const keys = keysRef.current;
@@ -1608,6 +1689,8 @@ export function VirtualOfficeView({
           broadcastEvent("move", { id: me.id, x: Math.round(me.x), y: Math.round(me.y) });
           lastMoveSentRef.current = performance.now();
           pendingMoveRef.current = false;
+          // Persist final resting coordinates to Presence (rate-limited >= 3.5s) for late joiners
+          trackPresence(false);
         }
       }
 
@@ -1748,7 +1831,8 @@ export function VirtualOfficeView({
           );
           ctx.font = `700 12px ${OFFICE_FONT}`;
           ctx.textAlign = "center";
-          const label = u.mode === "wfh" ? `${u.name} · WFH` : u.name;
+          const micBadge = u.id === myId && micActiveRef.current ? " 🎙" : "";
+          const label = `${u.mode === "wfh" ? `${u.name} · WFH` : u.name}${micBadge}`;
           const w = ctx.measureText(label).width + 22;
           drawRoundedRect(
             ctx,
@@ -1882,7 +1966,11 @@ export function VirtualOfficeView({
     if (now < nextRingAtRef.current) return;
     nextRingAtRef.current = now + RING_COOLDOWN_MS;
     setRingCooldownActive(true);
-    window.setTimeout(() => setRingCooldownActive(false), RING_COOLDOWN_MS);
+    if (ringTimerRef.current !== null) window.clearTimeout(ringTimerRef.current);
+    ringTimerRef.current = window.setTimeout(() => {
+      ringTimerRef.current = null;
+      setRingCooldownActive(false);
+    }, RING_COOLDOWN_MS);
     setPublicMessages((prev) => [
       ...prev.slice(-119),
       {
@@ -1986,7 +2074,13 @@ export function VirtualOfficeView({
     if (!activeMeeting) return;
     const client = cleanText(mtClient, 60).trim();
     if (!client) return;
-    const zoom = mtZoom.trim() ? safeZoomUrl(mtZoom) : null;
+    const trimmedUrl = mtZoom.trim();
+    const zoom = trimmedUrl ? safeZoomUrl(trimmedUrl) : null;
+    if (trimmedUrl && !zoom) {
+      setMtError("รองรับเฉพาะลิงก์ https:// ของ Zoom, Google Meet หรือ Microsoft Teams");
+      return;
+    }
+    setMtError(null);
     const info: MeetingLiveInfo = {
       client,
       zoom,
@@ -2044,7 +2138,15 @@ export function VirtualOfficeView({
     .map((t) => t.name);
   const myOpenSession = attendance?.myOpenSession ?? null;
   const todayIso = toBangkokDateIso(new Date().toISOString());
+  const isStaleOpenSession = Boolean(
+    myOpenSession && toBangkokDateIso(myOpenSession.clockIn) !== todayIso
+  );
   const currentThemeMeta = OFFICE_THEME_MAP[officeTheme];
+
+  const walkToPoint = useCallback((x: number, y: number) => {
+    targetRef.current = { x, y };
+    setMobilePane("map");
+  }, []);
 
   return (
     <section className="vo-root space-y-3">
@@ -2053,17 +2155,28 @@ export function VirtualOfficeView({
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-              myOpenSession
+              isStaleOpenSession
+                ? "bg-amber-500/20 text-amber-600 dark:text-amber-300"
+                : myOpenSession
                 ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
                 : "bg-slate-500/10 text-slate-600 dark:text-slate-300"
             }`}
           >
             <span
               className={`h-2 w-2 rounded-full ${
-                myOpenSession ? "bg-emerald-500" : "bg-slate-400"
+                isStaleOpenSession
+                  ? "bg-amber-500 animate-pulse"
+                  : myOpenSession
+                  ? "bg-emerald-500"
+                  : "bg-slate-400"
               }`}
             />
-            {myOpenSession
+            {isStaleOpenSession && myOpenSession
+              ? `⚠️ ลืมลงเวลาออกตั้งแต่ ${toBangkokDateIso(myOpenSession.clockIn)} (${formatBangkokTime(
+                  myOpenSession.clockIn,
+                  "th"
+                )})`
+              : myOpenSession
               ? `เข้างานแล้ว · ${myOpenSession.mode === "wfh" ? "WFH" : "Office"} (${formatBangkokTime(
                   myOpenSession.clockIn,
                   "th"
@@ -2090,6 +2203,19 @@ export function VirtualOfficeView({
               ? "Realtime ขัดข้อง"
               : "กำลังเชื่อม Realtime…"}
           </span>
+
+          {rtStatus === "error" && (
+            <button
+              type="button"
+              onClick={() => {
+                setRtStatus("connecting");
+                setRtReconnectNonce((n) => n + 1);
+              }}
+              className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-medium text-rose-400 hover:bg-rose-500/30"
+            >
+              เชื่อมต่อใหม่
+            </button>
+          )}
 
           {attendance && (
             <span className="text-[11px] text-slate-500 dark:text-[#8E929B]">
@@ -2252,11 +2378,28 @@ export function VirtualOfficeView({
             mobilePane === "map" ? "flex" : "hidden lg:flex"
           }`}
         >
-          {/* Theme Switcher Bar */}
+          {/* Theme Switcher + Quick Teleport Bar */}
           <div className="mb-2.5 flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[#bab5a9]">
-              สไตล์แผนที่
-            </span>
+            <div className="inline-flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ["🪑 โต๊ะฉัน", spawn.x, spawn.y],
+                  ["📋 Meeting A", 730, 195],
+                  ["📋 Meeting B", 1040, 195],
+                  ["☕ มุมกาแฟ", 172, 640],
+                  ["🛋️ โซนพักผ่อน", 1005, 650],
+                ] as const
+              ).map(([label, tx, ty]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => walkToPoint(tx, ty)}
+                  className="rounded-full border border-[#41403c] bg-[#19191b]/80 px-2.5 py-1 text-[11px] text-[#e5e0d5] transition hover:border-[#ffd43a] hover:text-[#ffd43a]"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#41403c] bg-[#19191b]/85 p-1">
               {OFFICE_THEMES.map((t) => {
                 const active = officeTheme === t.id;
@@ -2415,7 +2558,7 @@ export function VirtualOfficeView({
                         rel="noopener noreferrer"
                         className="mt-1.5 block rounded-lg bg-[#1766bb] py-1 text-center text-xs font-bold text-white hover:opacity-90"
                       >
-                        เข้า Zoom
+                        {meetingLinkLabel(activeMeeting.live.zoom)}
                       </a>
                     )}
                   </div>
@@ -2430,10 +2573,16 @@ export function VirtualOfficeView({
                   />
                   <input
                     value={mtZoom}
-                    onChange={(e) => setMtZoom(e.target.value)}
-                    placeholder="ลิงก์ Zoom (ไม่บังคับ)"
+                    onChange={(e) => {
+                      setMtZoom(e.target.value);
+                      if (mtError) setMtError(null);
+                    }}
+                    placeholder="ลิงก์ Zoom / Meet / Teams (ไม่บังคับ)"
                     className="w-full rounded-lg border border-[#41403c] bg-[#19191b] px-2.5 py-1.5 text-xs text-[#f8f3e8]"
                   />
+                  {mtError && (
+                    <p className="text-[10px] text-rose-400">{mtError}</p>
+                  )}
                   <div className="flex gap-1.5">
                     <button
                       type="submit"
@@ -2462,6 +2611,13 @@ export function VirtualOfficeView({
               mobilePane === "me" || mobilePane === "map" ? "block" : "hidden lg:block"
             }`}
           >
+            {videoTiles.length > 0 && (
+              <div className="mb-2 flex flex-wrap justify-center gap-2 lg:hidden">
+                {videoTiles.map((tile) => (
+                  <VideoStreamTile key={`m-${tile.id}`} tile={tile} />
+                ))}
+              </div>
+            )}
             <select
               value={myStatus}
               onChange={(e) => handleStatusChange(e.target.value as OfficeStatus)}
@@ -2549,10 +2705,15 @@ export function VirtualOfficeView({
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: st?.color || "#9a968c" }}
                     />
-                    <span className="truncate font-medium">
+                    <button
+                      type="button"
+                      onClick={() => walkToPoint(u.x, u.y)}
+                      title={u.id === myId ? "ตำแหน่งของคุณ" : `เดินไปหา ${u.name}`}
+                      className="truncate text-left font-medium hover:text-[#ffd43a]"
+                    >
                       {u.name}
                       {u.id === myId ? " (คุณ)" : ""}
-                    </span>
+                    </button>
                     {u.mode && (
                       <span className="rounded bg-[#262627] px-1.5 py-0.5 text-[9px] text-[#f7cf50]">
                         {u.mode.toUpperCase()}

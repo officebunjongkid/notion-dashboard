@@ -68,7 +68,7 @@ export function PacmanArenaGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -169,36 +169,38 @@ export function PacmanArenaGame({
 
   // Remote packets
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "pos") {
-      const d = lastEvent.data as {
-        x?: number;
-        y?: number;
-        dx?: number;
-        dy?: number;
-        score?: number;
-        powered?: boolean;
-      };
-      const actor = actorsRef.current.get(lastEvent.fromId);
-      if (actor && typeof d?.x === "number" && typeof d?.y === "number") {
-        actor.x = d.x;
-        actor.y = d.y;
-        actor.dir = [d.dx ?? 1, d.dy ?? 0];
-        actor.score = Number(d.score) || 0;
-        actor.poweredUntil = d.powered ? Date.now() + 2000 : 0;
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "pos") {
+        const d = pkt.data as {
+          x?: number;
+          y?: number;
+          dx?: number;
+          dy?: number;
+          score?: number;
+          powered?: boolean;
+        };
+        const actor = actorsRef.current.get(pkt.fromId);
+        if (actor && typeof d?.x === "number" && typeof d?.y === "number") {
+          actor.x = d.x;
+          actor.y = d.y;
+          actor.dir = [d.dx ?? 1, d.dy ?? 0];
+          actor.score = Number(d.score) || 0;
+          actor.poweredUntil = d.powered ? Date.now() + 2000 : 0;
+        }
+      } else if (pkt.action === "eat") {
+        const key = String(pkt.data?.key ?? "");
+        if (key) dotsRef.current.delete(key);
+      } else if (pkt.action === "tag" && pkt.data?.victim === myId) {
+        const me = actorsRef.current.get(myId);
+        if (me) {
+          me.score = Math.max(0, me.score - 30);
+          me.x = 1;
+          me.y = 3;
+        }
       }
-    } else if (lastEvent.action === "eat") {
-      const key = String(lastEvent.data?.key ?? "");
-      if (key) dotsRef.current.delete(key);
-    } else if (lastEvent.action === "tag" && lastEvent.data?.victim === myId) {
-      const me = actorsRef.current.get(myId);
-      if (me) {
-        me.score = Math.max(0, me.score - 30);
-        me.x = 1;
-        me.y = 3;
-      }
-    }
-  }, [lastEvent, myId]);
+    });
+  }, [myId, subscribeEvent]);
 
   // Keyboard
   useEffect(() => {
@@ -430,6 +432,48 @@ export function PacmanArenaGame({
           </span>
         ))}
       </div>
+      {/* Mobile D-pad */}
+      <div className="mx-auto grid w-36 grid-cols-3 gap-1 sm:hidden">
+        <span />
+        <button
+          type="button"
+          onClick={() => {
+            desiredDirRef.current = [0, -1];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ▲
+        </button>
+        <span />
+        <button
+          type="button"
+          onClick={() => {
+            desiredDirRef.current = [-1, 0];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ◀
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            desiredDirRef.current = [0, 1];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ▼
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            desiredDirRef.current = [1, 0];
+          }}
+          className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a] active:bg-[#ffd43a] active:text-[#272116]"
+        >
+          ▶
+        </button>
+      </div>
+
       <p className="text-[10px] text-[#bab5a9]">
         WASD / ลูกศร เพื่อวิ่ง · กินเม็ดใหญ่สีเหลือง 7 วิ ไล่งับผี (+50) และขโมยแต้มเพื่อน (+30)!
       </p>

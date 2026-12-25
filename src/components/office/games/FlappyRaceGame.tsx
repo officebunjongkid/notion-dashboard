@@ -49,7 +49,7 @@ export function FlappyRaceGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -112,20 +112,22 @@ export function FlappyRaceGame({
 
   // Remote bird positions
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "bird") {
-      const d = lastEvent.data as { y?: number; score?: number; alive?: boolean };
-      const prev = ghostsRef.current.get(lastEvent.fromId);
-      ghostsRef.current.set(lastEvent.fromId, {
-        id: lastEvent.fromId,
-        name: lastEvent.fromName,
-        y: Number(d?.y) || H / 2,
-        score: Number(d?.score) || 0,
-        alive: Boolean(d?.alive),
-        color: prev?.color || COLORS[ghostsRef.current.size % COLORS.length],
-      });
-    }
-  }, [lastEvent, myId]);
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "bird") {
+        const d = pkt.data as { y?: number; score?: number; alive?: boolean };
+        const prev = ghostsRef.current.get(pkt.fromId);
+        ghostsRef.current.set(pkt.fromId, {
+          id: pkt.fromId,
+          name: pkt.fromName,
+          y: Number(d?.y) || H / 2,
+          score: Number(d?.score) || 0,
+          alive: Boolean(d?.alive),
+          color: prev?.color || COLORS[ghostsRef.current.size % COLORS.length],
+        });
+      }
+    });
+  }, [myId, subscribeEvent]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -141,12 +143,15 @@ export function FlappyRaceGame({
   useEffect(() => {
     let raf = 0;
     let frame = 0;
+    let lastT = performance.now();
 
     const loop = (t: number) => {
+      const dtScale = Math.min(2.5, Math.max(0.25, (t - lastT) / 16.6667));
+      lastT = t;
       if (aliveRef.current) {
-        birdVyRef.current += GRAVITY;
-        birdYRef.current += birdVyRef.current;
-        scrollXRef.current += SPEED;
+        birdVyRef.current += GRAVITY * dtScale;
+        birdYRef.current += birdVyRef.current * dtScale;
+        scrollXRef.current += SPEED * dtScale;
 
         const bx = 95;
         const by = birdYRef.current;

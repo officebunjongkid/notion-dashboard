@@ -48,7 +48,7 @@ export function BombPartyGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -156,31 +156,36 @@ export function BombPartyGame({
     return () => window.clearInterval(id);
   }, [activePlayer?.name, advanceTurn, isMyTurn, nextSyllable, roster, sendEvent, turnIdx, winner]);
 
-  // Remote packets
-  useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "word") {
-      const word = String(lastEvent.data?.word ?? "");
-      const np = String(lastEvent.data?.nextPrompt ?? nextSyllable());
-      const idx = Number(lastEvent.data?.turnIdx ?? turnIdx);
+  const remoteHandlerRef = useRef<(pkt: import("./types").ArcadeGameEvent) => void>(() => {});
+  remoteHandlerRef.current = (pkt) => {
+    if (pkt.fromId === myId) return;
+    if (pkt.action === "word") {
+      const word = String(pkt.data?.word ?? "");
+      const np = String(pkt.data?.nextPrompt ?? nextSyllable());
+      const idx = Number(pkt.data?.turnIdx ?? turnIdx);
       const nextRoster = roster.map((p, i) =>
         i === idx ? { ...p, words: p.words + 1 } : p
       );
       setRoster(nextRoster);
       setUsedWords((prev) => [...prev, word.toLowerCase()]);
-      setStatusMsg(`✅ ${lastEvent.fromName}: "${word}"`);
+      setStatusMsg(`✅ ${pkt.fromName}: "${word}"`);
       advanceTurn(nextRoster, idx, np);
-    } else if (lastEvent.action === "boom") {
-      const idx = Number(lastEvent.data?.victimIdx ?? turnIdx);
-      const np = String(lastEvent.data?.nextPrompt ?? nextSyllable());
+    } else if (pkt.action === "boom") {
+      const idx = Number(pkt.data?.victimIdx ?? turnIdx);
+      const np = String(pkt.data?.nextPrompt ?? nextSyllable());
       const nextRoster = roster.map((p, i) =>
         i === idx ? { ...p, hearts: Math.max(0, p.hearts - 1) } : p
       );
       setRoster(nextRoster);
-      setStatusMsg(`💥 ${lastEvent.fromName} ระเบิด! เสีย 1 หัวใจ`);
+      setStatusMsg(`💥 ${pkt.fromName} ระเบิด! เสีย 1 หัวใจ`);
       advanceTurn(nextRoster, idx, np);
     }
-  }, [advanceTurn, lastEvent, myId, nextSyllable, roster, turnIdx]);
+  };
+
+  // Remote packets (imperative subscription — no infinite loop or dropped packets)
+  useEffect(() => {
+    return subscribeEvent((pkt) => remoteHandlerRef.current(pkt));
+  }, [subscribeEvent]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

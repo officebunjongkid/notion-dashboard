@@ -74,12 +74,13 @@ export function BombermanGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gridRef = useRef<number[][]>(buildGrid(seed));
+  const dropRngRef = useRef<() => number>(makeSeededRng(seed + 991));
   const actorsRef = useRef<Map<string, BomberPlayer>>(new Map());
   const bombsRef = useRef<Bomb[]>([]);
   const blastsRef = useRef<Blast[]>([]);
@@ -168,28 +169,30 @@ export function BombermanGame({
 
   // Incoming multiplayer events
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "move") {
-      const a = actorsRef.current.get(lastEvent.fromId);
-      const d = lastEvent.data as { x?: number; y?: number; alive?: boolean };
-      if (a && typeof d?.x === "number" && typeof d?.y === "number") {
-        a.x = d.x;
-        a.y = d.y;
-        if (typeof d.alive === "boolean") a.alive = d.alive;
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "move") {
+        const a = actorsRef.current.get(pkt.fromId);
+        const d = pkt.data as { x?: number; y?: number; alive?: boolean };
+        if (a && typeof d?.x === "number" && typeof d?.y === "number") {
+          a.x = d.x;
+          a.y = d.y;
+          if (typeof d.alive === "boolean") a.alive = d.alive;
+        }
+      } else if (pkt.action === "bomb") {
+        const d = pkt.data as { x?: number; y?: number; range?: number };
+        if (typeof d?.x === "number" && typeof d?.y === "number") {
+          bombsRef.current.push({
+            x: d.x,
+            y: d.y,
+            owner: pkt.fromId,
+            range: Number(d.range) || 2,
+            explodeAt: Date.now() + 2100,
+          });
+        }
       }
-    } else if (lastEvent.action === "bomb") {
-      const d = lastEvent.data as { x?: number; y?: number; range?: number };
-      if (typeof d?.x === "number" && typeof d?.y === "number") {
-        bombsRef.current.push({
-          x: d.x,
-          y: d.y,
-          owner: lastEvent.fromId,
-          range: Number(d.range) || 2,
-          explodeAt: Date.now() + 2100,
-        });
-      }
-    }
-  }, [lastEvent, myId]);
+    });
+  }, [myId, subscribeEvent]);
 
   // Keyboard movement & bomb drop
   useEffect(() => {
@@ -280,7 +283,7 @@ export function BombermanGame({
             if (grid[ny]?.[nx] === 1) break;
             cells.push([nx, ny]);
             if (grid[ny]?.[nx] === 2) {
-              grid[ny][nx] = Math.random() < 0.35 ? 3 : 0;
+              grid[ny][nx] = dropRngRef.current() < 0.35 ? 3 : 0;
               break;
             }
           }
@@ -407,6 +410,104 @@ export function BombermanGame({
           </span>
         ))}
       </div>
+      {/* Mobile D-pad + Bomb */}
+      <div className="flex items-center justify-center gap-4 sm:hidden">
+        <div className="grid w-32 grid-cols-3 gap-1">
+          <span />
+          <button
+            type="button"
+            onClick={() => {
+              const me = actorsRef.current.get(myId);
+              if (me?.alive) {
+                const ny = me.y - 1;
+                if (gridRef.current[ny]?.[me.x] !== 1 && gridRef.current[ny]?.[me.x] !== 2) {
+                  me.y = ny;
+                  if (gridRef.current[me.y][me.x] === 3) {
+                    gridRef.current[me.y][me.x] = 0;
+                    me.range = Math.min(5, me.range + 1);
+                  }
+                  if (matchId) sendEvent("move", { x: me.x, y: me.y, alive: me.alive });
+                }
+              }
+            }}
+            className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a]"
+          >
+            ▲
+          </button>
+          <span />
+          <button
+            type="button"
+            onClick={() => {
+              const me = actorsRef.current.get(myId);
+              if (me?.alive) {
+                const nx = me.x - 1;
+                if (gridRef.current[me.y]?.[nx] !== 1 && gridRef.current[me.y]?.[nx] !== 2) {
+                  me.x = nx;
+                  if (gridRef.current[me.y][me.x] === 3) {
+                    gridRef.current[me.y][me.x] = 0;
+                    me.range = Math.min(5, me.range + 1);
+                  }
+                  if (matchId) sendEvent("move", { x: me.x, y: me.y, alive: me.alive });
+                }
+              }
+            }}
+            className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a]"
+          >
+            ◀
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const me = actorsRef.current.get(myId);
+              if (me?.alive) {
+                const ny = me.y + 1;
+                if (gridRef.current[ny]?.[me.x] !== 1 && gridRef.current[ny]?.[me.x] !== 2) {
+                  me.y = ny;
+                  if (gridRef.current[me.y][me.x] === 3) {
+                    gridRef.current[me.y][me.x] = 0;
+                    me.range = Math.min(5, me.range + 1);
+                  }
+                  if (matchId) sendEvent("move", { x: me.x, y: me.y, alive: me.alive });
+                }
+              }
+            }}
+            className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a]"
+          >
+            ▼
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const me = actorsRef.current.get(myId);
+              if (me?.alive) {
+                const nx = me.x + 1;
+                if (gridRef.current[me.y]?.[nx] !== 1 && gridRef.current[me.y]?.[nx] !== 2) {
+                  me.x = nx;
+                  if (gridRef.current[me.y][me.x] === 3) {
+                    gridRef.current[me.y][me.x] = 0;
+                    me.range = Math.min(5, me.range + 1);
+                  }
+                  if (matchId) sendEvent("move", { x: me.x, y: me.y, alive: me.alive });
+                }
+              }
+            }}
+            className="rounded-lg border border-[#41403c] bg-[#262627] py-2 text-xs font-bold text-[#ffd43a]"
+          >
+            ▶
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const me = actorsRef.current.get(myId);
+            if (me?.alive) placeBomb(me, true);
+          }}
+          className="rounded-full bg-rose-500 px-4 py-3 text-xs font-bold text-white active:bg-rose-600"
+        >
+          💣 วางระเบิด
+        </button>
+      </div>
+
       <p className="text-[10px] text-[#bab5a9]">
         WASD / ลูกศร เดิน · Space วางระเบิด 💣 · เก็บ 🔥 เพิ่มระยะระเบิด!
       </p>

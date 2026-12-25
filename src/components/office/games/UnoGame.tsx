@@ -90,7 +90,7 @@ export function UnoGame({
   matchId,
   players,
   seed,
-  lastEvent,
+  subscribeEvent,
   sendEvent,
   onScoreSaved,
 }: GameComponentProps) {
@@ -235,16 +235,23 @@ export function UnoGame({
     [dir, drawPile, roster]
   );
 
-  // Remote sync
+  const applyPlayRef = useRef(applyPlay);
+  applyPlayRef.current = applyPlay;
+  const applyDrawRef = useRef(applyDraw);
+  applyDrawRef.current = applyDraw;
+
+  // Remote sync (imperative subscription — prevents infinite re-run loop & dropped events)
   useEffect(() => {
-    if (!lastEvent || lastEvent.fromId === myId) return;
-    if (lastEvent.action === "play") {
-      const d = lastEvent.data as { cardId?: string; color?: Exclude<UnoColor, "wild"> };
-      if (d?.cardId) applyPlay(lastEvent.fromId, d.cardId, d.color);
-    } else if (lastEvent.action === "draw") {
-      applyDraw(lastEvent.fromId);
-    }
-  }, [applyDraw, applyPlay, lastEvent, myId]);
+    return subscribeEvent((pkt) => {
+      if (pkt.fromId === myId) return;
+      if (pkt.action === "play") {
+        const d = pkt.data as { cardId?: string; color?: Exclude<UnoColor, "wild"> };
+        if (d?.cardId) applyPlayRef.current(pkt.fromId, d.cardId, d.color);
+      } else if (pkt.action === "draw") {
+        applyDrawRef.current(pkt.fromId);
+      }
+    });
+  }, [myId, subscribeEvent]);
 
   // Solo bot turn
   useEffect(() => {

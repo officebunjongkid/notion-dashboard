@@ -146,9 +146,32 @@ export async function GET() {
   }
 }
 
+const MAX_SCORE_BY_GAME: Record<GameType, number> = {
+  worms: 2000,
+  tetris: 100000,
+  pacman: 5000,
+  gartic: 5000,
+  snake: 5000,
+  bomberman: 2000,
+  bombparty: 2000,
+  uno: 1000,
+  spyfall: 1000,
+  flappy: 2000,
+};
+
+const VALID_DETAILS = new Set(["", "win", "play", "lose", "draw"]);
+const lastSubmitByUser = new Map<string, number>();
+
 export async function POST(request: NextRequest) {
   const auth = await requireApiUser();
   if (auth.response) return auth.response;
+
+  const now = Date.now();
+  const prevAt = lastSubmitByUser.get(auth.user.id) ?? 0;
+  if (now - prevAt < 3000) {
+    return NextResponse.json({ error: "Too many score submissions" }, { status: 429 });
+  }
+  lastSubmitByUser.set(auth.user.id, now);
 
   try {
     const body = (await request.json().catch(() => null)) as {
@@ -160,14 +183,17 @@ export async function POST(request: NextRequest) {
     if (!body?.game || !VALID_GAMES.has(body.game)) {
       return NextResponse.json({ error: "Invalid game" }, { status: 400 });
     }
+    const game = body.game as GameType;
     const score = Math.round(Number(body.score));
-    if (!Number.isFinite(score) || score < 0 || score > 100000) {
+    const maxScore = MAX_SCORE_BY_GAME[game] ?? 10000;
+    if (!Number.isFinite(score) || score < 0 || score > maxScore) {
       return NextResponse.json({ error: "Invalid score" }, { status: 400 });
     }
-    const detail =
+    const rawDetail =
       typeof body.detail === "string"
-        ? body.detail.replace(/[\u0000-\u001f]/g, "").slice(0, 40)
+        ? body.detail.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40)
         : "";
+    const detail = VALID_DETAILS.has(rawDetail) ? rawDetail : "play";
     const memberName = (auth.user.fullName || auth.user.email).trim().slice(0, 40);
 
     if (isSupabaseConfigured() && !auth.user.isDemo) {
