@@ -83,11 +83,40 @@ export async function readFlowAccountSnapshot(
   }
 }
 
+function stripUnsupportedJsonbChars(input: string): string {
+  let out = "";
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 0) continue;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = input.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += input[i] + input[i + 1];
+        i++;
+      }
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) continue;
+    out += input[i];
+  }
+  return out;
+}
+
+// Postgres jsonb rejects \u0000 and unpaired UTF-16 surrogates (22P05)
+function sanitizeForJsonb<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (_key, v) =>
+      typeof v === "string" ? stripUnsupportedJsonbChars(v) : v
+    )
+  ) as T;
+}
+
 export async function saveFlowAccountSnapshot(
   user: AppUser,
   dataset: FlowAccountDataset
 ): Promise<FlowAccountDataset> {
   assertFinanceAccess(user);
+  const cleanDataset = sanitizeForJsonb(dataset);
 
   if (useLiveSupabase(user)) {
     const supabase = await getSupabaseClient();
@@ -108,8 +137,8 @@ export async function saveFlowAccountSnapshot(
       module: SNAPSHOT_MODULE,
       project_title: "FlowAccount",
       title: SNAPSHOT_TITLE,
-      status: dataset.source,
-      payload: dataset,
+      status: cleanDataset.source,
+      payload: cleanDataset,
       created_by: user.id,
       created_by_name: user.fullName || user.email,
       updated_at: nowIso,
@@ -128,16 +157,16 @@ export async function saveFlowAccountSnapshot(
       if (insertErr) throw new Error(insertErr.message);
     }
 
-    return dataset;
+    return cleanDataset;
   }
 
   await fs.mkdir(path.dirname(LOCAL_SNAPSHOT_PATH), { recursive: true });
   await fs.writeFile(
     LOCAL_SNAPSHOT_PATH,
-    JSON.stringify(dataset, null, 2),
+    JSON.stringify(cleanDataset, null, 2),
     "utf8"
   );
-  return dataset;
+  return cleanDataset;
 }
 
 export async function clearFlowAccountSnapshot(user: AppUser): Promise<void> {
