@@ -359,6 +359,120 @@ const THAI_MONTHS = [
   "ธ.ค.",
 ];
 
+const THAI_MONTHS_FULL = [
+  "มกราคม",
+  "กุมภาพันธ์",
+  "มีนาคม",
+  "เมษายน",
+  "พฤษภาคม",
+  "มิถุนายน",
+  "กรกฎาคม",
+  "สิงหาคม",
+  "กันยายน",
+  "ตุลาคม",
+  "พฤศจิกายน",
+  "ธันวาคม",
+];
+
+export interface MonthlyFinanceBucket extends MonthlyFinancePoint {
+  key: string; // YYYY-MM
+  fullLabel: string; // e.g. "ธันวาคม 2026"
+  invoiceCount: number;
+  expenseCount: number;
+}
+
+export function buildFullMonthlyFinanceSeries(
+  dataset: FlowAccountDataset | null | undefined
+): MonthlyFinanceBucket[] {
+  if (!dataset) return [];
+  const invoices = dataset.invoices ?? [];
+  const expenses = dataset.expenses ?? [];
+  const hasActualExpenses =
+    dataset.expenseSource === "actual" || expenses.length > 0;
+
+  if (dataset.source === "demo" && !hasActualExpenses) {
+    return dataset.monthlySeries.map((pt, idx) => ({
+      ...pt,
+      key: `demo-${idx}`,
+      fullLabel: pt.month,
+      invoiceCount: 0,
+      expenseCount: 0,
+    }));
+  }
+
+  const buckets = new Map<
+    string,
+    {
+      month: string;
+      fullLabel: string;
+      revenue: number;
+      expense: number;
+      invoiceCount: number;
+      expenseCount: number;
+    }
+  >();
+
+  const ensure = (rawDate: string) => {
+    const iso = normalizeFlowAccountDate(rawDate);
+    const match = iso.match(/^(\d{4})-(\d{2})-\d{2}$/);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const monthNum = Number(match[2]);
+    if (monthNum < 1 || monthNum > 12) return null;
+    const key = `${year}-${String(monthNum).padStart(2, "0")}`;
+    let b = buckets.get(key);
+    if (!b) {
+      b = {
+        month: `${THAI_MONTHS[monthNum - 1]} ${String(year).slice(2)}`,
+        fullLabel: `${THAI_MONTHS_FULL[monthNum - 1]} ${year}`,
+        revenue: 0,
+        expense: 0,
+        invoiceCount: 0,
+        expenseCount: 0,
+      };
+      buckets.set(key, b);
+    }
+    return b;
+  };
+
+  for (const inv of invoices) {
+    if (inv.status === "draft") continue;
+    const b = ensure(inv.issueDate);
+    if (b) {
+      b.revenue += inv.total;
+      b.invoiceCount += 1;
+    }
+  }
+
+  for (const exp of expenses) {
+    if (exp.status === "draft") continue;
+    const b = ensure(exp.issueDate);
+    if (b) {
+      b.expense += exp.total;
+      b.expenseCount += 1;
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, val]) => {
+      const revenue = Math.round(val.revenue);
+      const expense = hasActualExpenses
+        ? Math.round(val.expense)
+        : Math.round(val.revenue * 0.55);
+      return {
+        key,
+        month: val.month,
+        fullLabel: val.fullLabel,
+        revenue,
+        expense,
+        profit: revenue - expense,
+        invoiceCount: val.invoiceCount,
+        expenseCount: val.expenseCount,
+      };
+    });
+}
+
 export function buildFlowAccountDataset(params: {
   source: FlowAccountDataset["source"];
   invoices: FlowAccountInvoice[];

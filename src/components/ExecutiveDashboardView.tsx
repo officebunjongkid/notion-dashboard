@@ -47,9 +47,11 @@ import {
   type ExecJumpTarget,
 } from "@/components/ExecutiveCommandCenter";
 import { ExecutiveOpsPanel } from "@/components/ExecutiveOpsPanel";
+import { MonthlyFinanceDetailView } from "@/components/MonthlyFinanceDetailView";
 import { ProjectMarginPanel } from "@/components/margins/ProjectMarginPanel";
 import { SectionAccessButton } from "@/components/SectionAccessButton";
 import {
+  buildFullMonthlyFinanceSeries,
   computeArAgingBuckets,
   computeCashflowForecast,
 } from "@/lib/flowaccount-demo";
@@ -185,6 +187,11 @@ export function ExecutiveDashboardView({
   const [invoiceFilter, setInvoiceFilter] = useState<"all" | InvoiceStatus>(
     "all"
   );
+  const [chartRange, setChartRange] = useState<"6m" | "12m" | "24m" | "all">(
+    "12m"
+  );
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
+  const financeTopRef = useRef<HTMLDivElement | null>(null);
 
   // Unified Executive State
   const [loading, setLoading] = useState(true);
@@ -439,6 +446,29 @@ export function ExecutiveDashboardView({
     () => computeArAgingBuckets(activeFinance?.invoices ?? [], todayIso),
     [activeFinance, todayIso]
   );
+
+  const fullMonthlySeries = useMemo(
+    () => buildFullMonthlyFinanceSeries(activeFinance),
+    [activeFinance]
+  );
+
+  const visibleMonthlySeries = useMemo(() => {
+    if (chartRange === "6m") return fullMonthlySeries.slice(-6);
+    if (chartRange === "12m") return fullMonthlySeries.slice(-12);
+    if (chartRange === "24m") return fullMonthlySeries.slice(-24);
+    return fullMonthlySeries;
+  }, [fullMonthlySeries, chartRange]);
+
+  const handleOpenMonthDetail = useCallback((monthKey: string | undefined) => {
+    if (!monthKey || monthKey.startsWith("demo-")) return;
+    setSelectedMonthKey(monthKey);
+    requestAnimationFrame(() => {
+      financeTopRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  }, []);
 
   const cashflowForecast = useMemo(
     () =>
@@ -883,7 +913,10 @@ export function ExecutiveDashboardView({
                 <button
                   key={sub.id}
                   type="button"
-                  onClick={() => setFinanceSub(sub.id)}
+                  onClick={() => {
+                    setFinanceSub(sub.id);
+                    if (sub.id === "finance") setSelectedMonthKey(null);
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                     active
                       ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
@@ -897,7 +930,18 @@ export function ExecutiveDashboardView({
             })}
           </div>
 
-          {financeSub === "finance" && (
+          <div ref={financeTopRef} />
+
+          {financeSub === "finance" && selectedMonthKey ? (
+            <MonthlyFinanceDetailView
+              finance={activeFinance}
+              months={fullMonthlySeries}
+              selectedMonthKey={selectedMonthKey}
+              onSelectMonth={(key) => setSelectedMonthKey(key)}
+              onBack={() => setSelectedMonthKey(null)}
+              statusMeta={INVOICE_STATUS_META}
+            />
+          ) : financeSub === "finance" && (
             <div className="space-y-4">
               {/* FlowAccount Sync Banner + Controls */}
               <div
@@ -1197,63 +1241,147 @@ export function ExecutiveDashboardView({
                 </div>
               </div>
 
-              {/* 6-Month Revenue vs Expense Chart */}
-              <div className="rounded-[24px] bento-card p-5">
-                <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
-                  รายรับ vs รายจ่าย 6 เดือนล่าสุด{" "}
-                  {activeFinance.source === "flowaccount_api"
-                    ? "(FlowAccount API)"
-                    : activeFinance.source === "csv_import"
-                    ? "(CSV Sync)"
-                    : "(Demo)"}
-                </h3>
-                {activeFinance.monthlySeries.length === 0 ? (
+              {/* Revenue vs Expense Chart (Multi-range + Click to Drill Down) */}
+              <div className="rounded-[24px] bento-card p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5F6F8]">
+                      รายรับ vs รายจ่าย{" "}
+                      {chartRange === "all"
+                        ? `ทั้งหมด (${visibleMonthlySeries.length} เดือน)`
+                        : `${visibleMonthlySeries.length} เดือนล่าสุด`}{" "}
+                      {activeFinance.source === "flowaccount_api"
+                        ? "(FlowAccount API)"
+                        : activeFinance.source === "csv_import"
+                        ? "(CSV Sync)"
+                        : "(Demo)"}
+                    </h3>
+                    {activeFinance.source !== "demo" && (
+                      <p className="text-[11px] text-slate-500 dark:text-[#8E929B]">
+                        คลิกที่แท่งกราฟเดือนใดก็ได้เพื่อเปิดหน้ารายละเอียดรายรับ–รายจ่ายของเดือนนั้น
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      [
+                        { id: "6m", label: "6 เดือน" },
+                        { id: "12m", label: "12 เดือน" },
+                        { id: "24m", label: "24 เดือน" },
+                        {
+                          id: "all",
+                          label: `ทั้งหมด (${fullMonthlySeries.length})`,
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setChartRange(opt.id)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                          chartRange === opt.id
+                            ? "bg-[#111316] text-white dark:bg-white dark:text-[#111316]"
+                            : "bg-slate-900/5 text-slate-600 hover:bg-slate-900/10 dark:bg-white/5 dark:text-[#A1A6B0] dark:hover:bg-white/10"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {visibleMonthlySeries.length === 0 ? (
                   <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 dark:border-white/10">
                     ยังไม่มีข้อมูลรายเดือนที่ระบุวันที่ได้ — นำเข้า CSV หรือซิงก์ FlowAccount API
                   </div>
                 ) : (
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={activeFinance.monthlySeries}>
-                        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                        <XAxis
-                          dataKey="month"
-                          tick={{ fill: axisColor, fontSize: 11 }}
-                        />
-                        <YAxis
-                          tick={{ fill: axisColor, fontSize: 11 }}
-                          tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
-                        />
-                        <Tooltip
-                          formatter={(val) => formatBaht(Number(val ?? 0))}
-                          contentStyle={{
-                            backgroundColor: isDark ? "#16181C" : "#FFFFFF",
-                            borderColor: gridColor,
-                            borderRadius: 12,
-                            fontSize: 12,
+                  <div className="overflow-x-auto pb-1">
+                    <div
+                      className="h-72"
+                      style={{
+                        minWidth:
+                          visibleMonthlySeries.length > 12
+                            ? `${Math.max(720, visibleMonthlySeries.length * 56)}px`
+                            : "100%",
+                      }}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={visibleMonthlySeries}
+                          onClick={(state) => {
+                            const label =
+                              typeof state?.activeLabel === "string"
+                                ? state.activeLabel
+                                : undefined;
+                            const hit = label
+                              ? visibleMonthlySeries.find(
+                                  (m) => m.month === label
+                                )
+                              : undefined;
+                            handleOpenMonthDetail(hit?.key);
                           }}
-                        />
-                        <Legend wrapperStyle={{ fontSize: 12 }} />
-                        <Bar
-                          dataKey="revenue"
-                          name="รายรับ"
-                          fill="#10B981"
-                          radius={[6, 6, 0, 0]}
-                        />
-                        <Bar
-                          dataKey="expense"
-                          name="รายจ่าย"
-                          fill="#F43F5E"
-                          radius={[6, 6, 0, 0]}
-                        />
-                        <Bar
-                          dataKey="profit"
-                          name="กำไร"
-                          fill={accentColor}
-                          radius={[6, 6, 0, 0]}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
+                          style={{ cursor: "pointer" }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                          <XAxis
+                            dataKey="month"
+                            tick={{ fill: axisColor, fontSize: 11 }}
+                          />
+                          <YAxis
+                            tick={{ fill: axisColor, fontSize: 11 }}
+                            tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
+                          />
+                          <Tooltip
+                            formatter={(val) => formatBaht(Number(val ?? 0))}
+                            contentStyle={{
+                              backgroundColor: isDark ? "#16181C" : "#FFFFFF",
+                              borderColor: gridColor,
+                              borderRadius: 12,
+                              fontSize: 12,
+                            }}
+                          />
+                          <Legend wrapperStyle={{ fontSize: 12 }} />
+                          <Bar
+                            dataKey="revenue"
+                            name="รายรับ"
+                            fill="#10B981"
+                            radius={[6, 6, 0, 0]}
+                            cursor="pointer"
+                            onClick={(barData) => {
+                              const payload = (
+                                barData as { payload?: { key?: string } }
+                              )?.payload;
+                              handleOpenMonthDetail(payload?.key);
+                            }}
+                          />
+                          <Bar
+                            dataKey="expense"
+                            name="รายจ่าย"
+                            fill="#F43F5E"
+                            radius={[6, 6, 0, 0]}
+                            cursor="pointer"
+                            onClick={(barData) => {
+                              const payload = (
+                                barData as { payload?: { key?: string } }
+                              )?.payload;
+                              handleOpenMonthDetail(payload?.key);
+                            }}
+                          />
+                          <Bar
+                            dataKey="profit"
+                            name="กำไร"
+                            fill={accentColor}
+                            radius={[6, 6, 0, 0]}
+                            cursor="pointer"
+                            onClick={(barData) => {
+                              const payload = (
+                                barData as { payload?: { key?: string } }
+                              )?.payload;
+                              handleOpenMonthDetail(payload?.key);
+                            }}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
                 )}
               </div>
