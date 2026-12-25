@@ -518,7 +518,6 @@ export function DashboardClient({
   }> = useMemo(
     () => [
       { id: "my_overview", label: dict.nav.my_overview, icon: User, group: "daily" },
-      { id: "office", label: dict.nav.office, icon: Building2, group: "daily" },
       { id: "workspace", label: dict.nav.workspace, icon: Briefcase, group: "daily" },
       { id: "overview", label: dict.nav.overview, icon: Home, group: "ops" },
       ...(canUseExecutive
@@ -559,6 +558,7 @@ export function DashboardClient({
             },
           ]
         : []),
+      { id: "office", label: dict.nav.office, icon: Building2, group: "system" },
       { id: "submit", label: dict.nav.submit, icon: Send, group: "system" },
       { id: "settings", label: dict.nav.settings, icon: Settings, group: "system" },
     ],
@@ -760,7 +760,10 @@ export function DashboardClient({
         {/* Main Pill Navigation with Liquid-Spring Sliding Indicator */}
         {(() => {
           const mainNavItems = navItems.filter(
-            (item) => item.id !== "settings" && item.id !== "submit"
+            (item) =>
+              item.id !== "settings" &&
+              item.id !== "submit" &&
+              item.id !== "office"
           );
           const groups: Array<{
             key: "daily" | "ops" | "studio";
@@ -829,17 +832,6 @@ export function DashboardClient({
                             {!sidebarCollapsed && (
                               <span className="truncate">{item.label}</span>
                             )}
-                            {item.id === "office" && officeUnread > 0 && (
-                              <span
-                                className={
-                                  sidebarCollapsed
-                                    ? "absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white"
-                                    : "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white"
-                                }
-                              >
-                                {officeUnread > 9 ? "9+" : officeUnread}
-                              </span>
-                            )}
                           </button>
                         );
                       })}
@@ -851,12 +843,49 @@ export function DashboardClient({
           );
         })()}
 
-        {/* Submit Work pinned directly above the bottom divider */}
+        {/* Virtual Office & Submit Work pinned directly above the bottom divider */}
         <div
-          className={`mb-2.5 flex w-full flex-col ${
+          className={`mb-2.5 flex w-full flex-col gap-1.5 ${
             sidebarCollapsed ? "items-center" : ""
           }`}
         >
+          <button
+            type="button"
+            onClick={() => setActiveTab("office")}
+            title={dict.nav.office}
+            aria-label={dict.nav.office}
+            className={`group relative flex items-center rounded-xl ${
+              sidebarCollapsed
+                ? "bjk-nav-btn-icon h-10 w-10 justify-center"
+                : "bjk-nav-btn h-10 w-full gap-3 px-3.5 text-left text-xs font-medium"
+            } ${
+              activeTab === "office"
+                ? "bg-[#111316] font-semibold text-white shadow-sm dark:bg-white dark:text-[#111316]"
+                : "text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-[#C8CCD4] dark:hover:bg-white/[0.08] dark:hover:text-white"
+            }`}
+          >
+            <Building2
+              key={activeTab === "office" ? "office-active" : "office"}
+              className={`h-[17px] w-[17px] shrink-0 ${
+                activeTab === "office" ? "bjk-icon-pop" : ""
+              }`}
+            />
+            {!sidebarCollapsed && (
+              <span className="truncate">{dict.nav.office}</span>
+            )}
+            {officeUnread > 0 && (
+              <span
+                className={
+                  sidebarCollapsed
+                    ? "absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white"
+                    : "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white"
+                }
+              >
+                {officeUnread > 9 ? "9+" : officeUnread}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setActiveTab("submit")}
@@ -1175,6 +1204,11 @@ export function DashboardClient({
                             >
                               <Icon className="h-4 w-4 shrink-0" />
                               <span>{item.label}</span>
+                              {item.id === "office" && officeUnread > 0 && (
+                                <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">
+                                  {officeUnread > 9 ? "9+" : officeUnread}
+                                </span>
+                              )}
                             </button>
                           );
                         })}
